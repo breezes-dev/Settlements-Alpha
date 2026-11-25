@@ -1,22 +1,14 @@
 package dev.breezes.settlements.application.ai.brain;
 
-import dev.breezes.settlements.application.ai.planning.PlanRuntimeState;
+import dev.breezes.settlements.application.ai.agenda.AgendaExecutionState;
+import dev.breezes.settlements.application.ai.execution.InstalledForegroundRun;
 import dev.breezes.settlements.bootstrap.registry.activities.ActivityRegistry;
-import dev.breezes.settlements.domain.ai.catalog.BehaviorPlanningMetadata;
-import dev.breezes.settlements.domain.ai.planning.DayPlan;
-import dev.breezes.settlements.domain.ai.planning.DayPlanActivityBlock;
+import dev.breezes.settlements.domain.ai.execution.ExecutionOrigin;
 import dev.breezes.settlements.domain.ai.planning.DayPlanActivityContext;
-import dev.breezes.settlements.domain.ai.planning.DayPlanSchedule;
-import dev.breezes.settlements.domain.ai.planning.PlanSlot;
-import dev.breezes.settlements.domain.ai.planning.PlanSlotStatus;
-import dev.breezes.settlements.domain.ai.schedule.ScheduleProfile;
 import dev.breezes.settlements.domain.ai.threat.ThreatVerdict;
-import dev.breezes.settlements.domain.entities.VillagerProfessionKey;
-import dev.breezes.settlements.domain.time.CivilTime;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.time.Tickable;
 import dev.breezes.settlements.domain.time.TimeOfDay;
-import dev.breezes.settlements.domain.world.WorldCalendar;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.Brain;
@@ -24,10 +16,11 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.raid.Raid;
 import net.minecraft.world.entity.schedule.Activity;
+import org.apache.commons.lang3.Validate;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import java.util.Optional;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -62,6 +55,16 @@ public final class ActivityArbiter {
      */
     @Nullable
     private Activity activityAfterLastEvaluation;
+
+    @Nullable
+    private InstalledForegroundRun lastSeenInstalledRun;
+
+    /**
+     * The daily activity that was active when the installed situational run was seen to change, held until the
+     * installed run changes again; null when the installed run is not situational or no daily activity was active.
+     */
+    @Nullable
+    private Activity activityHeldBySituationalRun;
 
     ActivityArbiter(@Nonnull BaseVillager villager) {
         this.villager = villager;
@@ -106,8 +109,18 @@ public final class ActivityArbiter {
         boolean verdictChanged = verdict != this.lastEvaluatedVerdict;
         boolean changedByAnotherWriter = this.activityAfterLastEvaluation == null
                 || !brain.isActive(this.activityAfterLastEvaluation);
-        if (!cadenceElapsed && !verdictChanged && !changedByAnotherWriter) {
+        InstalledForegroundRun installedRun = this.villager.getSettlementsBrain().foregroundExecution().installedRun();
+        // Compared by reference: a run installed during the previous tick must set its activity before its first advance
+        boolean installedRunChanged = installedRun != this.lastSeenInstalledRun;
+        if (!cadenceElapsed && !verdictChanged && !changedByAnotherWriter && !installedRunChanged) {
             return;
+        }
+
+        if (installedRunChanged) {
+            this.lastSeenInstalledRun = installedRun;
+            this.activityHeldBySituationalRun = installedRun == null || installedRun.getProposal().origin() != ExecutionOrigin.SITUATIONAL
+                    ? null
+                    : dailyActivityOf(brain.getActiveNonCoreActivity().orElse(null));
         }
 
         ServerLevel level = (ServerLevel) this.villager.level();
@@ -188,58 +201,55 @@ public final class ActivityArbiter {
     }
 
     private Activity determineAdultDailyActivity(@Nonnull ServerLevel level) {
-        DayPlan plan = this.villager.getDayPlan();
-        if (plan == null) {
-            // Without a plan, villagers use the default daily rhythm
-            return fallbackActivity(this.villager.getProfession(), level.getDayTime());
-        }
+        IVillagerBrain settlementsBrain = this.villager.getSettlementsBrain();
+        AgendaExecutionState agenda = settlementsBrain.agendaExecution();
+        // The planning lifecycle adopts a bundle for every adult before the activity is derived
+        Validate.validState(agenda.hasInstalledAgenda(), "Adult villager %s has no installed agenda", this.villager.getUUID());
+        long dayTime = level.getDayTime();
 
-        DayPlanSchedule schedule = plan.getSchedule();
-        int nowCivil = WorldCalendar.civilOffsetWithin(plan.getCalendarDay(), level.getDayTime());
-        if (isOutsideAuthoredDay(schedule, nowCivil)) {
-            // Final bedtime owns the boundary, so stale foreground slots cannot keep the villager out of REST overnight
+        // Bedtime owns the boundary, so a stale foreground run cannot keep the villager out of REST overnight
+        if (!agenda.isWithinWakingWindow(dayTime)) {
             return Activity.REST;
         }
 
-        // Active work or social slots need matching ambient behavior even when the schedule names a different context.
-        Optional<Activity> activeSlotActivity = activeSlotActivity(plan, this.villager.getPlanRuntimeState());
-        return activeSlotActivity.orElseGet(() -> blockActivity(schedule, nowCivil)
-                .orElse(Activity.IDLE));
+        // A running action needs matching ambient behavior even when the background names a different context
+        Activity foregroundActivity = this.foregroundActivityOf(settlementsBrain.foregroundExecution().installedRun());
+        if (foregroundActivity != null) {
+            return foregroundActivity;
+        }
+
+        return toMinecraftActivity(Objects.requireNonNull(agenda.backgroundContextAt(dayTime)));
     }
 
-    private static Optional<Activity> activeSlotActivity(@Nonnull DayPlan currentPlan, @Nonnull PlanRuntimeState runtime) {
-        Optional<PlanSlot> currentSlot = currentPlan.getCurrentSlot();
-        if (currentSlot.isEmpty() || currentSlot.get().getStatus() != PlanSlotStatus.ACTIVE) {
-            return Optional.empty();
+    /**
+     * The activity an installed run holds: a planned run's category decides it, a situational run keeps the activity
+     * it was installed in, and combat calls for none.
+     */
+    @Nullable
+    private Activity foregroundActivityOf(@Nullable InstalledForegroundRun run) {
+        if (run == null) {
+            return null;
+        }
+        if (run.getProposal().origin() == ExecutionOrigin.SITUATIONAL) {
+            return this.activityHeldBySituationalRun;
         }
 
-        BehaviorPlanningMetadata descriptor = runtime.getCurrentDescriptor();
-        if (descriptor == null) {
-            return Optional.empty();
-        }
-
-        return switch (descriptor.getCategory()) {
-            case WORK -> Optional.of(Activity.WORK);
-            case SOCIAL -> Optional.of(Activity.MEET);
-            case SELF_CARE, LEISURE, COMBAT -> Optional.empty();
+        return switch (run.category()) {
+            case WORK -> Activity.WORK;
+            case SOCIAL -> Activity.MEET;
+            case LEISURE -> Activity.IDLE;
+            case COMBAT -> null;
         };
     }
 
-    private static Optional<Activity> blockActivity(@Nonnull DayPlanSchedule schedule, int nowCivil) {
-        // Heuristic schedules small; switch to binary search if authored schedules grow into many granular blocks
-        return schedule.activityBlocks().stream()
-                .filter(block -> contains(block, nowCivil))
-                .findFirst()
-                .map(block -> toMinecraftActivity(block.context()));
-    }
-
-    private static boolean contains(@Nonnull DayPlanActivityBlock block, int nowCivil) {
-        return nowCivil >= block.startTick() && nowCivil < block.endTick();
-    }
-
-    private static boolean isOutsideAuthoredDay(@Nonnull DayPlanSchedule schedule, int nowCivil) {
-        // A plan may be evaluated before its wake time; that gap still belongs to sleep.
-        return nowCivil >= schedule.bedtimeTick() || nowCivil < schedule.wakeTick();
+    /**
+     * The activity itself when it is one of the daily activities, otherwise null.
+     */
+    @Nullable
+    private static Activity dailyActivityOf(@Nullable Activity activity) {
+        return activity == Activity.WORK || activity == Activity.MEET || activity == Activity.IDLE || activity == Activity.REST
+                ? activity
+                : null;
     }
 
     private static Activity toMinecraftActivity(@Nonnull DayPlanActivityContext context) {
@@ -249,35 +259,6 @@ public final class ActivityArbiter {
             case IDLE -> Activity.IDLE;
             case REST -> Activity.REST;
         };
-    }
-
-    private static Activity fallbackActivity(@Nonnull VillagerProfessionKey profession, long dayTime) {
-        ScheduleProfile profile = ScheduleProfile.defaultFor(profession);
-        // Midnight-based comparisons keep pre-dawn waking hours before the evening bedtime.
-        int wakeCivil = CivilTime.civilFromMcTick(profile.defaultWakeTick());
-        int bedtimeCivil = CivilTime.civilFromMcTick(profile.defaultSleepTick());
-        int nowCivil = CivilTime.civilFromDayTime(dayTime);
-
-        if (nowCivil < wakeCivil || nowCivil >= bedtimeCivil) {
-            return Activity.REST;
-        }
-
-        int workStartCivil = CivilTime.civilFromMcTick(profile.workStartTick());
-        int workEndCivil = CivilTime.civilFromMcTick(profile.workEndTick());
-        if (workStartCivil == workEndCivil) {
-            // An empty work interval must not invent work or meeting hours.
-            return Activity.IDLE;
-        }
-
-        int workStart = Math.min(workStartCivil, bedtimeCivil);
-        int workEnd = Math.clamp(workEndCivil, workStart, bedtimeCivil);
-        if (nowCivil < workStart) {
-            return Activity.IDLE;
-        }
-        if (nowCivil < workEnd) {
-            return Activity.WORK;
-        }
-        return Activity.MEET;
     }
 
 }

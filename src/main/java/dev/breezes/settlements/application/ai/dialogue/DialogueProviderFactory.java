@@ -7,49 +7,32 @@ import lombok.NoArgsConstructor;
 import javax.annotation.Nonnull;
 
 /**
- * Creates the {@link DialogueProvider} for the effective dialogue mode.
+ * Creates the {@link DialogueProvider} for the MONOLOGUE capability's state.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class DialogueProviderFactory {
 
     /**
-     * Creates and returns the provider for the effective dialogue mode, as {@link #effectiveMode} resolves it.
+     * Creates the scripted provider while MONOLOGUE is off, and the rehearsed provider once it is on.
      * <p>
-     * In REHEARSED mode the scripted floor is wrapped as the fallback rung inside
-     * {@link RehearsedDialogueProvider}, so villagers always degrade gracefully when no
-     * pre-generated pack is available. monologueRequestService is resolved only in REHEARSED mode, so SCRIPTED never
-     * constructs the monologue gateway → HTTP transport chain.
+     * The rehearsed provider wraps the scripted floor as its fallback, so villagers still speak when no pre-generated
+     * pack is available. The monologue request service is resolved only when MONOLOGUE is on, so a scripted setup
+     * never constructs the monologue gateway and HTTP transport chain.
      *
      * @param config                  the always-available dialogue configuration snapshot
-     * @param rehearsedDialogueConfig the SIS-backed dialogue configuration snapshot (mode, pack sizing)
      * @param lineIndex               scripted line catalog used by the scripted floor
      * @param monologueRequestService handles SIS round-trips for the evening sweep, lazily resolved
-     * @param inferenceEnabled        the resolved InferenceGate state
-     * @return the concrete provider for the effective mode
+     * @param monologueEnabled        whether the MONOLOGUE capability is on
      */
     public static DialogueProvider create(@Nonnull DialogueConfig config,
-                                          @Nonnull RehearsedDialogueConfig rehearsedDialogueConfig,
                                           @Nonnull DialogueLineIndex lineIndex,
                                           @Nonnull Lazy<MonologueRequestService> monologueRequestService,
-                                          boolean inferenceEnabled) {
+                                          boolean monologueEnabled) {
         DialogueProvider scriptedProvider = new ScriptedDialogueProvider(lineIndex, config);
-
-        return switch (effectiveMode(rehearsedDialogueConfig, inferenceEnabled)) {
-            case SCRIPTED -> scriptedProvider;
-            case REHEARSED -> new RehearsedDialogueProvider(scriptedProvider, monologueRequestService.get());
-        };
-    }
-
-    /**
-     * Returns the dialogue mode a provider created from the same arguments runs in: the configured mode while the
-     * Settlements Inference Service is enabled, and SCRIPTED regardless of the configured value while it is off.
-     *
-     * @param rehearsedDialogueConfig the SIS-backed dialogue configuration snapshot
-     * @param inferenceEnabled        the resolved InferenceGate state
-     */
-    public static DialogueMode effectiveMode(@Nonnull RehearsedDialogueConfig rehearsedDialogueConfig,
-                                             boolean inferenceEnabled) {
-        return inferenceEnabled ? rehearsedDialogueConfig.resolvedMode() : DialogueMode.SCRIPTED;
+        if (!monologueEnabled) {
+            return scriptedProvider;
+        }
+        return new RehearsedDialogueProvider(scriptedProvider, monologueRequestService.get());
     }
 
 }

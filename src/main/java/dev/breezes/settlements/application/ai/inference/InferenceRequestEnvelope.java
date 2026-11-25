@@ -14,6 +14,7 @@ final class InferenceRequestEnvelope {
 
     private final int protocolVersion;
     private final UUID requestId;
+    private final String locale;
     private final InferenceCapability capability;
     private final long deadlineMillis;
     private final Object payload;

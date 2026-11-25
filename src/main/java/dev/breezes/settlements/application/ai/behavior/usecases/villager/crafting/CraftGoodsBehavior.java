@@ -65,8 +65,7 @@ public class CraftGoodsBehavior extends VillagerStateMachineBehavior {
                               CraftCatalogRegistry craftCatalog,
                               TradeCatalogRegistry tradeCatalog,
                               VillagerWallet wallet) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
 
         this.batchCalculator = new CraftBatchCalculator(tradeCatalog, support.getSupplyEvaluator(), wallet);
         this.wallet = wallet;

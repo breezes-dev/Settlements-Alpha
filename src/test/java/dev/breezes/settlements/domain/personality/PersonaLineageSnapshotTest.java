@@ -2,60 +2,36 @@ package dev.breezes.settlements.domain.personality;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PersonaLineageSnapshotTest {
 
     @Test
-    void empty_hasNoSignal() {
+    void empty_hasNoCharacterSketch() {
         // Arrange, Act
         PersonaLineageSnapshot snapshot = PersonaLineageSnapshot.empty();
 
         // Assert
-        assertFalse(snapshot.hasAnySignal());
+        assertFalse(snapshot.hasAnyCharacterSketch());
     }
 
     @Test
-    void constructor_nullSideCoercesToUnknown() {
-        // Arrange, Act
-        PersonaLineageSnapshot snapshot = new PersonaLineageSnapshot(null, null);
-
-        // Assert
-        assertEquals(ParentPersona.unknown(), snapshot.parentA());
-        assertEquals(ParentPersona.unknown(), snapshot.parentB());
-    }
-
-    @Test
-    void hasAnySignal_trueWhenOnlyParentAHasSignal() {
+    void hasAnyCharacterSketch_trueWhenOnlyParentAHasOne() {
         // Arrange
-        PersonaLineageSnapshot snapshot = new PersonaLineageSnapshot(
-                new ParentPersona(List.of("brave"), "characterSketch"), ParentPersona.unknown());
+        PersonaLineageSnapshot snapshot = new PersonaLineageSnapshot(new ParentPersona("A quiet farmer."), ParentPersona.unknown());
 
         // Act, Assert
-        assertTrue(snapshot.hasAnySignal());
+        assertTrue(snapshot.hasAnyCharacterSketch());
     }
 
     @Test
-    void hasAnySignal_trueWhenOnlyParentBHasSignal() {
+    void hasAnyCharacterSketch_trueWhenOnlyParentBHasOne() {
         // Arrange
-        PersonaLineageSnapshot snapshot = new PersonaLineageSnapshot(
-                ParentPersona.unknown(), new ParentPersona(List.of("kind"), "characterSketch"));
+        PersonaLineageSnapshot snapshot = new PersonaLineageSnapshot(ParentPersona.unknown(), new ParentPersona("A loud cleric."));
 
         // Act, Assert
-        assertTrue(snapshot.hasAnySignal());
-    }
-
-    @Test
-    void hasAnySignal_falseWhenNeitherParentHasSignal() {
-        // Arrange
-        PersonaLineageSnapshot snapshot = new PersonaLineageSnapshot(ParentPersona.unknown(), ParentPersona.unknown());
-
-        // Act, Assert
-        assertFalse(snapshot.hasAnySignal());
+        assertTrue(snapshot.hasAnyCharacterSketch());
     }
 
 }

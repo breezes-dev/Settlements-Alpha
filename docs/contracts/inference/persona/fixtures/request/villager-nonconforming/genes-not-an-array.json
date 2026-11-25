@@ -1,0 +1,12 @@
+{
+  "villagers": [
+    {
+      "villagerId": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "spawnType": "WORLDGEN",
+      "isNitwit": false,
+      "geneSignals": {
+        "STRENGTH": 0.4
+      }
+    }
+  ]
+}

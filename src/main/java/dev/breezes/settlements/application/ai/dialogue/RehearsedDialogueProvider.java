@@ -17,25 +17,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * {@link DialogueProvider} implementation for {@link DialogueMode#REHEARSED}.
+ * Provides ambient dialogue from pre-generated utterance packs stored per villager.
  * <p>
- * The evening sweep generates per-villager, occasion-keyed utterance packs by calling the
- * inference backend once per evening. Packs are stored here and sampled during the next day —
- * zero inference calls during normal gameplay.
- * <p>
- * The sweep runs within a configurable wall-clock budget ({@link RehearsedDialogueConfig#packSweepDeadlineSeconds}).
- * Packs arrive progressively (one per villager as the backend streams) and are installed as they
- * arrive, so a slow villager never delays the rest. A sweep superseded by a new one (e.g.
- * the player advances the clock multiple times) is canceled at the transport level so the backend
- * can free GPU resources; any result that slips through the cancel race is discarded by an epoch
- * guard at the install site. Failure is always cosmetic — villagers without a pack fall back to the
- * injected scripted floor.
- * <p>
- * Thread safety: {@link #packs} is a {@link ConcurrentHashMap} because the streaming install
- * callback ({@link #installOnePack}) writes from the HTTP client's executor thread while the
- * server tick thread reads during daytime. Each villager's inner map is swapped atomically via
- * {@code ConcurrentHashMap.put} — the tick thread never sees a partially-populated occasion map.
- * Draw and depletion happen on the tick thread only.
+ * Call sampling and sweep control methods on the server thread. Pack installation can run concurrently.
  */
 @CustomLog(topic = "inference")
 public final class RehearsedDialogueProvider implements DialogueProvider {
@@ -44,22 +28,17 @@ public final class RehearsedDialogueProvider implements DialogueProvider {
     private final MonologueRequestService monologueRequestService;
 
     /**
-     * Outer key = villager UUID; inner key = occasion.
-     * The entire inner map for a villager is replaced atomically on install;
-     * individual occasion packs are only drawn on the tick thread.
+     * Installed occasion packs keyed by villager UUID. Depleting a pack leaves its occasion in the map.
      */
     private final ConcurrentHashMap<UUID, Map<Occasion, UtterancePack>> packs;
 
     /**
-     * Monotonically increasing sweep counter. Incremented each time a new evening sweep starts;
-     * each install callback captures the epoch value at sweep start and drops its result if the
-     * epoch has since advanced (meaning a newer sweep has taken over).
+     * Generation identifier for sweep results. Advancing it invalidates the previous generation.
      */
     private final AtomicLong sweepEpoch;
 
     /**
-     * The currently-registered in-flight sweep handle. Replaced atomically when a new sweep
-     * starts; the previous handle is canceled so the backend can free GPU resources.
+     * The registered sweep handle, or the no-op handle when no request is registered.
      */
     private final AtomicReference<InferenceStreamHandle> inflightHandle;
 
@@ -71,6 +50,13 @@ public final class RehearsedDialogueProvider implements DialogueProvider {
         this.inflightHandle = new AtomicReference<>(InferenceStreamHandle.noOp());
     }
 
+    /**
+     * Draws and consumes a rehearsed line for the villager's requested occasion.
+     *
+     * @param villagerUuid the speaking villager's UUID
+     * @param context      the dialogue context, including the requested occasion
+     * @return the drawn line if available, otherwise the fallback provider's result, which may be empty
+     */
     @Override
     public Optional<DialogueLine> sampleAmbientLine(@Nonnull UUID villagerUuid, @Nonnull DialogueContext context) {
         Map<Occasion, UtterancePack> villagerPacks = this.packs.get(villagerUuid);
@@ -80,7 +66,6 @@ public final class RehearsedDialogueProvider implements DialogueProvider {
 
         UtterancePack pack = villagerPacks.get(context.getOccasion());
         if (pack == null || pack.isEmpty()) {
-            // No pack for this occasion or it has been depleted — fall back gracefully.
             return this.fallback.sampleAmbientLine(villagerUuid, context);
         }
 
@@ -89,12 +74,10 @@ public final class RehearsedDialogueProvider implements DialogueProvider {
     }
 
     /**
-     * Filters to villagers that need fresh packs, then dispatches the backend request off-thread.
-     * The server tick thread returns immediately; packs install progressively as the stream arrives.
-     * <p>
-     * If a prior sweep is still in-flight (e.g. the player advanced the clock faster than SIS
-     * responded), it is cancelled before the new one starts. The epoch guard in
-     * {@link #installOnePack} discards any stale result that slips through the cancel race.
+     * Starts an asynchronous pack sweep only if a supplied villager {@link #needsRefresh(UUID) needs a refresh}.
+     * Starting a sweep cancels the active request, if any. Villagers can use new packs before the sweep finishes.
+     *
+     * @param villagers the loaded villagers to consider for new packs
      */
     @Override
     public void runEveningPackSweep(Collection<BaseVillager> villagers) {
@@ -107,8 +90,6 @@ public final class RehearsedDialogueProvider implements DialogueProvider {
             return;
         }
 
-        // Advance the epoch first so the install callback captures the correct guard value.
-        // Then cancel the previous handle before starting the new request.
         long epoch = this.rotateSweepHandle(InferenceStreamHandle.noOp());
         log.debug("Evening sweep: requesting packs for {} villager(s) (epoch {})", due.size(), epoch);
 
@@ -117,19 +98,21 @@ public final class RehearsedDialogueProvider implements DialogueProvider {
         this.inflightHandle.set(handle);
 
         handle.completion().thenRun(() -> {
+            // An older request can finish during a newer sweep. Clear only this request's handle.
             this.inflightHandle.compareAndSet(handle, InferenceStreamHandle.noOp());
             log.debug("Evening sweep epoch {} completed", epoch);
         });
     }
 
     /**
-     * Installs a single villager's pack if the epoch still matches the current sweep.
-     * <p>
-     * An epoch mismatch means this result arrived from a superseded sweep; the pack is dropped to
-     * ensure the newest generation always wins. Called from the HTTP client's executor thread.
+     * Atomically replaces a villager's set of occasion packs with the nonempty packs in a sweep result.
+     * Installation requires a matching sweep epoch and at least one line in the result.
+     *
+     * @param epoch the epoch of the sweep that produced the result
+     * @param pack  the result for one villager
      */
     void installOnePack(long epoch, VillagerPack pack) {
-        // Discard results from superseded sweeps — newest epoch wins.
+        // Cancellation can race with delivery, so only the current sweep should publish packs.
         if (epoch != this.sweepEpoch.get()) {
             return;
         }
@@ -147,20 +130,15 @@ public final class RehearsedDialogueProvider implements DialogueProvider {
     }
 
     /**
-     * Cancels the in-flight evening sweep, if any, so the transport's HTTP client has nothing
-     * long-running left to await when it is closed at server shutdown. Aborting the exchange also
-     * lets the backend free its GPU resources. Any straggling result that loses the cancel race is
-     * dropped by the epoch guard in {@link #installOnePack}.
+     * Invalidates the current sweep epoch and cancels the active request, if any.
      */
     @Override
     public void cancelInflightSweep() {
-        // Reuse the supersede path: advancing the epoch (and swapping in the no-op handle) is what
-        // makes the straggler guard below real rather than merely harmless.
         this.rotateSweepHandle(InferenceStreamHandle.noOp());
     }
 
     /**
-     * Drops this villager's rehearsed packs when it leaves the loaded set
+     * Removes the villager's stored rehearsed packs and forwards the eviction to the fallback provider.
      */
     @Override
     public void evict(@Nonnull UUID villagerUuid) {
@@ -169,17 +147,7 @@ public final class RehearsedDialogueProvider implements DialogueProvider {
     }
 
     /**
-     * Returns true when a villager needs a fresh sweep.
-     * <p>
-     * A refresh is needed when the villager has no installed pack map at all, or when any
-     * currently-installed occasion pack has been depleted. Villagers whose installed packs are
-     * all still full are skipped to avoid wasting token budget when the village is idle.
-     * <p>
-     * This is deliberately a dumb query over whatever was installed — the provider knows nothing
-     * about which occasions a villager <em>should</em> receive. That policy lives in
-     * {@link OccasionSetResolver} on the service side, so a nitwit that legitimately has no WORK
-     * pack is treated as full (not stale). A single depleted occasion forces a full re-request the
-     * next evening, which self-heals any partially-returned set.
+     * Returns true if the villager has no installed packs or any installed occasion has run out of lines.
      */
     boolean needsRefresh(UUID villagerUuid) {
         Map<Occasion, UtterancePack> villagerPacks = this.packs.get(villagerUuid);
@@ -187,6 +155,7 @@ public final class RehearsedDialogueProvider implements DialogueProvider {
             return true;
         }
 
+        // A villager may rehearse a subset of occasions. Reuse its packs while each has lines to avoid another request.
         for (UtterancePack pack : villagerPacks.values()) {
             if (pack.isEmpty()) {
                 return true;
@@ -197,22 +166,25 @@ public final class RehearsedDialogueProvider implements DialogueProvider {
     }
 
     /**
-     * Advances the sweep epoch, atomically replaces the current in-flight handle with
-     * {@code newHandle}, cancels the previous handle, and returns the new epoch value.
+     * Registers the new sweep handle and cancels the previous request.
      *
-     * @param newHandle the handle to register as the new in-flight sweep
-     * @return the new monotonic epoch value captured for use in install callbacks
+     * @param newHandle the handle to register
+     * @return the advanced sweep epoch
      */
     long rotateSweepHandle(InferenceStreamHandle newHandle) {
+        // Invalidate the old sweep first so callbacks entering during cancellation see the new epoch.
         long epoch = this.sweepEpoch.incrementAndGet();
         InferenceStreamHandle previous = this.inflightHandle.getAndSet(newHandle);
 
-        // Cancel the previous handle so the backend can free GPU resources.
         previous.cancel();
 
         return epoch;
     }
 
+    /**
+     * Returns true if the fallback provider is enabled or any rehearsed packs are stored.
+     * Stored packs count even after their lines are exhausted.
+     */
     @Override
     public boolean isEnabled() {
         return this.fallback.isEnabled() || !this.packs.isEmpty();

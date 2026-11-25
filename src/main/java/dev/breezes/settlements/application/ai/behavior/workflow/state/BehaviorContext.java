@@ -18,6 +18,7 @@ import java.util.Optional;
  * - the initiator (entity) of the behavior
  * - the states (facts) for the behavior
  * - the teardown scope for tracking world artifacts
+ * - the channel for reporting timing facts to the runtime
  */
 public class BehaviorContext<T extends ISettlementsBrainEntity> {
 
@@ -29,8 +30,11 @@ public class BehaviorContext<T extends ISettlementsBrainEntity> {
     @Getter
     private final TeardownScope teardownScope;
 
-    public BehaviorContext(@Nonnull T initiator) {
+    private final BehaviorCadenceReports cadenceReports;
+
+    public BehaviorContext(@Nonnull T initiator, @Nonnull BehaviorCadenceReports cadenceReports) {
         this.initiator = initiator;
+        this.cadenceReports = cadenceReports;
         this.states = new EnumMap<>(BehaviorStateType.class);
         this.teardownScope = new TeardownScope();
     }
@@ -48,6 +52,20 @@ public class BehaviorContext<T extends ISettlementsBrainEntity> {
 
     public void clearState(@Nonnull BehaviorStateType type) {
         this.states.remove(type);
+    }
+
+    /**
+     * Reports that the behavior committed its effect. Call when the effect takes hold, not when its presentation ends.
+     */
+    public void reportEffectCommitted() {
+        this.cadenceReports.reportEffectCommitted();
+    }
+
+    /**
+     * Reports that the behavior could not do its work.
+     */
+    public void reportAttemptFailed() {
+        this.cadenceReports.reportAttemptFailed();
     }
 
     public BehaviorOutcome declarePrimaryDeed(@Nonnull BehaviorOutcome primary) {

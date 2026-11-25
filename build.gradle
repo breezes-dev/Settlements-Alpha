@@ -216,7 +216,15 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testImplementation 'org.mockito:mockito-core:5.12.0'
     testImplementation 'org.mockito:mockito-junit-jupiter:5.12.0'
+
+    // Validates the contract fixtures against the JSON Schemas in docs/contracts (MIT). Its JSON providers are all
+    // optional, and the tests read through the Gson the mod already uses, so it brings no dependency of its own.
+    testImplementation 'dev.harrel:json-schema:1.9.1'
 }
+
+// The contract corpus is the authority for each wire, so the tests read docs/contracts in place rather than a copy.
+// Only the test source set sees it; the mod jar does not.
+sourceSets.test.resources.srcDir 'docs/contracts'
 
 tasks.named('test', Test).configure {
     useJUnitPlatform()

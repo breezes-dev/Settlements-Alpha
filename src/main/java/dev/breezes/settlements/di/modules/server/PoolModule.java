@@ -31,7 +31,6 @@ public final class PoolModule {
     static ProfessionBehaviorPool armorerPool() {
         return ProfessionBehaviorPool.builder()
                 .profession(VillagerProfessionKey.ARMORER)
-                .entry(PoolEntry.of(BehaviorKey.REPAIR_IRON_GOLEM))
                 .entry(PoolEntry.of(BehaviorKey.BLAST_ORE))
                 .build();
     }
@@ -180,17 +179,7 @@ public final class PoolModule {
     static ProfessionBehaviorPool toolsmithPool() {
         return ProfessionBehaviorPool.builder()
                 .profession(VillagerProfessionKey.TOOLSMITH)
-                .entry(PoolEntry.of(BehaviorKey.REPAIR_IRON_GOLEM))
                 .entry(PoolEntry.of(BehaviorKey.FORGE_TOOL))
-                .build();
-    }
-
-    @Provides
-    @IntoSet
-    static ProfessionBehaviorPool weaponsmithPool() {
-        return ProfessionBehaviorPool.builder()
-                .profession(VillagerProfessionKey.WEAPONSMITH)
-                .entry(PoolEntry.of(BehaviorKey.REPAIR_IRON_GOLEM))
                 .build();
     }
 

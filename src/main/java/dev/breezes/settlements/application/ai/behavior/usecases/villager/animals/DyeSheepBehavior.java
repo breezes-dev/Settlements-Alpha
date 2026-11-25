@@ -90,8 +90,7 @@ public class DyeSheepBehavior extends VillagerStateMachineBehavior {
 
     public DyeSheepBehavior(@Nonnull DyeSheepConfig config,
                             @Nonnull BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
 
         this.config = config;
         this.dyeCount = new AtomicInteger(0);

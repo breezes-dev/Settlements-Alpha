@@ -38,16 +38,16 @@ class RoadNetworkGeneratorTest {
     }
 
     private static BuildingAssignment assignmentAt(int id, int x, int z) {
-        Plot plot = new Plot(
-                id,
-                ZoneTier.DOWNTOWN,
-                BoundingRegion.of(new BlockPosition(x, 64, z), new BlockPosition(x + 4, 68, z + 4)),
-                Direction.SOUTH,
-                64,
-                0,
-                false,
-                Set.of()
-        );
+        Plot plot = Plot.builder()
+                .id(id)
+                .zone(ZoneTier.DOWNTOWN)
+                .bounds(BoundingRegion.of(new BlockPosition(x, 64, z), new BlockPosition(x + 4, 68, z + 4)))
+                .facing(Direction.SOUTH)
+                .targetY(64)
+                .maxElevationDelta(0)
+                .roadFrontage(false)
+                .localResources(Set.of())
+                .build();
         return new BuildingAssignment(LayoutTestFixtures.house(), plot, Direction.SOUTH, null);
     }
 

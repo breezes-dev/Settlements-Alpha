@@ -4,7 +4,6 @@ import dev.breezes.settlements.domain.ai.behavior.contracts.IBehavior;
 import dev.breezes.settlements.domain.ai.behavior.model.BehaviorStatus;
 import dev.breezes.settlements.domain.ai.brain.ISettlementsBrainEntity;
 import dev.breezes.settlements.domain.ai.conditions.ICondition;
-import dev.breezes.settlements.domain.time.ITickable;
 import dev.breezes.settlements.shared.logging.ILogger;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -24,9 +23,6 @@ public abstract class AbstractBehavior<T extends Entity & ISettlementsBrainEntit
 
     private final ILogger log;
 
-    protected final ITickable preconditionCheckCooldown;
-    protected final ITickable behaviorCoolDown;
-
     protected final List<ICondition<T>> preconditions;
     protected final List<ICondition<T>> continueConditions;
 
@@ -41,12 +37,8 @@ public abstract class AbstractBehavior<T extends Entity & ISettlementsBrainEntit
     @Getter
     private final Map<Class<?>, Boolean> latestPreconditionEvaluationResults;
 
-    protected AbstractBehavior(@Nonnull ILogger log,
-                               @Nonnull ITickable preconditionCheckCooldown,
-                               @Nonnull ITickable behaviorCoolDown) {
+    protected AbstractBehavior(@Nonnull ILogger log) {
         this.log = log;
-        this.preconditionCheckCooldown = preconditionCheckCooldown;
-        this.behaviorCoolDown = behaviorCoolDown;
 
         // These fields should be initialized in the constructor of the subclass
         this.preconditions = new ArrayList<>();
@@ -58,24 +50,11 @@ public abstract class AbstractBehavior<T extends Entity & ISettlementsBrainEntit
     }
 
     @Override
-    public boolean tickPreconditions(int delta, @Nonnull Level world, @Nonnull T entity) {
-        // Only check preconditions & tick cooldowns if the behavior is not running
+    public boolean checkPreconditions(@Nonnull Level world, @Nonnull T entity) {
         if (this.status != BehaviorStatus.STOPPED) {
             return false;
         }
 
-        // Check behavior cooldowns first
-        // - we don't need to check preconditions if the behavior is on cooldown
-        // - but we still need to tick the precondition check cooldown
-        boolean preconditionCheckCooldownComplete = this.preconditionCheckCooldown.tickAndCheck(delta);
-        if (!this.behaviorCoolDown.tickAndCheck(delta)) {
-            return false;
-        } else if (!preconditionCheckCooldownComplete) {
-            return false;
-        }
-
-        // Reset precondition check cooldown
-        this.preconditionCheckCooldown.reset();
         this.latestPreconditionEvaluationResults.clear();
 
         if (this.preconditions.isEmpty()) {
@@ -119,10 +98,6 @@ public abstract class AbstractBehavior<T extends Entity & ISettlementsBrainEntit
     }
 
     public abstract void doStart(@Nonnull Level world, @Nonnull T entity);
-
-    protected double getCooldownMultiplier(@Nonnull T entity) {
-        return 1.0;
-    }
 
     @Override
     public final void tick(int delta, @Nonnull Level world, @Nonnull T entity) {
@@ -200,7 +175,6 @@ public abstract class AbstractBehavior<T extends Entity & ISettlementsBrainEntit
             log.error("Behavior teardown threw for entity {}", entity.getUUID(), e);
         } finally {
             // Always advance to STOPPED so the behavior cannot be stuck as RUNNING
-            this.behaviorCoolDown.resetWithMultiplier(this.getCooldownMultiplier(entity));
             this.status = BehaviorStatus.STOPPED;
             this.stopRequested = false;
             this.stopReason = null;

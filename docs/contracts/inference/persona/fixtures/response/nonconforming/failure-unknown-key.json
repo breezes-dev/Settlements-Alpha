@@ -1,0 +1,7 @@
+{
+  "villagerId": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+  "failure": {
+    "reasonCode": "INPUT_INVALID",
+    "detail": "why"
+  }
+}

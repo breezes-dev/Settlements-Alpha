@@ -97,10 +97,7 @@ public class CultivatePlotBehavior extends VillagerStateMachineBehavior {
     public CultivatePlotBehavior(@Nonnull CultivatePlotConfig config,
                                  @Nonnull BehaviorSupport support,
                                  @Nonnull CultivationCropRegistry cropRegistry) {
-        super(log,
-                config.createPreconditionCheckCooldownTickable(),
-                config.createBehaviorCooldownTickable(),
-                support);
+        super(log, support);
         this.config = config;
         this.targetResolver = support.getBlockMemoryTargetResolver();
         this.cropRegistry = cropRegistry;

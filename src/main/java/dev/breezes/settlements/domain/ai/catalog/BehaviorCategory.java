@@ -16,12 +16,7 @@ public enum BehaviorCategory {
     SOCIAL,
 
     /**
-     * Personal upkeep (eating, resting, healing).
-     */
-    SELF_CARE,
-
-    /**
-     * Leisure and unstructured activity (wandering, relaxing).
+     * Leisure and unstructured activity (wandering, relaxing, eating).
      */
     LEISURE,
 

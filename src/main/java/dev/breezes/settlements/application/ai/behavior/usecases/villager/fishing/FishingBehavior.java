@@ -96,8 +96,7 @@ public class FishingBehavior extends VillagerStateMachineBehavior {
 
     public FishingBehavior(@Nonnull FishingConfig config,
                            @Nonnull BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
 
         this.config = config;
 

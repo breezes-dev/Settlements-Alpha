@@ -31,8 +31,8 @@ public final class MemoryModuleTypeRegistry {
             "interact_target",
             () -> new MemoryModuleType<>(Optional.empty()));
 
-    public static final Supplier<MemoryModuleType<Boolean>> PLAN_BEHAVIOR_ACTIVE = REGISTRY.register(
-            "plan_behavior_active",
+    public static final Supplier<MemoryModuleType<Boolean>> FOREGROUND_ACTION_ACTIVE = REGISTRY.register(
+            "foreground_action_active",
             () -> new MemoryModuleType<>(Optional.empty()));
 
     public static final Supplier<MemoryModuleType<Set<GlobalPos>>> BARRIERS_TO_CLOSE = REGISTRY.register(
@@ -79,25 +79,9 @@ public final class MemoryModuleTypeRegistry {
             "demanded_item_seller",
             () -> new MemoryModuleType<>(Optional.empty()));
 
-    public static final Supplier<MemoryModuleType<Boolean>> TRADE_INITIATE_COOLDOWN = REGISTRY.register(
-            "trade_initiate_cooldown",
-            () -> new MemoryModuleType<>(Optional.empty()));
-
     public static final Supplier<MemoryModuleType<Boolean>> GOLEM_SUMMON_COOLDOWN = REGISTRY.register(
             "golem_summon_cooldown",
             () -> new MemoryModuleType<>(Optional.of(Codec.BOOL)));
-
-    public static final Supplier<MemoryModuleType<Boolean>> CHART_RAIDERS_COOLDOWN = REGISTRY.register(
-            "chart_raiders_cooldown",
-            () -> new MemoryModuleType<>(Optional.empty()));
-
-    public static final Supplier<MemoryModuleType<Boolean>> BIND_VEXES_COOLDOWN = REGISTRY.register(
-            "bind_vexes_cooldown",
-            () -> new MemoryModuleType<>(Optional.empty()));
-
-    public static final Supplier<MemoryModuleType<Boolean>> REPAIR_IRON_GOLEM_RETRY_COOLDOWN = REGISTRY.register(
-            "repair_iron_golem_retry_cooldown",
-            () -> new MemoryModuleType<>(Optional.empty()));
 
     public static final Supplier<MemoryModuleType<Set<GlobalPos>>> REFUSED_BALLISTAS = REGISTRY.register(
             "refused_ballistas",

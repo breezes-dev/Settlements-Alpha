@@ -20,8 +20,8 @@ public interface DialogueProvider {
 
     /**
      * Samples a single ambient utterance line for the given villager to display in a FLAVOR
-     * bubble. The call returns immediately: SCRIPTED returns a translatable key, while
-     * REHEARSED returns a literal model line when available and otherwise falls back to SCRIPTED.
+     * bubble. The call returns immediately: the scripted provider returns a translatable key, while
+     * the rehearsed provider returns a SIS-written line when available and otherwise falls back to the scripted one.
      * <p>
      * The result, if present, has already been sanitized by {@link DialogueResponseSanitizer}.
      *
@@ -35,7 +35,7 @@ public interface DialogueProvider {
      * Kicks off the evening batch sweep for the given loaded villagers. Called once per in-game
      * evening from the server-tick event, after the caller enumerates all loaded BaseVillagers.
      * <p>
-     * This is a no-op in SCRIPTED mode. In REHEARSED mode the sweep dispatches async generation
+     * This is a no-op for the scripted provider. The rehearsed provider dispatches async generation
      * within the configured deadline — it must never block the calling (tick) thread.
      *
      * @param villagers all currently loaded villagers; the provider may filter internally
@@ -47,8 +47,8 @@ public interface DialogueProvider {
      * <p>
      * Called during server shutdown before the transport is closed: {@code InferenceTransport#close}
      * blocks until in-flight exchanges finish, and an evening sweep can legitimately stream for up to
-     * {@link RehearsedDialogueConfig#packSweepDeadlineSeconds}, so an uncancelled sweep would stall the stop.
-     * No-op for providers that never dispatch async inference (e.g. SCRIPTED).
+     * {@link MonologueCapabilityConfig#requestDeadlineSeconds}, so an uncancelled sweep would stall the stop.
+     * No-op for providers that never dispatch async inference (e.g. the scripted provider).
      */
     default void cancelInflightSweep() {
         // No in-flight inference to cancel by default.

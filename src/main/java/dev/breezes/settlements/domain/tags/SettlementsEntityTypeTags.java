@@ -52,4 +52,17 @@ public final class SettlementsEntityTypeTags {
     public static final TagKey<EntityType<?>> SETTLEMENT_RESIDENTS = TagKey.create(Registries.ENTITY_TYPE,
             ResourceLocationUtil.mod("settlement_residents"));
 
+    /**
+     * Entity types a plan may name when it narrows whom a villager pets.
+     */
+    public static final TagKey<EntityType<?>> PETTABLE = TagKey.create(Registries.ENTITY_TYPE,
+            ResourceLocationUtil.mod("pettable"));
+
+    /**
+     * Entity types a healer may throw a healing potion at, and the types a plan may name when it narrows whom a
+     * villager heals.
+     */
+    public static final TagKey<EntityType<?>> HEALING_RECIPIENTS = TagKey.create(Registries.ENTITY_TYPE,
+            ResourceLocationUtil.mod("healing_recipients"));
+
 }

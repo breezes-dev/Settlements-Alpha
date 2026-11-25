@@ -95,8 +95,7 @@ public class BlastOreBehavior extends VillagerStateMachineBehavior {
     public BlastOreBehavior(BlastOreConfig config,
                             BehaviorSupport support,
                             BlastOreRecipeRegistry recipeRegistry) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
 
         this.recipeRegistry = recipeRegistry;
         this.explosionChance = config.explosionChance();

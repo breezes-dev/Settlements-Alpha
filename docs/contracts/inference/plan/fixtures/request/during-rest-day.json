@@ -1,0 +1,44 @@
+{
+  "constraints": {
+    "maxAgendaBlocks": 12,
+    "maxRepeatSequenceLength": 6,
+    "maxWeightedChoices": 6,
+    "maxChoiceWeight": 50,
+    "maxSituationalIntentions": 12,
+    "maxReasonCodePoints": 200,
+    "longestLatenessMinutes": 90,
+    "shortestAmbientMinutes": 15,
+    "longestAmbientMinutes": 600,
+    "latestBedtime": "23:30",
+    "latestWakeTomorrow": "23:00",
+    "sleepOffsetRangeMinutes": 40,
+    "breakMinutes": 2
+  },
+  "villagers": [
+    {
+      "villagerId": "00000000-0000-0000-0000-000000000002",
+      "persona": {
+        "name": "Fixture Nitwit",
+        "profession": "nitwit",
+        "geneSignals": [
+          {"dimension": "STRENGTH", "value": 0.5},
+          {"dimension": "CONSTITUTION", "value": 0.5},
+          {"dimension": "AGILITY", "value": 0.5},
+          {"dimension": "INTELLIGENCE", "value": 0.5},
+          {"dimension": "WILL", "value": 0.5},
+          {"dimension": "CHARISMA", "value": 0.5}
+        ],
+        "facets": [],
+        "anchors": {"body": [0, 70, 0]}
+      },
+      "snapshot": {"sites": {}},
+      "dayType": "REST_DAY",
+      "nominalWake": "00:00",
+      "observationCutoff": {"dayOffset": 0, "time": "00:19"},
+      "menu": [],
+      "recentOutcomes": [],
+      "demands": [],
+      "surplus": []
+    }
+  ]
+}

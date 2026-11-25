@@ -20,14 +20,12 @@ import javax.annotation.Nonnull;
 public final class PersonaRequestAssembler {
 
     public PersonaVillagerRequest assemble(@Nonnull BaseVillager villager) {
-        PersonaLineage lineage = PersonaLineageMapper.toWire(VillagerPersonaLineageAttachment.read(villager));
-        return PersonaVillagerRequest.builder()
-                .villagerId(villager.getUUID())
-                .spawnType(VillagerOriginAttachment.read(villager))
-                .isNitwit(VillagerProfessionKey.NITWIT.equals(villager.getProfession()))
-                .geneSignals(GeneSignal.allFrom(villager.getGenetics()))
-                .lineage(lineage)
-                .build();
+        return PersonaVillagerRequest.fromDomain(
+                villager.getUUID(),
+                VillagerOriginAttachment.read(villager),
+                VillagerProfessionKey.NITWIT.equals(villager.getProfession()),
+                GeneSignal.allFrom(villager.getGenetics()),
+                VillagerPersonaLineageAttachment.read(villager));
     }
 
 }

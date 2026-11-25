@@ -1,10 +1,10 @@
 # Behavior Orchestration Framework
 
-This document describes how Settlements villagers are orchestrated across activity contexts — how the plan-driven
-foreground, the reactive override lane, the scripted social-cue lane, and the vanilla ambient background coexist within
+This document describes how Settlements villagers are orchestrated across activity contexts — how the
+foreground, the scripted social-cue lane, and the vanilla ambient background coexist within
 the same server tick without conflicting over movement, interaction, or navigation targets.
 
-For the plan-generation internals (behavior catalog, pool resolution, window packing), see
+For the plan-generation internals (behavior catalog, pool resolution, agenda layout), see
 [`behavior_system.md`](behavior_system.md). For how a villager decides to fight or flee, and how a fight is carried
 out, see [`threat_response.md`](threat_response.md).
 
@@ -15,22 +15,22 @@ out, see [`threat_response.md`](threat_response.md).
 Villager intelligence in Settlements runs as several concurrent lanes on the vanilla brain plus a few pre- and
 post-brain ticks driven directly from `BaseVillager.customServerAiStep()`:
 
-1. **Foreground (plan-driven)** — `PlanRunner` executes a personalized `DayPlan` of sequential
-   `PlanSlot` entries. It owns what the villager is *doing* at any given moment.
-2. **Reactive override** — tiered execution arbitrated by `OverrideArbiter` and ticked *inside* `PlanRunnerBehavior`.
-   Pluggable `OverridePolicy` strategies can interrupt the running plan slot when a fresh stimulus arrives — a threat
-   the villager has chosen to fight, a trade/courtship invite to accept, a demanded item spotted nearby, or a seller of
-   a wanted item in view — and a
-   higher tier can in turn preempt a lower one that is already running.
-3. **Background (activity-ambient)** — contextual vanilla behaviors registered under the active activity fill the
+1. **Foreground** — at most one installed run per villager, started, ticked, and stopped by `ForegroundActionExecutor`
+   inside `ForegroundActionHostBehavior`. Two sources propose what it runs. `PlannedBehaviorSource` offers the next
+   action of the villager's installed agenda. `SituationalBehaviorSource` offers an action a `SituationalRule` warrants
+   when a stimulus arrives — a threat the villager has chosen to fight, a trade or courtship invite to accept, a
+   demanded item spotted nearby, a seller of a wanted item in view, a raid duty. `ForegroundActionArbiter` decides which
+   proposal starts and whether the installed run yields. See
+   [Foreground Sources, Arbitration, and Execution](#foreground-sources-arbitration-and-execution).
+2. **Background (activity-ambient)** — contextual vanilla behaviors registered under the active activity fill the
    villager's time when the foreground is not occupying a resource channel. They own what the villager *feels like*
    during that time (strolling near the job site during work hours, gathering at the bell during social hours, wandering
    idly otherwise).
-4. **Ambient social presentation (SocialCue)** — ticked *after* the brain each server tick. Scripted gaze, gesture, and
+3. **Ambient social presentation (SocialCue)** — ticked *after* the brain each server tick. Scripted gaze, gesture, and
    speech-bubble beats, arbitrated per body channel so a villager can present socially while working.
    See [Ambient Social Cue Lane](#ambient-social-cue-lane) below.
 
-`PlanRunnerBehavior` lives in `Activity.CORE` at priority 20 and ticks every server tick regardless of which activity is
+`ForegroundActionHostBehavior` lives in `Activity.CORE` at priority 20 and ticks every server tick regardless of which activity is
 asserted. Which activity that is belongs to `ActivityArbiter`, which derives it from the villager's threat verdict, any
 raid or bell, and its plan (see [Activity Arbitration](#activity-arbitration)). The active activity's behaviors provide
 the background layer.
@@ -40,12 +40,12 @@ the background layer.
 1. `settlementsBrain.preVanillaAiStep()` — decisions every vanilla behavior must read fresh this tick: the threat
    assessment, then the activity arbiter, which answers that assessment's verdict. Moved after the vanilla brain, a
    decision would reach those behaviors a tick late.
-2. `super.customServerAiStep()` — vanilla sensors and the vanilla `Brain` tick, which is where `PlanRunnerBehavior`
-   runs (expanded below).
+2. `super.customServerAiStep()` — vanilla sensors and the vanilla `Brain` tick, which is where
+   `ForegroundActionHostBehavior` runs (expanded below).
 3. `settlementsBrain.postVanillaAiStep()` — the mod-native sensor pass (see
    [`behavior_system.md`](behavior_system.md#sensors-the-read-side)).
 4. `tickSocialCue()` — `SocialCueArbiter`; see [Ambient Social Cue Lane](#ambient-social-cue-lane).
-5. `tickPerception()` — `PerceptionPipeline`, throttled, and skipped entirely while the SIS kill-switch is off.
+5. `tickPerception()` — `PerceptionPipeline`, throttled, and skipped entirely while the MONOLOGUE capability is off.
 6. `tickReconciler()` — discharges crash-orphaned teardown obligations.
 
 Name synchronization is independent of the AI pass, so disabled AI does not prevent name assignment after an empty
@@ -57,7 +57,7 @@ behavior holds, and that descriptor is written during the brain tick.
 The perception pass is dormant: `WorldEventBus` has no producers, so nothing reaches a villager through it. The bus and
 pipeline are kept whole because the append-and-cursor contract is the seam a redesigned emission path plugs back into;
 their own Javadoc and TODOs own that state. A one-time cursor seed (`seedEventCursorOnFirstTick`) runs between steps 1
-and 2 on the villager's first step, under the same kill-switch as step 5.
+and 2 on the villager's first step, under the same capability as step 5.
 
 The activity the arbiter selects in step 1 decides what the vanilla brain tick in step 2 does:
 
@@ -67,71 +67,68 @@ flowchart TD
     ARB -->|" setActiveActivityIfPossible "| ACT
     CORE["Activity.CORE — always runs"]
     CORE --> VAN["vanilla @ 0<br/>Swim, InteractWithBarriers, LookAtTargetSink, WakeUp, ..."]
-    CORE --> PRB["PlanRunnerBehavior @ 20<br/>override arbiter tick; else activity gate; else plan tick"]
+    CORE --> FAH["ForegroundActionHostBehavior @ 20<br/>foreground arbitration and execution"]
     ACT{"Active non-core activity"}
-    ACT --> MANAGED["WORK · MEET · IDLE<br/>gated vanilla ambient life; PlanRunner active"]
-    ACT --> REST["REST<br/>ungated vanilla ambient life; PlanRunner suspended"]
-    ACT --> REACTIVE["Reactive activities<br/>vanilla packages; PlanRunner suspended;<br/>overrides below DUTY refused"]
+    ACT --> MANAGED["WORK · MEET · IDLE<br/>gated vanilla ambient life; planned work admitted"]
+    ACT --> REST["REST<br/>ungated vanilla ambient life; planned work admitted only within an agenda's waking window"]
+    ACT --> REACTIVE["Reactive activities<br/>vanilla packages; planned work not admitted;<br/>situational tiers below DUTY refused"]
 ```
 
 Ambient behavior membership per activity lives in `VanillaAmbientBehaviorPackages`; the reactive activities' packages
-live in `VanillaBehaviorPackages`, except COMBAT's, which is empty because the combat runner owns a fighting villager
-(see [`threat_response.md`](threat_response.md#combat)).
+live in `VanillaBehaviorPackages`, except COMBAT's, which is empty because `CombatForegroundAction` owns a fighting
+villager (see [`threat_response.md`](threat_response.md#combat)).
 
-When the arbiter selects a reactive activity, `PlanRunnerBehavior` finds itself outside `DAY_PLAN_ACTIVITIES`,
-suspends the running plan behavior and re-queues its slot. When the cause is gone, the arbiter's next evaluation derives
-the daily context again and the villager retries that chore, unless its window closed in the meantime and the plan
-skips it. A fight reaches the same result by another path: the combat runner is an override, and installing an
-override re-queues the interrupted slot too.
+A reactive activity is outside `ForegroundActionHostBehavior.DAYTIME_ACTIVITIES_ADMITTING_PLANNED_WORK`, so it admits
+no planned work: a planned run in progress is stopped, and the occurrence it ran is finished rather than retried. A
+situational run the new activity still admits keeps running or starts, as the host's arbitration below decides.
 
-The **reactive override lane** is different: it is *not* a vanilla brain override and *not* a new activity. It runs
-inside `PlanRunnerBehavior.tick()` before the activity gate, so it can preempt the plan under any activity its policies
-admit. See [Reactive Override Lane](#reactive-override-lane) below.
+A situational rule is *not* a vanilla brain override and *not* a new activity. It runs inside the host's tick, so it can
+start under any activity its rule and tier admit. See
+[Foreground Sources, Arbitration, and Execution](#foreground-sources-arbitration-and-execution) below.
 
 ---
 
 ## Key Concepts
 
-### PlanRunnerBehavior
+### ForegroundActionHostBehavior
 
-**File:** `infrastructure/minecraft/behavior/planning/PlanRunnerBehavior.java`
+**File:** `infrastructure/minecraft/behavior/foreground/ForegroundActionHostBehavior.java`
 
-A `Behavior<Villager>` registered in `Activity.CORE` at priority 20. It wraps the `PlanRunner` application service and
-the `OverrideArbiter` and drives both on every server tick. It is only registered for **adult** villagers
-(`if (!this.isBaby())` in `BaseVillager.registerBrainGoals()`); babies stay on the vanilla baby packages.
+A `Behavior<Villager>` registered in `Activity.CORE` at priority 20. It drives `ForegroundActionArbiter` on every
+server tick. It is only registered for **adult** villagers (`if (!this.isBaby())` in
+`BaseVillager.registerBrainGoals()`); babies stay on the vanilla baby packages.
 
 | Property | Behavior |
 |----------|----------|
 | `timedOut()` | Always `false` — the behavior never expires by timeout. |
-| `canStillUse()` | Always `true` — the behavior never yields to vanilla's lifecycle management; stop/start decisions belong to `PlanRunner`/`OverrideArbiter` themselves. |
+| `canStillUse()` | Always `true` — the behavior never yields to vanilla's lifecycle management, which would retire the installed run. |
 | `checkExtraStartConditions()` | Guards on: entity is `BaseVillager`. |
 | `tick()` | See below. |
-| `stop()` | Calls `planRunner.forceStop()` and `overrideArbiter.forceStop()` — discharges both lanes — then recomputes `PLAN_BEHAVIOR_ACTIVE`. |
+| `stop()` | Stops the installed run with `RUNTIME_RETIRED`, then recomputes `FOREGROUND_ACTION_ACTIVE`. |
 
-**`tick()` logic (evaluated in order each tick; `PLAN_BEHAVIOR_ACTIVE` is recomputed before every `return` — see
-[`PLAN_BEHAVIOR_ACTIVE` Memory](#plan_behavior_active-memory)):**
+The host does not plan. `DailyPlanningLifecycle` runs from `VillagerBrain.preVanillaAiStep` before the activity is
+derived and before the host ticks, so the activity, the waking window, and arbitration read one bundle in a tick, in
+every activity. Agenda maintenance and planned admission have separate owners; see [Planned work](#planned-work).
 
-1. **Override gate.** `overrideArbiter.tick(level, villager)` — evaluates and advances the override lane. If it returns
-   `true`, the lane occupied the villager this tick and the plan tick is skipped entirely (return). This runs *before*
-   the activity gate so reactive accepts fire ahead of normal plan execution, under any activity their policies and
-   tiers admit.
-   See [Reactive Override Lane](#reactive-override-lane).
-2. **Activity gate.** If the active non-core activity is absent *or* not in `DAY_PLAN_ACTIVITIES`
-   `{WORK, MEET, IDLE}` → `planRunner.suspendIfActive()`, then `planRunner.ensureValidPlan()`, and return. The
-   `ensureValidPlan` call is load-bearing: REST can span the game-day rollover, so the runner prepares/repairs a valid
-   plan before the activity flips back to a day-plan activity at wake time.
-3. Otherwise → `planRunner.tick()`.
+The host passes the same game time and day time through maintenance, arbitration, and execution so those components
+agree on the current moment. It derives `FOREGROUND_ACTION_ACTIVE` after arbitration so the latch reflects the resulting
+installed run. See [Arbitration](#arbitration) for the execution rules.
 
-There is no safety check of its own. Danger reaches the runner only as a reactive activity: the activity gate suspends
-the day plan, and the override arbiter stops a running override the activity does not admit at its next admission check
-(see [Tiers and precedence](#tiers-and-precedence)). A separate hurt-or-hostile check would be a second opinion on
-danger that disagrees with the threat assessment, for example about damage the assessment deliberately ignores.
+There is no safety check of its own. Danger reaches the foreground only as a reactive activity: that activity does not
+admit planned work, and it admits a situational run only when the run's tier and rule allow it (see
+[Tiers and precedence](#tiers-and-precedence)). A separate hurt-or-hostile check would be a second opinion on danger
+that disagrees with the threat assessment, for example about damage the assessment deliberately ignores.
 
-`PlanRunnerBehavior` is retrieved from an **unscoped** `Provider<PlanRunnerBehavior>` inside
+`Brain.stopAll` reaches the host's `stop()` on removal (`BaseVillager.remove`) and on a brain refresh
+(`BaseVillager.refreshBrain`), so the installed run is retired with cleanup before the brain is rebuilt. A chunk unload
+or dimension change removes the entity without `remove`, and so without that cleanup.
+
+`ForegroundActionHostBehavior` is retrieved from an **unscoped** `Provider<ForegroundActionHostBehavior>` inside
 `BaseVillager.registerBrainGoals()`. Unscoped is load-bearing: a vanilla `Behavior` holds per-entity status, so every
 villager must get its own instance — a `@ServerScope` binding here would share one across the whole server.
-`PlanRunner` and `OverrideArbiter` are themselves `@ServerScope` singletons injected into that per-entity instance; per-
-villager override state lives on `OverrideRuntimeState` (`villager.getOverrideRuntimeState()`), not on the arbiter.
+`ForegroundActionArbiter` and `ForegroundActionExecutor` are themselves `@ServerScope` singletons
+injected into that per-entity instance; per-villager state lives on the villager's brain (`foregroundExecution()`,
+`cadenceFacts()`, and `situationalProbeClocks()`), not on them.
 
 ### Activity Arbitration
 
@@ -164,14 +161,16 @@ The bell row is bounded by vanilla's own hiding timeout, because vanilla only en
 hiding place. The arbiter never changes the brain's default activity.
 
 The reactive activities — those that answer danger, a raid or a bell — are whatever `ActivityArbiter.isReactive`
-accepts, the authority that override admission reads. The Settlements-owned ones are registered in `ActivityRegistry`;
+accepts, the authority that situational admission reads. The Settlements-owned ones are registered in `ActivityRegistry`;
 the rest are vanilla.
 
-**Throttling.** An evaluation runs on a staggered cadence, on a verdict change, or when another writer has changed the
-activity since the last evaluation; any other tick costs a few comparisons. The activity is set only when it differs
-from the active one. A few vanilla behaviors that remain in the packages still update the activity from
-the schedule (hiding ending, a celebration stopping); the arbiter sees the change and re-derives on the next tick, so
-those cost at most a one-tick blip.
+**Throttling.** An evaluation runs on a staggered cadence, on a verdict change, when the installed foreground run has
+changed, or when another writer has changed the activity since the last evaluation; any other tick costs a few
+comparisons. The run is compared by reference, so a planned run's activity is set before the run first advances and
+the background returns as soon as a run ends. The activity is set only when it differs from the active one. A few
+vanilla behaviors that remain in the packages still update the activity from the schedule (hiding ending, a
+celebration stopping); the arbiter sees the change and re-derives on the next tick, so those cost at most a one-tick
+blip.
 
 Switching activity does not stop running vanilla behaviors; they run until their own stop conditions. Any code that
 switches a villager into an activity which must take over its movement has to clear the previous activity's targets
@@ -184,67 +183,68 @@ makes when it updates from its schedule. Baby packages therefore carry no `Updat
 
 | Condition | Target activity |
 |-----------|----------------|
-| No `DayPlan` on the villager | `fallbackActivity()` — see below |
-| Now is outside the plan's authored day (at or past `bedtimeTick`, or before `wakeTick`) | `Activity.REST` |
-| Active slot whose `BehaviorCategory` is `WORK` | `Activity.WORK` |
-| Active slot whose `BehaviorCategory` is `SOCIAL` | `Activity.MEET` |
-| Active slot with any other category (`SELF_CARE`, `LEISURE`, `COMBAT`) | fall through |
-| Now falls inside a `DayPlanActivityBlock` | that block's `DayPlanActivityContext`, mapped one-to-one onto the vanilla `Activity` of the same name |
-| No block contains now | `Activity.IDLE` |
+| Now is outside the installed agenda's exact waking window (before the wake or at or past the bedtime) | `Activity.REST` |
+| A planned run is installed | the activity of its `BehaviorCategory`: `WORK` to `WORK`, `SOCIAL` to `MEET`, `LEISURE` to `IDLE`; `COMBAT` holds none |
+| A situational run is installed | the daily activity that was active when it was installed, held until the installed run changes; none when it was installed during a reactive activity |
+| Otherwise | the installed agenda's background context at now, below |
 
-The "active slot" check reads `BehaviorPlanningMetadata` from `PlanRuntimeState.getCurrentDescriptor()`. The slot must
-have status `ACTIVE`; a pending or completed slot does not claim the context.
+Every adult has an installed agenda here, because the planning lifecycle adopts a bundle before the activity is derived;
+an adult without one is a state error. The first row comes before the installed run, so bedtime owns the boundary and a
+stale run cannot keep a villager out of REST overnight. A situational run holds the activity it was admitted in rather
+than one derived from its category: its admission rule already decided that activity, and a category-derived activity
+could switch the run into one its rule does not admit, or wake a resting villager for a run that did not need it.
 
 All comparisons happen in **civil time** (`domain/time/CivilTime.java`) — tick 0 is midnight and the axis never wraps —
-so an authored day is a plain forward interval and no comparison here needs modular arithmetic. The pre-`wakeTick` arm
-of the REST check exists for exactly that reason: a freshly regenerated plan ticked in the sliver before its own wake
-tick reaches REST directly instead of being folded past bedtime by a wraparound.
+so an authored day is a plain forward interval and no comparison here needs modular arithmetic. The pre-wake arm of the
+REST check exists for exactly that reason: a freshly regenerated plan ticked in the sliver before its own wake tick
+reaches REST directly instead of being folded past bedtime by a wraparound.
 
-**`fallbackActivity()` — plan-absent path:**
+**Derived rhythm.** `BackgroundActivityRhythm` (`domain/ai/schedule/`) is the one rule that divides a waking window into
+IDLE, then WORK, then MEET. It takes a `ScheduleProfile`, the day type, the WILL gene value, and a wake and bedtime,
+and answers the activity at a civil time. A rest day or a nitwit's day has no WORK stretch. The heuristic planner
+derives one from the nominal wake and bedtime to lay out its agenda, and an installed agenda holds the one derived from
+its bundle's exact wake and bedtime.
 
-When the villager has no plan (unloaded chunk, first spawn, plan generation lag), the arbiter falls back to a
-profession-default schedule rather than freezing the villager. It reads `ScheduleProfile.defaultFor(professionKey)`,
-re-anchors that profile's Minecraft-space ticks onto civil time, and derives REST / IDLE / WORK / MEET windows from
-them. A profession whose work interval is empty (currently Nitwit) gets `Activity.IDLE` for its whole waking window
-rather than a synthetic work or meet context.
+**Agenda background.** An agenda block may name a background intention. The background context at a moment is the
+intention of the block containing it (the last block anchored at or before the moment) when that block names one,
+otherwise the rhythm's activity. It depends only on the moment, so it agrees with anchors whatever the observation
+timing. A block anchored before the exact wake contains the moments after the wake until the next anchor.
 
 ### DayPlanSchedule and DayPlanActivityBlock
 
-`DayPlanSchedule` (`domain/ai/planning/DayPlanSchedule.java`) is the authored day's frame — a
-`wakeTick`, a `bedtimeTick`, and an ordered list of `DayPlanActivityBlock` — and it is what
-`ActivityArbiter` reads for an adult's daily context when a plan is present. Both boundaries are civil ticks, and the
-record rejects a schedule whose bedtime is not strictly after its wake; a day that appears to wrap midnight is a
-construction error, not a case to handle.
+`DayPlanSchedule` (`domain/ai/planning/DayPlanSchedule.java`) is the authored day's frame — a `wakeTick`, a
+`bedtimeTick`, and an ordered list of `DayPlanActivityBlock` — and it is the frame a `DayPlan` holds. Both boundaries
+are civil ticks, and the record rejects a schedule whose bedtime is not strictly after its wake; a day that appears to
+wrap midnight is a construction error, not a case to handle.
 
 A `DayPlanActivityBlock` is a half-open `[startTick, endTick)` civil range plus its
 `DayPlanActivityContext`. `DayPlan` validates on construction that the blocks do not overlap.
 
-`DayPlanComposer` populates the blocks during plan generation, emitting only `IDLE`, `WORK`, and
-`MEET`: REST is owned by the `bedtimeTick` boundary rather than by a block, so nothing has to keep a trailing REST block
-and the bedtime consistent with each other.
+TODO: remove `DayPlanSchedule` and `DayPlan` with the Day Plan screen, their only consumer; no production code constructs either.
 
-### PLAN_BEHAVIOR_ACTIVE Memory
+### FOREGROUND_ACTION_ACTIVE Memory
 
 **Registry:** `domain/ai/memory/MemoryTypeRegistry.java`
 
-Defined as a `MemoryType<Boolean>` backed by `MemoryModuleTypeRegistry.PLAN_BEHAVIOR_ACTIVE`
+Defined as a `MemoryType<Boolean>` backed by `MemoryModuleTypeRegistry.FOREGROUND_ACTION_ACTIVE`
 (the `DeferredRegister<MemoryModuleType<?>>` entry lives in
-`bootstrap/registry/memory/MemoryModuleTypeRegistry.java`).
+`bootstrap/registry/memory/MemoryModuleTypeRegistry.java`). It has no codec, so it is never saved.
 
-**Ownership: `PlanRunnerBehavior` alone, as a derived value.** It recomputes the memory after every branch of its
-`tick()` and after `stop()` from `BaseVillager.hasActiveExecution()`: present while a day-plan behavior runs or an
-override is installed, absent otherwise. `PlanRunner` and `OverrideArbiter` never write it.
+**Ownership: `ForegroundActionHostBehavior` alone, as a derived value.** It recomputes the memory after every tick and
+after `stop()` from whether the villager's `ForegroundActionExecutionState` has an installed run: present while any run
+is installed, planned or situational, absent otherwise. `ForegroundActionArbiter` and the executor never
+write it.
 
-Deriving it from current state, rather than setting and clearing it where work starts and ends, leaves no exit path — an
-override finishing, a rigid slot retrying its preconditions, an abort — that can strand it set and shut ambient life off.
+Deriving it from current state, rather than setting and clearing it where work starts and ends, leaves no exit path — a
+displacement, a failed start, an abort — that can strand it set and shut ambient life off.
 
-Ambient behaviors wrapped by `AmbientBehaviors.gated(...)` require `PLAN_BEHAVIOR_ACTIVE:
-VALUE_ABSENT` as a precondition. This means they only activate during genuine idle windows — between plan slots, during
-exhaustion mode, or while a plan slot behavior is in a passive waiting state — and they never compete with plan
-execution (or an active override) for walk targets, look targets, or interaction locks.
+Ambient behaviors wrapped by `AmbientBehaviors.gated(...)` require `FOREGROUND_ACTION_ACTIVE:
+VALUE_ABSENT` as a precondition. This means they only activate while the foreground is free — between planned slots,
+or while a run is not installed — and they never compete with a run for walk targets, look targets, or interaction
+locks.
 
 **Explicit design decision:** the flag is binary (occupied / not occupied) rather than per-channel. Per-channel gating —
-where, for example, an ambient movement behavior could run alongside a plan behavior that claims only
+where, for example, an ambient movement behavior could run alongside a run that claims only
 `BehaviorChannel.COGNITION` — is the intended future upgrade path. The
 `BehaviorChannel` declarations already exist on `BehaviorPlanningMetadata` and the
 [SocialCue lane](#ambient-social-cue-lane) already arbitrates on them, but the foreground/ambient boundary is still
@@ -255,21 +255,23 @@ governed by the binary flag.
 **File:** `infrastructure/minecraft/behavior/ambient/AmbientBehaviors.java`
 
 A utility class with a single static factory method that wraps any vanilla `BehaviorControl` with the
-`PLAN_BEHAVIOR_ACTIVE: VALUE_ABSENT` precondition gate:
+`FOREGROUND_ACTION_ACTIVE: VALUE_ABSENT` precondition gate:
 
 ```java
-// Wraps a vanilla BehaviorControl so it only activates when PlanRunner is not occupying the entity
+// Wraps a vanilla BehaviorControl so it only activates when no foreground run is installed
 public static <T extends LivingEntity> BehaviorControl<T> gated(@Nonnull BehaviorControl<? super T> behavior)
 ```
 
 Ambient behaviors under `Activity.WORK`, `Activity.MEET`, and `Activity.IDLE` go through this wrapper, with a small
-deliberate exception set. `Activity.REST` behaviors are registered directly without gating, because `PlanRunner` is
-always suspended during REST and there is nothing to exclude. The movement behaviors of `PRE_RAID` and `RAID_HIDE` go
-through it too, although the day plan is suspended there as well: a `DUTY` override can run in those activities, and
-the gate keeps vanilla from re-targeting it (see [Reactive and Baby Activities](#reactive-and-baby-activities)).
+deliberate exception set. `Activity.REST` behaviors are registered directly without gating: a planned run installed
+during a daytime REST moves the villager out of REST on the next tick. A situational run that holds REST, such as a
+trade accepted while resting, runs alongside them, and they may walk the villager home or put it to bed. The movement
+behaviors of `PRE_RAID` and `RAID_HIDE` go through it too, although planned work is not admitted there either:
+a `DUTY` run can occur in those activities, and the gate keeps vanilla from re-targeting it (see [Reactive and Baby
+Activities](#reactive-and-baby-activities)).
 
 Three kinds of entry are ungated under WORK / MEET / IDLE. `ShowTradesToPlayer` is ungated on purpose: player-initiated
-trading must be able to preempt plan slot execution, and gating it would stop the trade GUI from opening while a
+trading must be able to preempt a foreground run, and gating it would stop the trade GUI from opening while a
 behavior runs. The look behaviors and `ValidateNearbyPoi`
 are also bare, with no comment recording whether that is deliberate — treat them as unreviewed rather than as a
 documented exemption before copying the pattern.
@@ -279,9 +281,9 @@ For the ambient behaviors registered under each activity, see `VanillaAmbientBeh
 
 ### Day-Plan Activity Set
 
-`PlanRunnerBehavior.DAY_PLAN_ACTIVITIES` — `{Activity.WORK, Activity.MEET, Activity.IDLE}` — defines where `PlanRunner`
-ticks the day plan. These are stock vanilla `Activity` values. This set governs day-plan ticking only; the override
-lane below is not gated by it. An override is admitted by its policy together with its tier's rule (see
+`ForegroundActionHostBehavior.DAYTIME_ACTIVITIES_ADMITTING_PLANNED_WORK` — `{Activity.WORK, Activity.MEET,
+Activity.IDLE}` — defines the ordinary activities that admit planned work. These are stock vanilla `Activity` values.
+This set governs planned work only; a situational run is not gated by it. It is admitted by its rule together with its tier's rule (see
 [Tiers and precedence](#tiers-and-precedence)).
 
 Adults are still given a `Schedule` — `ScheduleRegistry.SETTLEMENTS_SCHEDULE`, a stub that asserts
@@ -289,144 +291,288 @@ Adults are still given a `Schedule` — `ScheduleRegistry.SETTLEMENTS_SCHEDULE`,
 transition; `ActivityArbiter` does. A vanilla behavior that updates from the schedule lands on the stub until the
 arbiter re-derives on the next tick.
 
-`Activity.REST` is deliberately excluded from this set. The plan covers waking hours only;
-`ActivityArbiter` transitions to REST outside the authored day, and vanilla's `WakeUp` (already in CORE) wakes the
-villager whenever any other activity is selected. Plan generation produces no sleep `PlanSlot` — sleep timing is a
-biological schedule concern, not a task the planner decides.
+`Activity.REST` is deliberately excluded from this set, but the host also admits planned work in REST while the villager
+is within its installed agenda's exact waking window. REST there is usually a nap from a REST background intention. It
+can also be the night's REST lasting until the arbiter's next evaluation after the exact wake, or a foreign write the
+arbiter overrides on its next tick. A due planned action may start from any of them, so a villager still asleep at the
+exact wake gets up for its first block. The host combines these admission rules in `activityAdmitsPlanned`; agenda
+maintenance is independent of that value (see [Planned work](#planned-work)). REST outside the waking window, danger,
+raids, the bell, and duties stay excluded. `ActivityArbiter` transitions to REST outside the authored day, and vanilla's
+`WakeUp` (already in CORE) wakes the villager whenever any other activity is selected, so a planned run installed during
+a nap moves the villager to the run's activity and REST returns when the run ends. An agenda has no sleep
+block: sleep timing is a biological schedule concern, so the bundle's `DaySleepSchedule`, which the heuristic planner or
+SIS authors with each day, owns it instead of a task in the agenda.
 
 ---
 
-## Reactive Override Lane
+## Foreground Sources, Arbitration, and Execution
 
-The override lane lets a stimulus install execution in place of the day plan *without* being a vanilla brain override
-and *without* registering a new activity. It rides inside `PlanRunnerBehavior` (the priority-20 CORE behavior), so it
-can fire under any activity that a policy and its tier's rule admit, and every runner it installs bounds its own work in
-time so a wedged one never freezes the villager.
+A villager has at most one foreground run installed. Two sources propose what it runs, arbitration decides which
+proposal starts and whether the installed run yields, and one executor starts, ticks, and stops the run and records how
+it ended. A situational rule is not a vanilla brain override and not a new activity. Everything rides inside
+`ForegroundActionHostBehavior`, so a run can start under any activity that its rule and tier admit, and every run
+bounds its own work in time so a wedged one never freezes the villager.
 
 ### Where it runs
 
-`PlanRunnerBehavior.tick()` calls `overrideArbiter.tick(level, villager)` *before* the activity gate (step 1 of the tick
-logic above). If it returns `true`, the plan tick is skipped. Danger reaches the lane only through the activity: once
-the activity arbiter selects a reactive activity, a running override that the activity no longer admits
-([Tiers and precedence](#tiers-and-precedence)) is stopped at its next admission check.
+`ForegroundActionHostBehavior.tick()` calls `ForegroundActionArbiter.tick()`, which advances the situational probe
+clocks and then the agenda, then acts on the installed run and on any proposals in the same tick. Advancing never
+executes a behavior; execution is the executor's alone.
 
-**Files:** `application/ai/override/` holds `OverrideArbiter` (arbitration), `OverrideRunner` and its implementations
-(installed execution), `OverrideRuntimeState` (per-villager lane state, held on `BaseVillager`) and `DayPlanHandoff` (the
-day-plan seam the arbiter depends on, implemented by `PlanRunner`). The tier and ordering rules live in
-`domain/ai/override/`.
+**Files:** `application/ai/execution/` holds the proposals, `ForegroundActionArbiter`, `ForegroundActionExecutor`, and
+the per-villager `ForegroundActionExecutionState` that owns the installed run (held on the villager's brain).
+`application/ai/situational/` holds the rules and `SituationalBehaviorSource`; `application/ai/agenda/` holds
+`PlannedBehaviorSource` and the per-villager agenda execution state it drives. The tier, mode, and ordering rules live
+in `domain/ai/situational/`.
+
+### Proposals and runs
+
+A source only proposes; it never starts, ticks, or stops a behavior.
+
+- **Planned.** The current block's authored action, followed by actions selected from its gap filling. A block with no
+  action begins gap filling when it becomes current. The proposal carries an occurrence that reports how the attempt
+  ended to the agenda that created it.
+- **Situational.** A rule's request for a catalog behavior, or for an action the rule built itself when the work is not
+  one catalog behavior, as a fight is not. A situational proposal carries the rule that admitted it, and its tier is
+  that rule's, so a rule cannot hand arbitration another tier.
+
+The executor installs a proposal as the villager's run. Every run advances one step per server tick in simulation time,
+so frozen daylight does not pause it and a forward clock jump does not feed it one large step. Every run has a ceiling
+in simulation time, and every ending, whether completion, a ceiling, an exception, a displacement, or a retirement, maps
+to one ending reason and produces at most one outcome, published as `VillagerActionEndedEvent` after the run is
+cleared. A planned occurrence is told how its attempt ended, and nothing requeues it, so a finished attempt is not
+repeated. The execution state also records when and how every installed run ended, which the agenda uses to space the
+next planned action. A run that never started installs nothing and is not recorded.
 
 ### Tiers and precedence
 
-Every `OverridePolicy` declares an `OverrideTier`, and `OverridePolicyModule` ranks all policies in one list, highest tier
-first. The tiers are a closed set, high to low; adding one is a design change.
+`SituationalRule` owns the shared tier, admission, and cadence contract. `CodeOwnedSituationalRule` provides rules that
+are always considered, while `IntentionSituationalRule` binds a catalog `BehaviorKey` to a rule selected by the
+villager's adopted situational-intention list. The tier set is closed; adding one is a design change.
 
 | Tier | Meaning |
 |------|---------|
-| `EMERGENCY` | Execution that must win over everything, protected day-plan work included. |
+| `EMERGENCY` | Execution that must win over everything, protected planned work included. |
 | `DUTY` | A role the villager performs during a reactive activity, such as a raid. |
 | `REACTIVE` | Answering another party's request, such as an invite. |
-| `OPPORTUNISTIC` | Idle-time work the villager can take or leave. |
+| `OPPORTUNISTIC` | Self-care and discretionary opportunities. |
 
-Within a tier, list position is the only precedence; a policy declares no rank of its own. `OverrideArbiter` rejects a
-list that ranks a policy behind a lower tier at construction, so the list always reads as the order that runs.
+Within each tier, the source considers the code-owned rules in module order, followed by the villager's adopted
+invocations in list order. At server startup, the catalog's situational descriptors and registered intention rules
+must match one to one by behavior key.
 
 A tier below `DUTY` is never admitted during a reactive activity (`ActivityArbiter.isReactive`). The rule lives in
-`OverrideArbitrationRules`, and `OverrideArbiter` applies it together with the policy's own `isAdmissibleDuring`, for
-starting and for staying installed alike, so no policy restates it. That rule, not a safety check, keeps ordinary
-overrides from running through danger, a raid or a bell. A policy's `isAdmissibleDuring` can only narrow admission
-further. A `DUTY` policy must narrow it to the reactive activities it serves, because its tier is admitted during all of
-them, `COMBAT` and `PANIC` included.
+`ForegroundActionArbitrationRules`, and `SituationalBehaviorSource` applies it together with the rule's own
+`isAdmissibleDuring`, for starting and for staying installed alike, so no rule restates it. That rule, not a safety
+check, keeps ordinary situational runs from running through danger, a raid or a bell. A rule's `isAdmissibleDuring` can
+only narrow admission further. A `DUTY` rule must narrow it to the reactive activities it serves, because its tier is
+admitted during all of them, `COMBAT` and `PANIC` included.
+
+### Admission modes
+
+Each rule also declares an admission mode, separate from its tier. A `WHEN_FREE` rule is considered only while the
+villager has no run installed, so a busy villager never evaluates its trigger. A `MAY_INTERRUPT` rule may also compete
+with the run in progress, subject to the rules below. The mode belongs to the rule, not to the behavior it requests, so
+two rules can request one behavior with different permissions.
+
+Adopted intentions pass through the same gates as code-owned rules.
+
+A `WHEN_FREE` rule below `DUTY` yields to a due block action while the activity admits planned work, so opportunistic
+work cannot starve the authored action. After the rule requests a catalog behavior, the request is passed over unless
+the behavior's estimated duration fits before the next agenda anchor or the exact bedtime. A behavior the catalog
+does not describe, and an action the rule built itself, is
+not fit-checked. Neither gate applies to `DUTY` and `EMERGENCY` rules, to `MAY_INTERRUPT` rules, or to a villager with no
+agenda installed.
 
 ### Arbitration
 
-Policy evaluation runs on a per-villager cadence (`OverrideRuntimeState.EVALUATION_INTERVAL`) with a random phase, so a
-village does not evaluate on one tick. The installed runner still ticks every server tick, so running execution
-never lags.
+Each tick `ForegroundActionArbiter` applies these rules, in this order:
 
-- **Nothing installed.** Policies are evaluated in list order. A non-interruptible day-plan descriptor excludes every
-  tier below `EMERGENCY`; only `EMERGENCY` ignores that protection. `DUTY` needs no exemption: during a reactive
-  activity the activity gate suspends the day plan, which clears its descriptor, so a duty starts at most one
-  evaluation late. The delay exists because the override arbiter runs before that gate: an evaluation on the
-  activity's first tick still sees the plan. The first policy that returns a request is the only candidate: if the
-  catalog behavior it names fails validation, lower policies wait for the next evaluation. A validated request suspends
-  the running day-plan behavior and re-queues its slot to `PENDING` *before* the runner starts, so a start failure still
-  leaves the day resumable.
-- **Something installed.** Only tiers strictly above the running one are evaluated; the same or a lower tier never
-  displaces it. A firing higher tier is validated first, then the running runner is stopped completely, then the new one
-  starts. The running override is re-checked on the same cadence against its policy's `isAdmissibleDuring` and the
-  reactive-activity rule, so an activity change alone, such as a villager falling asleep mid-pickup, ends it.
-- **Completion.** Once `OverrideRunner.isComplete()`, whether finished or wedged past its ceiling, the arbiter stops the
-  runner and re-queues the interrupted slot. A natural finish and a wedge take the same path.
-- **`forceStop`** (removal, a brain refresh) stops the installed runner without requeuing anything.
+- **Deadlines, every tick.** An installed run that has reached its civil cap or its ceiling ends with that reason before
+  its activity is checked. At the bedtime the cap and the switch to night REST fall due together, and the cap is why
+  the run ends. The villager is free from the next tick.
+- **Activity admission, every tick.** An installed run its activity no longer admits is stopped with
+  `ACTIVITY_NO_LONGER_ADMITS`. A planned run is admitted in WORK, MEET, and IDLE, and in REST within the installed
+  agenda's exact waking window. A situational run needs both its tier's admission and its rule's. The villager is then
+  free for the rest of the tick.
+- **Nothing installed.** Due rules of either mode are considered in rank order. The first request that passes the
+  gates goes to the executor. If the executor refuses it, arbitration proceeds to the agenda where planned work is
+  admitted.
+- **Planned run installed.** Only due `MAY_INTERRUPT` rules may displace it, and only those whose tier passes the
+  planned behavior's protection: a non-interruptible behavior admits `EMERGENCY` alone.
+- **Situational run installed.** Only due `MAY_INTERRUPT` rules of a strictly higher tier may displace it. A rule of the
+  same tier never does, whatever its place in the list.
+- **Planned proposals never displace anything.**
+- **Displacement is atomic.** The candidate's preconditions are checked first, and the installed run keeps running if
+  they fail. Only then does the installed run end with `DISPLACED_BY_ANOTHER_ACTION`, naming the candidate's behavior,
+  and the candidate start. A candidate whose start then throws leaves the displaced run gone.
+- **A run is not ticked on the tick it starts or is displaced.**
 
-A runner owns its execution — start, tick, teardown and its duration ceiling — and never arbitrates; every comparison
-above belongs to `OverrideArbiter`. An `OverrideRequest` takes one of two forms. A catalog behavior is validated and
-wrapped in `SimpleBehaviorOverrideRunner`, which runs that one `IBehavior` under the behavior's own run-duration
-ceiling. The behavior is built fresh for every request, with its cooldowns force-completed, so its own cooldown never
-spans two runs: an override that repeats keeps its cadence in a brain memory instead ([Raid duties](#raid-duties)).
-Validation runs the behavior's preconditions on every evaluation that reaches the request. A behavior requested as an
-override therefore keeps path searches out of its preconditions and searches once, in its start. Its policy requests
-only once it has seen work for the behavior, rather than leaving that check to the preconditions.
-A runner the policy prepared is installed as is; that is how execution that is not one catalog behavior, such
-as a fight, enters the lane.
+A rule's trigger is evaluated only when its **probe clock** is due. Each villager has one clock per rule, staggered so a
+village does not probe on one tick, and counted in simulation time. Intention entries using the same rule share its
+clock. Its first evaluation restarts that clock and later entries can still be considered on that tick. A clock
+that comes due while its rule cannot be considered - a `WHEN_FREE` rule while the villager is busy, a tier that cannot displace, an activity that does not admit
+the rule — stays due and is consumed only when the trigger is evaluated. A villager that becomes free therefore
+reconsiders its due rules at once, and an evaluation that finds nothing still waits a full interval. Each rule's interval
+is its own, so a slow probe never delays another rule's discovery.
 
-### Override policies
+### Cadence
 
-Listed in `di/modules/server/OverridePolicyModule.java`, the authority on membership and ranking. A policy is
-`@ServerScope` and stateless: `evaluate(level, villager)` reads state and returns an `Optional<OverrideRequest>`, and
-`isAdmissibleDuring(activity)` declares which activities admit it, both for starting and for staying installed, within
-the bound its tier's rule sets ([Tiers and precedence](#tiers-and-precedence)). A prepared runner must be unstarted and
-report its policy's tier, because preemption compares the running runner's tier.
+Three separate things space a situational rule's actions, and none stands in for another:
 
-Every policy is evaluated for every villager, since nothing binds one to a profession. A policy meant for one profession
-returns early on any other, as fletcher projectile retrieval does, and so does any sensor that feeds only it, so other
-villagers never pay for its scan.
+- The **probe clock** limits how often the trigger is evaluated. It says nothing about what the behavior has done.
+- A **repetition spacing** keeps the behavior from repeating after it has had its effect, or after a run of it ended.
+- An **attempt throttle** keeps the rule from retrying soon after a failed attempt.
 
-A policy must never read `PLAN_BEHAVIOR_ACTIVE` to decide whether to fire. The memory also reports installed overrides,
-so it is this lane's output, not an input. A policy that must yield to running day-plan work, as demanded-item pickup
-does, reads `PlanRuntimeState.isBehaviorActive()`.
+A rule declares the last two in `cadence()`: the behavior whose facts it reads, an optional spacing anchored at the
+effect or at the run ending, and an optional throttle, each a length or a range. A rule that declares none returns
+`SituationalCadence.NONE`. `SituationalBehaviorSource` checks the declaration after the rule is admissible and its clock
+is due, and before the trigger runs. A waiting rule keeps its due clock, like any rule that cannot be considered, so its
+trigger runs on the first tick its wait has ended. The trigger itself never checks a wait.
+
+The facts live on the villager's brain, in `BehaviorCadenceFacts`, per behavior key. For each key it keeps the latest
+mark of three kinds: an effect committed, a started run ended for any reason, and an attempt failed. A mark is the game
+time it was recorded at, plus a random variation drawn once at that moment. A wait over a range takes one length per
+mark, so repeated checks agree, and a later fact of another kind neither shortens nor re-rolls an earlier wait. Planned
+and situational runs of one behavior share its facts. The records are transient.
+
+`ForegroundActionExecutionState` is the only writer. It records a failed attempt for every admitted attempt that does
+not start, a run ending for every started run, and whatever the action reports. A catalog behavior reports through
+`BehaviorContext`: an effect committed when the effect a spacing should count from takes hold, and a failed attempt when
+it cannot do its work. A run that a step fails reports a failed attempt on its own, so an unreachable target or a
+timed-out approach needs no report. A behavior reports a failed attempt explicitly only when it stops without failing a
+step, such as a failed pre-tick guard or a clean end after an empty cast. The state collects the reports after each
+start, advance, and stop and stamps them with that call's game time, so presentation that continues after an effect
+never delays a wait anchored at the effect. A behavior reports nothing when the situation it acts in has ended, such as
+a raid wave that ended before the cast, and ends cleanly, which adds no wait. An action with no catalog key, such as
+combat, produces no facts.
+
+### Planned work
+
+`DailyPlanningLifecycle` runs once per tick for each adult, from `VillagerBrain.preVanillaAiStep` after the threat
+assessment and before the activity is derived. It drains the villager's mailbox, promotes tomorrow's staged result when
+the clock reaches its day, covers a day that has no bundle, and requests tomorrow's plan on the tick after the agenda
+has advanced to the exact bedtime, so the blocks resolved at the bedtime reach that request. Each request it issues is
+answered at once with the heuristic day: the requested wake, a valid later bedtime, the profile's next wake, and an
+agenda and situational intention list. A higher-ranked result for the same generation replaces it, including a result
+staged for tomorrow before the day is promoted.
+
+Every adopted bundle goes through one method. It installs the agenda, swaps the compiled intention list in the
+villager's brain, and shortens the installed run's civil cap where applicable. An installed run keeps the proposal
+it started with. Rule clocks and cadence facts survive adoption. A tick that replaces the held bundle posts one
+`VillagerPlanAdoptedEvent` once adoption has completed, carrying the bundle it replaced, which is null when the
+villager held none. The lifecycle's
+per-villager state is `IVillagerBrain.dailyPlanning()`, and a brain refresh resets it. The state lives and dies with the
+entity object. A villager whose chunk leaves tracking and returns before it unloads is the same object and keeps its
+state. A result for a villager that was removed, unloaded, or moved to another dimension reaches only the old object,
+which never ticks again.
+
+A clock jump is a day-time observation that moves backward, or forward by more than the level's day-time rate can
+explain in one tick. Each villager compares its own consecutive observations against the level's rate, so a frozen
+day cycle is ordinary and neither the daylight rule nor game time is read. A villager that stops ticking while the
+clock runs, as when its chunk leaves tracking and returns, sees a forward jump on its next tick. On a jump the lifecycle first stops the
+installed run with `CLOCK_JUMP_DETECTED`, before adoption and before any deadline is checked, so the run's outcome
+ends at the post-jump clock and the villager is free in the same tick. Planning follows calendar days alone: a jump
+inside the adopted day keeps its bundle and generation, a jump into the staged day promotes the staged result, and
+any other landing day regenerates. A request for a skipped or rewound day is discarded or expires, and a late result
+for its generation is stale.
+
+The agenda execution state owns what planned work runs. `PlannedBehaviorSource` keeps it current on every tick in every
+activity, publishes the outcomes of authored behaviors whose start windows ended, and proposes the next planned action
+only while the activity admits planned work. Breaks and ambient pauses use simulation time, so frozen daylight does
+not prevent them from ending or filler from advancing.
+
+Within an installed agenda, blocks become current in order, at most once each. Backward civil-clock movement preserves
+that agenda's progress: finished work stays finished, and resolved blocks do not become current again. Before the
+current block's window, planned selection is suspended and the block's action does not delay free-time work. Selection
+resumes with the same progress when the clock returns to the window. Every unresolved block expires by the exact
+bedtime, including blocks that never became current. An authored action that expires unstarted carries the blocker seen
+on that tick. The activity counts as that blocker only when it is reactive: at the bedtime, night REST is the day
+ending, not displaced work, and it can replace the daytime activity on that tick or a moment later.
+
+Every run except a `DUTY` or `EMERGENCY` situational run gets a civil cap when it is installed: the cap of the first
+unresolved block whose window begins after the run's start, or the exact bedtime when there is none. A block's window
+begins at its anchor or the exact wake, whichever is later, and its cap is its anchor plus its lateness, no later than
+its end and never before the window begins. A block wholly outside the waking window does not cap. A start at or after
+the exact bedtime gets no cap. Adopting a replacement bundle recomputes the cap for the run's own start and keeps
+whichever is earlier. The cap ends the run through the ordinary deadline path, which runs the action's cleanup even when
+the behavior is protected from ordinary overrides.
+
+### Situational rules
+
+`SituationalRule` declares the shared tier, admission mode, activity restriction, probe interval, and cadence.
+`CodeOwnedSituationalRule` evaluates the villager's current state, and `IntentionSituationalRule` also receives the
+adopted invocation. Both return null when their trigger finds no opportunity. The executor passes a catalog
+proposal's invocation and any selected entity target to its factory as a `BehaviorCreationRequest`.
+
+An intention rule that acts on an entity discovers it from `NEARBY_SENSED_ENTITIES` rather than scanning the world,
+applies the invocation's target type filter, which only narrows, and passes the entity it chose as the selected target.
+The behavior it requests acts on that entity and re-checks it, and never searches for a replacement.
+
+A behavior checks and spends the supplies an effect uses at the moment the effect happens, never on the strength of
+what it found at selection or start. A run whose supply is gone by then fails rather than producing the effect.
+
+A rule must never read `FOREGROUND_ACTION_ACTIVE` to decide whether to fire. The memory reports installed runs, so it
+is this lane's output, not an input. A rule that must yield to a run in progress declares `WHEN_FREE` rather than
+checking for one.
+
+### Target claims
+
+A rule whose runs approach a target that several villagers could choose together declares an `InteractionCategory`
+through `claimCategory()`. The executor takes the proposal's selected target in that category as soon as the run
+installs, and `InteractionTargetClaims` holds it under the target's UUID until the run ends for any reason. The rule
+skips targets the service reports held, and a conflicting acquire is a contract violation that throws. Claims in
+different categories do not conflict, and a rule that declares no category, such as golem repair, lets several villagers
+approach one target.
+
+A claim holds its owning run's id and a copy of the run's effective deadline as of acquire, never the run, so it reaches
+no villager or level. A civil cap shortened after the claim was taken does not shorten the claim; the live run ends at
+the cap and releases its claim by id. A claim is expired once its copied deadline reaches either limit. Frozen daylight
+never reaches a civil cap, so only the simulation ceiling ends such a claim. This bounds a run that a chunk unload or
+a dimension change dropped without stopping it. Expired claims are removed when another claim is taken, so the service
+needs no tick. Claims are transient and never saved.
 
 ### Where the stimuli come from
 
-Stimuli are pollable state, never broadcasts. The invite-accept policies read the courtship and trade session registries,
-which the matching initiate behavior writes when it sends its invite; demanded-item pickup, projectile retrieval, and
-trade initiation read sensor memories; combat reads the villager's threat verdict; a raid duty reads the raid at the
-villager's position, and vex binding and golem repair also read a sensor memory. A registry is the state of record for a
-first-accept-wins offer, and a broadcast log cannot be one, because two readers of the same announcement both believe
-they have the offer.
+Rules poll live villager or world state, sensor memories, and session registries. A registry owns first-accept-wins
+offers so that two readers of the same invitation cannot both claim it.
 
-A sensor that feeds a policy remembers its targets, such as the seller or the dropped items, rather than a flag that some
-exist. The behavior the policy installs re-checks the remembered target and gives up when it no longer holds, rather
+A sensor that feeds a rule remembers its targets, such as the seller or the dropped items, rather than a flag that some
+exist. The behavior the rule requests re-checks the remembered target and gives up when it no longer holds, rather
 than searching again. That keeps the sensor the one place a target is chosen: a second search could settle on a
-different target, and it would repeat the sensor's most expensive work, such as path searches, on the tick the override
+different target, and it would repeat the sensor's most expensive work, such as path searches, on the tick the run
 starts. A remembered target can be up to one scan old, so the re-check is required.
 
-TODO: add player-requested overrides through debug commands and dialogue so a player can direct a villager to perform a
+Once arbitration selects a catalog request, the executor creates a fresh behavior and checks its preconditions.
+The behavior revalidates any supplied target and checks reach at start. The rule evaluates whether there is work to do
+before it requests the behavior. Waits between attempts belong to the requesting rule's [cadence](#cadence).
+
+TODO: add player-requested actions through debug commands and dialogue so a player can direct a villager to perform a
 specific behavior immediately, such as asking a farmer to harvest pumpkins.
 
 ### Combat
 
-A fight is this lane's one `EMERGENCY` policy: `CombatOverridePolicy` hands a villager whose verdict is COMBAT a
-prepared `CombatOverrideRunner`, which holds the villager across successive combat actions for as long as the verdict
-lasts. The runner, its actions and the combat options are in [`threat_response.md`](threat_response.md#combat).
+A fight is the one `EMERGENCY` rule: `CombatSituationalRule` hands a villager whose verdict is COMBAT a prepared
+`CombatForegroundAction`, which holds the villager across successive combat actions for as long as the verdict lasts.
+The run's ceiling ends a long fight, and the rule's next probe admits it again if combat is still warranted. The action,
+its combat actions and the combat options are in [`threat_response.md`](threat_response.md#combat).
 
 ### Raid duties
 
-A raid duty is a `DUTY` policy narrowed to the raid activity it serves, with one policy per duty.
-`isAdmissibleDuring` sees the activity but not the villager, so a single policy dispatching every profession's duty
+A raid duty is a `DUTY` rule narrowed to the raid activity it serves, with one rule per duty.
+`isAdmissibleDuring` sees the activity but not the villager, so a single rule dispatching every profession's duty
 could not keep a pre-raid duty out of the wave. Charting and vex binding serve a live wave, while next-wave marking
-and golem repair serve the pre-wave window. `OverridePolicyModule` owns duty membership and ordering.
+and golem repair serve the pre-wave window.
 
 A duty checks its raid phase through `ActivityArbiter.isRaidWaveLive` or `ActivityArbiter.isRaidAwaitingWave`, the
 predicates behind the matching raid activities, when it evaluates. The arbiter re-derives the activity on its own
 cadence, so around a wave's start and end the activity and the raid can disagree for a moment. A duty whose act is
 wrong outside its phase therefore re-checks the raid when it acts rather than trusting that its admitting activity
-still holds. A duty whose act is right in any phase, such as golem repair, does not: the next admission check ends it,
-and what it already did stays.
+still holds. A duty whose act remains right across phase changes does not need that second check: the next admission
+check ends it, and what it already did stays.
 
-A duty that repeats keeps its cadence, or its wait after a start that found nothing to do, in an unsaved brain cooldown
-memory that its policy reads. Such a memory has no codec, yet it must still be listed in `BaseVillager.memoryTypes()`,
-or `setMemory` drops it silently.
+A duty that repeats declares its spacing from the effect, and its shorter wait after an attempt that found nothing to
+do, in its rule's [cadence](#cadence). The duty's behavior reports which of the two happened.
 
 Next-wave marking also reads `RaidWaveMarkRegistry`, the authority for the window's first-claim lease and committed
 mark. Evaluation never takes a claim, because requesting execution does not guarantee a start. A sighting that ends
@@ -442,13 +588,17 @@ the bind's rings from that copy, with no payload or mirrored state to keep equal
 librarian senses, so an entity in the `settlements:bindable` tag is bound only if it is also in
 `settlements:villager_enemies`.
 
-Golem repair runs the smiths' work behavior, `REPAIR_IRON_GOLEM`, as a duty, with no limit per window: a smith repairs
-again whenever a session ends while a golem it senses is still damaged and it holds iron. The policy requests only for
-a smith that holds iron, so the duty never posts an iron demand that a pre-wave window could not fill. A start that
-finds nothing to repair, such as a damaged golem out of reach, writes `REPAIR_IRON_GOLEM_RETRY_COOLDOWN`, so an
-unreachable golem costs one path search per retry rather than one per evaluation. The behavior writes it at work too,
-where nothing reads it. Like a bind, a repair keeps no state of its own; the golem's health is the record, so two
-smiths may start on one golem, and the one that finds it repaired stops before spending iron.
+Golem repair is situational only, never planned or pooled. The pre-raid duty
+(`RepairIronGolemPreRaidSituationalRule`, `DUTY`) and peacetime repair (`RepairIronGolemPeacetimeSituationalRule`,
+`OPPORTUNISTIC`) both go through `RepairIronGolemOpportunity`. It selects the closest sensed golem that needs repair
+for a villager whose profession can repair golems and who holds iron or has item requirements bypassed. Both rules
+are `WHEN_FREE` and read one failed-attempt throttle for `REPAIR_IRON_GOLEM`. Several villagers can approach the same
+golem. Each rechecks the golem's health before spending iron.
+
+The two repair rules own the villager's whole iron-ingot demand signal. Discovery posts it when a golem needs repair
+and the villager lacks iron, and removes it on the first probe that finds iron available, whether or not a golem is
+in view. It writes only when the stored signal differs, so a probe that changes nothing leaves the attachment alone.
+The signal otherwise lasts until the store expires it. The behavior itself checks only that its target needs repair.
 
 A duty that stands still depends on the raid packages' gated movement as much as one that moves (see
 [Reactive and Baby Activities](#reactive-and-baby-activities)).
@@ -458,7 +608,7 @@ A duty that stands still depends on the raid packages' gated movement as much as
 ## Ambient Social Cue Lane
 
 Scripted presentation — gaze, gesture, and speech-bubble beats that give a villager an ambient social presence. It runs
-beside the plan lane rather than inside it: a cue holds no plan slot, never sets `PLAN_BEHAVIOR_ACTIVE`, and cannot
+beside the foreground rather than inside it: a cue holds no run, never sets `FOREGROUND_ACTION_ACTIVE`, and cannot
 preempt anything.
 
 **File:** `application/ai/socialcue/SocialCueArbiter.java` (`@ServerScope`)
@@ -472,17 +622,17 @@ gaze or gesture step that lands a tick late is visible.
 ### Channel-granular admission
 
 A cue's `BehaviorChannel` set must be disjoint from the channels the villager's running work occupies
-(`BaseVillager.occupiedChannels`): the day-plan behavior's required channels plus those of any installed override. With
-nothing running, every channel is free. This is the distinction the plan lane's binary [
-`PLAN_BEHAVIOR_ACTIVE`](#plan_behavior_active-memory) flag deliberately does not draw, and it is the whole point of the
+(`ForegroundActionExecutionState.occupiedChannels`): the channels of the installed foreground run. With
+nothing running, every channel is free. This is the distinction the foreground's binary [
+`FOREGROUND_ACTION_ACTIVE`](#foreground_action_active-memory) flag deliberately does not draw, and it is the whole point of the
 lane: ambient social presentation runs *alongside* work that does not claim those channels.
 
 A cue claims what its script does to the body, and `SocialCueCatalogModule` is the authority on which cue claims what.
 Every cue claims `SOCIAL` and `COGNITION`, so focused work, which claims `COGNITION`, keeps the villager quiet. A cue
 that only speaks claims nothing more, so it runs beside routine work and combat. A cue that turns the villager's head
 or gestures also claims `INTERACTION`: its gaze outranks the running behavior's look target, and its gesture takes the
-arms. Do not add `INTERACTION` to a cue that only speaks. Nearly every behavior and the combat override claim it, so the
-cue would only ever run while the villager is idle.
+arms. Do not add `INTERACTION` to a cue that only speaks. Nearly every behavior and `CombatForegroundAction` claim it,
+so the cue would only ever run while the villager is idle.
 
 ### Cadence
 
@@ -523,62 +673,63 @@ should carry anything is an open design question, and the answer today is that i
 `GossipSessionReaperServerEvents` reclaims invites nobody accepted and sessions whose cue never completed (a chunk
 unload, a death mid-cue). It is registered unconditionally, for the reason below.
 
-### The SIS kill-switch
+### SIS capabilities and the cue catalog
 
 `SocialCueCatalogModule` splits the catalog into a `@BaseLane` set and a `@CognitionScoped` set and merges the second in
-only when `InferenceGate.isEnabled()`. Every cue registered today is
-`@BaseLane`; the cognition set is legally empty and its multibinding machinery is kept for a future cognition-dependent
-cue.
+only while the MONOLOGUE capability is on (see [SIS capabilities](architecture_overview.md#runtime-boundaries)). Every
+cue registered today is `@BaseLane`; the cognition set is legally empty and its multibinding machinery is kept for a
+future cognition-dependent cue.
 
-So the whole scripted social layer fires with the inference service off — and anything that keeps those cues from
-wedging has to be registered just as unconditionally. Gate the gossip session reaper behind the kill-switch and an
-unaccepted invite is never reclaimed, leaving both villagers permanently marked as participating and locked out of
-gossip.
+So the whole scripted social layer fires with SIS off — and anything that keeps those cues from wedging has to be
+registered just as unconditionally. Gate the gossip session reaper behind a capability and an unaccepted invite is
+never reclaimed, leaving both villagers permanently marked as participating and locked out of gossip.
 
 ### Tuning
 
-Cadence knobs live on the annotations in `application/ai/socialcue/SocialCueConfig.java`
-(`general.toml`), which is also where the operator-facing descriptions, defaults, and ranges belong. Gossip range and
-cadence still sit in `domain/ai/eventlane/EventLaneConfig.java` (`inference.toml`)
-against a TODO to move them, since they tune a lane that runs regardless of the kill-switch.
+Cadence and range knobs, gossip included, live on the annotations in `application/ai/socialcue/SocialCueConfig.java`
+(`general.toml`), which is also where the operator-facing descriptions, defaults, and ranges belong. They are not in
+`inference.toml` because the cues run with SIS off.
 
 ---
 
 ## Context-Aware Planning (foreground shaping)
 
-The plan the foreground lane runs is **opportunity-shaped**: behaviors whose real-world preconditions cannot currently
-be met are down-weighted at generation time so the plan spends the villager's day on work that can actually happen. This
-is a plan- *generation* concern; the full generator internals live in [`behavior_system.md`](behavior_system.md). The
-orchestration-relevant summary:
+The plan the foreground lane runs is built without reading the world: the heuristic day does not forecast whether a
+behavior's site exists. A behavior whose preconditions fail when its turn comes simply fails to start, and filler moves
+on after the selection break. The planning rules live in [`behavior_system.md`](behavior_system.md).
 
-- **Declared requirements.** A behavior declares zero or more `OpportunityRequirement`s on its
-  `BehaviorPlanningMetadata.opportunities`. `OpportunityRequirement`
-  (`domain/ai/planning/OpportunityRequirement.java`) is a **sealed interface** with three record variants:
-  `KnownSiteOpportunity` (a named spatial memory holds a live site),
-  `InventoryItemOpportunity` (the villager holds one of the items), and `JobSiteBlockOpportunity`
-  (the `JOB_SITE` memory points at a matching block). Each self-evaluates against an
-  `OpportunityProbe` — a server-thread seam over the three world reads, so the logic is testable without Minecraft.
-- **Forecast, don't gate.** `OpportunityForecaster`
-  (`application/ai/planning/OpportunityForecaster.java`) computes the set of `BehaviorKey`s that *lack* opportunity (a
-  behavior lacks it if *any* declared requirement is unmet; behaviors with no requirements are never down-weighted).
-  `PlanGenerationContextFactory` runs it on the server thread **before** the async plan-generation handoff, because
-  decaying-memory reads are not thread-safe — only the plain `Set<BehaviorKey>` crosses the thread boundary (as
-  `PlanGenerationContext.behaviorsLackingOpportunity`).
-- **Down-weight, not filter.** Lacking keys get `PlannerPolicy.LOW_OPPORTUNITY_MULTIPLIER` applied to their weight
-  rather than being removed, so a temporarily starved behavior stays in the pool and can still surface if nothing better
-  exists. The `WindowPacker` drops only behaviors whose effective weight collapses to ≤ 0, which is why the multiplier
-  must stay above zero.
+A result reaches a villager through its `DailyPlanningState` mailbox, tagged with the generation it answers, and the
+state accepts, ranks, and stages it. The heuristic planner (`HeuristicDayPlanner`) delivers nothing into the mailbox,
+so every day starts on the lifecycle's heuristic day, which carries blocks, meals, filler, and the situational list.
 
-Two generators can produce a plan, and the orchestration-relevant part is how they are ordered.
-`PlanRunner` always submits a heuristic plan through `IAsyncPlanGenerator`
-(`HeuristicAsyncPlanGenerator`, which runs the sync generator off-thread), and — when the SIS kill-switch and the plan
-inference mode both allow it — additionally enqueues an LLM overlay request through `PlanRequestService`. Both land as
-`PlanArrival`s on the same per-villager queue and are reconciled by `PlanRunner.arbitrate`, which prefers the later
-target day and, on a tie, refuses to let a heuristic arrival displace an already-staged LLM overlay.
+#### PLAN requests
 
-The heuristic is therefore the **floor**, not a placeholder: it lands first and always, so a villager always has a plan
-whether or not the overlay ever arrives. Adoption happens at the next slot boundary — `adoptPendingIfReady` never swaps
-a plan mid-slot.
+When the inference gate has the PLAN capability on, `DailyPlanningLifecycle` also
+decides when a day is requested from SIS. Each day request in `DailyPlanningState` tracks whether its SIS request is
+in flight and the earliest time it may be requested again.
+
+- **Current day.** Queued before the civil-time cutoff when no SIS result is held, no request is in flight, and the
+  retry and settle delays have passed. This covers first spawns, reloads, and the day a clock jump lands on. Batching
+  can send a request after the cutoff if it was queued before it.
+- **Tomorrow.** Requested once, when its generation is issued at the day's end, or when the settle delay ends if that
+  comes later and is before midnight. A delay that ends after midnight leaves the promoted day to the current-day rule.
+  A failure does not retry before midnight; after midnight the current-day rule applies and still honors the retry
+  wait.
+- **Settle delay.** Every brain refresh, load-in included, holds the villager's SIS requests for a fixed wall-clock
+  delay, so a burst of refreshes, such as a librarian's profession reroll, can queue one request after the last refresh.
+  The heuristic plan is adopted without delay.
+- **Answers.** Any non-stale arrival authored by SIS ends the request, and an accepted failure starts the retry wait. A request replaced by a newer generation drops both, so the replacement may go out at once.
+
+The lifecycle queues each request for the server-tick pump in `PlanRequestService`. Assembly and sending have separate
+per-tick budgets so a burst of due requests, such as a chunk load, does not land on one tick. The pump drops requests
+before assembly or sending if the villager has died or left the world, or if the planning generation is obsolete.
+Assembly captures the villager's state at that moment, so the menu offered to SIS is the menu its response is checked
+against.
+
+Each batch names a villager at most once. `PlanBatchExchange` turns a result, rejection, or failure into an arrival for
+the villager it names. Only the first answer counts. Ignored lines leave the request pending. When the stream ends,
+including on refusal or timeout, every unanswered villager gets a failed arrival and waits the retry interval. Server
+stop cancels the batches still open.
 
 ---
 
@@ -586,28 +737,32 @@ a plan mid-slot.
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| `PlanRunnerBehavior` location | `Activity.CORE` | Must survive activity transitions without stop/start; CORE always ticks regardless of active activity. Placing it in each activity would restart it on every transition, interrupting mid-slot execution. |
-| Reactive override rides inside `PlanRunnerBehavior` | Not a new activity, not a vanilla brain override | `OverrideArbiter` needs to know whether a plan behavior is running and interruptible, and must hand the body over cleanly (suspend → install → resume) under any day-plan activity. A brain-priority behavior could not coordinate that. |
-| Arbitration is a separate component from execution | `OverrideArbiter` vs. `OverrideRunner` | Tier/order/admission/preemption decisions and one runner's own bookkeeping (elapsed ticks, its ceiling, exception containment) change for different reasons; combined, every new kind of execution would have to edit arbitration. |
-| Override precedence is a tier, then a list position | Each policy declares its `OverrideTier`; `OverridePolicyModule` lists the policies highest tier first | A single ranking cannot express "only strictly higher tiers may preempt a running one". The tier carries that rule, protected-plan admission and reactive-activity admission, so it stays on the policy whose nature it describes. Order within a tier only compares policies, so no one policy can state it: a rank number on each means nothing until read against every sibling's, and two equal numbers leave the order to chance. A list ranked out of tier order is rejected at construction rather than re-sorted, so the list never shows an order that does not run. |
-| Every override runner is bounded in time | Per-behavior ceiling, a fixed fallback for a key with no descriptor; per action for combat | Overrides are reactive and short-lived; a wedged one (e.g. mirroring a session that never closes) must not freeze the villager. On trip, the runner reports complete and the arbiter stops it and re-queues the interrupted slot — identically to a natural finish. A fight's length is the verdict's to decide, so the combat runner bounds each action instead ([`threat_response.md`](threat_response.md#combat)). |
-| Trade initiation is an override, not a plan slot | `OPPORTUNISTIC` policy on a seller the sensor remembers, outside every behavior pool | Its precondition is an encounter: a perceived villager selling what this one wants. A plan is generated before that encounter can be forecast, so a planned trade slot mostly fails its precondition while the villager walks past real chances between slots. A fall-through leaves seller and want unchanged, so the wait between attempts lives in a brain memory rather than the behavior's own cooldown. |
-| Policy evaluation is throttled and staggered | `OverrideRuntimeState.EVALUATION_INTERVAL`, random per-villager phase | Evaluating every policy every tick for every villager is pure overhead on the peaceful path; ticking whatever is already installed still happens every tick so a running override never feels laggy. |
-| Opportunity requirements down-weight, not filter | `PlannerPolicy.LOW_OPPORTUNITY_MULTIPLIER` | Keeps starved behaviors in the pool so plans stay resilient; the packer prunes only zero-weight entries, so the multiplier must stay above zero. Forecast is computed on the server thread before the async handoff (decaying-memory reads aren't thread-safe). |
+| `ForegroundActionHostBehavior` location | `Activity.CORE` | Must survive activity transitions without stop/start; CORE always ticks regardless of active activity. Placing it in each activity would restart it on every transition, interrupting the installed run. |
+| One foreground run per villager, whichever source proposed it | Planned and situational proposals share `ForegroundActionExecutor` and one installed run | Start, ticking, ceilings, termination, channel occupancy, and outcome reporting are one lifecycle, so a planned action and a situational one cannot disagree about who holds the villager. Sources only propose, so a new source adds no execution code. |
+| Situational rules ride inside `ForegroundActionHostBehavior` | Not a new activity, not a vanilla brain override | Arbitration needs to know whether a run is installed and interruptible, and must hand the body over cleanly (stop, then start) under any day-plan activity. A brain-priority behavior could not coordinate that. |
+| Arbitration is a separate component from execution | `ForegroundActionArbiter` vs. `ForegroundActionExecutor` | Tier, order, admission, and displacement decisions and the lifecycle of one run (ticking, its ceiling, exception containment) change for different reasons; combined, every new kind of execution would have to edit arbitration. |
+| Rule precedence is tier, then order within the tier | Code-owned rules follow module order, and adopted invocations follow plan order | Tier also governs displacement, protected work, and reactive-activity admission. |
+| Permission to interrupt is separate from priority | A `WHEN_FREE` or `MAY_INTERRUPT` mode on each rule, independent of its tier | The tier determines precedence among eligible rules. Checking admission before evaluating the trigger skips rules that cannot start. |
+| Every run is bounded in time | Per-behavior ceiling for catalog behaviors; a rule-chosen ceiling for a prepared action | A wedged run (e.g. mirroring a session that never closes) must not freeze the villager. A fight that outlasts its ceiling is admitted again by its rule's next probe, so the bound ends one run, not the fight. |
+| Probe clocks are shared by entries for one rule | One clock per rule per villager | Repeated invocations share an evaluation interval and keep their individual priorities. |
+| Trade initiation is a situational rule, not a plan slot | `OPPORTUNISTIC`, `WHEN_FREE` rule on a seller the sensor remembers, outside every behavior pool | Its precondition is an encounter: a perceived villager selling what this one wants. A plan is generated before that encounter can be forecast, so a planned trade slot mostly fails its precondition while the villager walks past real chances between slots. A fall-through leaves seller and want unchanged, so the rule's cadence spaces attempts from the end of each run. |
+| Golem repair is a situational opportunity, not a plan slot | A `DUTY` rule for the pre-wave window and an `OPPORTUNISTIC`, `WHEN_FREE` rule for peacetime, outside every behavior pool | Its precondition is an encounter with a hurt golem, which a plan generated ahead of the day cannot forecast. The rules discover the golem and the missing iron together, so one place decides when demand is posted and removed. |
+| Waits are the rule's, read from facts the executor records | A rule declares spacing and throttle; one writer records effect, run-ending, and failed-attempt marks per behavior in villager brain state | A behavior-owned timer would be written from several places and could differ between planned and situational runs of one behavior. One writer keeps every anchor on the moment the lifecycle observed. |
+| Probe clocks are throttled and staggered | A per-rule interval and a random per-villager phase | Evaluating every rule every tick for every villager is pure overhead on the peaceful path; the installed run still advances every tick so it never feels laggy. |
 | Activity selection | One level-triggered `ActivityArbiter` | Per-villager schedules vary by profession and authored plan blocks, which a static `Schedule` cannot represent. Deriving every activity, reactive ones included, from current state in one place leaves no exit behavior to miss and one list of which activities are reactive. |
-| Danger is gated by activity | No hurt-or-hostile check in the plan or override lanes | The threat verdict picks the activity and the activity gates both lanes, so one judgment of danger decides everything. A second check would disagree with the assessment, for example about damage it deliberately ignores. |
+| Danger is gated by activity | No hurt-or-hostile check in planned or situational work | The threat verdict picks the activity and the activity gates both sources, so one judgment of danger decides everything. A second check would disagree with the assessment, for example about damage it deliberately ignores. |
 | Raid phases are separate activities | `RAID_HIDE` and `RAID_CELEBRATE` in place of vanilla `RAID` | Vanilla's `RAID` bundles shelter and celebration; one activity per phase lets the activity name what the villager is doing. |
-| Plan covers waking hours only | No sleep `PlanSlot` | Sleep timing is biological (`DayPlanSchedule.bedtimeTick`), not a task. The heuristic planner generates task slots; it should not decide when a villager sleeps. |
-| `PLAN_BEHAVIOR_ACTIVE` is binary and derived | Yes/No flag, recomputed rather than set/cleared | Simpler than a per-channel bitmask for the foreground/ambient boundary. `BehaviorChannel` metadata drives finer-grained arbitration in the SocialCue lane instead. Deriving it from current state after every tick branch leaves no exit path that can strand it set. |
+| Agenda covers waking hours only | No sleep block | Sleep timing is biological (`DaySleepSchedule`), not a task. An agenda holds the day's tasks; the day's sleep schedule travels beside it in the bundle. |
+| `FOREGROUND_ACTION_ACTIVE` is binary and derived | Yes/No flag, recomputed rather than set/cleared | Simpler than a per-channel bitmask for the foreground/ambient boundary. `BehaviorChannel` metadata drives finer-grained arbitration in the SocialCue lane instead. Deriving it from current state after every tick branch leaves no exit path that can strand it set. |
 | SocialCue arbitrates per channel | `BehaviorChannel` disjointness | A binary "a behavior is running" flag cannot express that a cue and a behavior want different parts of the body. Channel disjointness is what lets ambient presentation coexist with work. |
 | Cue registry mutations live in `onAdmit` | Not in the trigger | The arbiter evaluates a trigger before its last bail-out checks, so a trigger that mutates leaks state on every rejected candidate. |
 | Gossip carries no information | Presentation only | Presentation and information transfer are separable, and pairing villagers to mime an exchange is worth having on its own. Coupling them again would decide the harder question by accident. |
-| `Activity.REST` excluded from `DAY_PLAN_ACTIVITIES` | PlanRunner suspends | Sleep is fully ambient; no plan slots exist for that window. Clean boundary between task scheduling and biological rhythm. |
+| `Activity.REST` excluded from `DAYTIME_ACTIVITIES_ADMITTING_PLANNED_WORK` | Planned work is admitted in REST only within an installed agenda's waking window | Night sleep is fully ambient and owned by bedtime. A daytime nap is a background intention, and the next planned action must be able to start from it. |
 | Ambient behaviors wrap vanilla | `AmbientBehaviors.gated(inner)` | Reuses vanilla behavior logic unchanged; only the precondition gate is added. |
-| `ShowTradesToPlayer` is not gated | Registered bare in WORK, MEET, IDLE | Player-initiated trading must be able to preempt plan slot execution. Gating it would prevent the trade GUI from opening while a behavior is running. |
-| `ActivityArbiter` evaluates on a cadence and on change | Staggered cadence, plus a verdict change or another writer's change | Daily context only changes at schedule or plan-slot boundaries, so re-deriving every tick for every villager is pure overhead; the change triggers mean a new verdict or a foreign write is still answered on the next tick. |
-| Gene offsets applied at generation time | In `DayPlanComposer` | `ScheduleProfile` is a plain per-profession record of defaults. Chronotype/gene offsets adjust wake/sleep/meal and work-end ticks; these adjustments belong to plan generation, not the profile data model. |
-| Fallback when plan is absent | A profession-default schedule in `ActivityArbiter` | Unloaded or first-spawn villagers must still cycle through plausible ambient activities instead of freezing on `Activity.IDLE` permanently. |
+| `ShowTradesToPlayer` is not gated | Registered bare in WORK, MEET, IDLE | Player-initiated trading must be able to preempt a foreground run. Gating it would prevent the trade GUI from opening while a behavior is running. |
+| `ActivityArbiter` evaluates on a cadence and on change | Staggered cadence, plus a verdict change, an installed-run change, or another writer's change | Daily context only changes at rhythm or block boundaries and when a run starts or ends, so re-deriving every tick for every villager is pure overhead; the change triggers mean a new verdict, a new run, or a foreign write is still answered on the next tick. |
+| Gene offsets applied when the rhythm is derived | In `BackgroundActivityRhythm` and `HeuristicDayPlanner` | `ScheduleProfile` is a plain per-profession record of defaults. The WILL offset to work end belongs to the rhythm rule, which every consumer of the daily rhythm shares; chronotype offsets to wake, sleep, and meals stay in the heuristic planner. |
+| Immediate heuristic day | The lifecycle answers every request it issues with the heuristic day, through the same acceptance path as any producer | A villager must always hold a valid day, and the heuristic is deterministic and fast, so nothing asynchronous races it and it needs no lower rank. A higher-ranked result for the same generation still replaces it. |
 
 ---
 
@@ -620,25 +775,20 @@ a plan mid-slot.
 2. Register it in `VanillaAmbientBehaviorPackages` under the relevant activity's list at an appropriate priority.
 3. Update this document.
 
-### Adding a reactive override
+### Adding a situational rule
 
-1. Implement `OverridePolicy` (`@ServerScope`, stateless): `tier()` returning the right `OverrideTier`,
-   `isAdmissibleDuring(activity)` declaring which activities admit it, and `evaluate(level, villager)` returning an
-   `Optional<OverrideRequest>`: the catalog `BehaviorKey` to install, or an unstarted runner it prepared. Narrow
-   `isAdmissibleDuring` only beyond what the tier's rule already decides, and for a `DUTY` policy to the reactive
-   activities it serves ([Tiers and precedence](#tiers-and-precedence)). Keep `evaluate` cheap — it is polled on the
-   arbiter's evaluation cadence, not every tick — and short-circuit early (as `CourtshipAcceptOverridePolicy` does
-   when no invite is pending).
-2. Add it to `OverridePolicyModule`'s list, within its tier and ahead of any sibling it should win over — the arbiter
-   rejects a list ranked out of tier order at construction. A `DUTY` policy goes after the `EMERGENCY` policies and
-   ahead of every `REACTIVE` one.
-3. For a catalog request, ensure the target behavior exists in the catalog. Either way, check that the behaviors it may
-   interrupt declare `isInterruptible()` appropriately (checked for every tier below `EMERGENCY`, `DUTY` included —
-   only `EMERGENCY` ignores it).
-4. If the trigger depends on a new stimulus, give it a source the policy can poll cheaply — a sensor memory or a session
+1. Implement `CodeOwnedSituationalRule` or `IntentionSituationalRule`, whose parent `SituationalRule` owns in its
+   Javadoc what evaluation may change. Declare the tier, admission mode, probe interval, cadence, and activity
+   restriction. Keep evaluation cheap. Register code-owned rules in tier order in `SituationalRuleModule`. Register
+   intention rules there too, with `@Binds @IntoSet`, and declare `InvocationUse.SITUATIONAL` on the matching catalog
+   descriptor.
+2. For a catalog request, ensure the target behavior exists in the catalog. A concrete `LivingEntity` target can be
+   passed with the invocation through `BehaviorCreationRequest`. If the rule is `MAY_INTERRUPT`, check that
+   the behaviors it may interrupt declare `isInterruptible()` appropriately (checked for every tier below
+   `EMERGENCY`, `DUTY` included — only `EMERGENCY` ignores it).
+3. If the trigger depends on a new stimulus, give it a source the rule can poll cheaply — a sensor memory or a session
    registry. There is no live stimulus broadcast to hook into:
    `WorldEventBus` has no producers.
-5. Update this document.
 
 ### Adding a combat option
 
@@ -654,18 +804,19 @@ Example: a future festival or ceremony activity.
 2. Register its behaviors in `BaseVillager.registerBrainGoals()`; ambient ones go in `VanillaAmbientBehaviorPackages`,
    gated or ungated per the intent described above. An activity the brain does not know is never selected: the brain
    falls back to its default activity instead.
-3. Add the activity to `PlanRunnerBehavior.DAY_PLAN_ACTIVITIES` if plan slots should execute during it. Omitting it
-   gives the suspend behavior for free.
+3. Add the activity to `ForegroundActionHostBehavior.DAYTIME_ACTIVITIES_ADMITTING_PLANNED_WORK` if planned work should run during it.
+   Omitting it stops planned work during the activity for free.
 4. Give `ActivityArbiter` a case for it: a daily-context case if it follows the time or plan phase, or a precedence row
    if it answers a condition. A reactive activity must also be one `ActivityArbiter.isReactive` accepts, so the
-   override tiers' reactive-activity rule applies during it ([Tiers and precedence](#tiers-and-precedence)).
+   situational tiers' reactive-activity rule applies during it ([Tiers and precedence](#tiers-and-precedence)).
 5. Update this document.
 
 ### Adding a plan-driven (foreground) behavior
 
-Plan-driven behaviors execute as `PlanSlot` entries and are not registered here. They belong to the behavior catalog and
-pool system — see [`behavior_system.md`](behavior_system.md). Ambient background behaviors and plan slot behaviors are
-entirely separate concerns — one fills idle time, the other is the scheduled task.
+Plan-driven behaviors are offered as agenda block actions and gap filling, and run as the foreground run; they are not
+registered here. They belong to the behavior catalog and pool system — see [`behavior_system.md`](behavior_system.md).
+Ambient background behaviors and agenda behaviors are entirely separate concerns — one fills idle time, the other is the
+scheduled task.
 
 ---
 
@@ -675,17 +826,17 @@ The reactive activities run vanilla behavior packages from `VanillaBehaviorPacka
 vanilla's `VillagerGoalPackages` — with vanilla's own entry and exit behaviors removed, since `ActivityArbiter` both
 enters and leaves them. `RAID_HIDE` holds only the search for shelter; the celebration behaviors live in
 `RAID_CELEBRATE`, which needs no raid-won gate because the arbiter selects it only for a won raid. `COMBAT` runs no
-vanilla behavior at all; the combat runner in the override lane does the fighting. What feeds `PANIC`'s flee is in
+vanilla behavior at all; `CombatForegroundAction` in the foreground does the fighting. What feeds `PANIC`'s flee is in
 [`threat_response.md`](threat_response.md#panic).
 
 The raid packages' movement behaviors — `RAID_HIDE`'s shelter search, and `PRE_RAID`'s walk to the meeting point and
-stroll — are wrapped in `AmbientBehaviors.gated(...)`, so they yield to a `DUTY` override installed during a raid. The
+stroll — are wrapped in `AmbientBehaviors.gated(...)`, so they yield to a `DUTY` run installed during a raid. The
 shelter search re-targets the villager whenever it has no walk target, so ungated it would overrule a duty. When the
-duty ends, `PLAN_BEHAVIOR_ACTIVE` clears and shelter-seeking resumes; every override is bounded in time, so the gate
+duty ends, `FOREGROUND_ACTION_ACTIVE` clears and shelter-seeking resumes; every run is bounded in time, so the gate
 cannot strand a villager. The look behaviors and `RingBell` move nothing and stay ungated. Babies share these packages
-but run no override lane, so the gate never holds them back.
+but run no foreground, so the gate never holds them back.
 
-`PlanRunnerBehavior` is not registered for baby villagers. Babies are set to `Schedule.VILLAGER_BABY` and given IDLE,
+`ForegroundActionHostBehavior` is not registered for baby villagers. Babies are set to `Schedule.VILLAGER_BABY` and given IDLE,
 PLAY, MEET, and REST packages from `VanillaBehaviorPackages`; `ActivityArbiter` serves them like adults and derives
 their daily context from that schedule. The behavior catalog contains adult profession routines and is not appropriate
 for baby villagers.

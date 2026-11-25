@@ -78,8 +78,7 @@ public class CollectHoneyBehavior extends VillagerStateMachineBehavior {
     public CollectHoneyBehavior(@Nonnull CollectHoneyConfig config,
                                 @Nonnull BehaviorSupport support,
                                 @Nonnull CollectHoneyYieldDataManager yieldData) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
         this.config = config;
         this.yieldData = yieldData;
         this.targetResolver = support.getBlockMemoryTargetResolver();

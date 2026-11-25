@@ -18,8 +18,6 @@ import dev.breezes.settlements.application.ai.trading.TradingConfig;
 import dev.breezes.settlements.domain.ai.conditions.ICondition;
 import dev.breezes.settlements.domain.ai.navigation.NavigationType;
 import dev.breezes.settlements.domain.time.ClockTicks;
-import dev.breezes.settlements.domain.time.RandomRangeTickable;
-import dev.breezes.settlements.domain.time.Tickable;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import lombok.CustomLog;
 import net.minecraft.server.level.ServerLevel;
@@ -46,12 +44,7 @@ public final class TradeAcceptBehavior extends VillagerStateMachineBehavior {
                                @Nonnull BehaviorSupport support,
                                @Nonnull TradeSessionRegistry sessionRegistry,
                                @Nonnull TradeSessionPresenter tradeSessionPresenter) {
-        super(log,
-                Tickable.staggered(ClockTicks.seconds(config.acceptPreconditionCooldownSeconds())),
-                RandomRangeTickable.of(
-                        ClockTicks.seconds(config.acceptBehaviorCooldownSecondsMax()),
-                        ClockTicks.seconds(config.acceptBehaviorCooldownSecondsMin())),
-                support);
+        super(log, support);
         this.sessionRegistry = sessionRegistry;
         this.tradeSessionPresenter = tradeSessionPresenter;
 

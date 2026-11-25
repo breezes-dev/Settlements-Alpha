@@ -36,42 +36,6 @@ public record HungerConfig(
 
         @FloatConfig(
                 type = ConfigurationType.BEHAVIOR,
-                identifier = "hunger_bonus_threshold",
-                description = "Hunger threshold at or above which villagers receive a cooldown bonus.",
-                defaultValue = 0.75f,
-                min = 0.0f,
-                max = 1.0f)
-        float hungerBonusThreshold,
-
-        @FloatConfig(
-                type = ConfigurationType.BEHAVIOR,
-                identifier = "cooldown_bonus_multiplier",
-                description = "Cooldown multiplier applied when the villager is well-fed.",
-                defaultValue = 0.8f,
-                min = 0.0f,
-                max = 10.0f)
-        float cooldownBonusMultiplier,
-
-        @FloatConfig(
-                type = ConfigurationType.BEHAVIOR,
-                identifier = "cooldown_scale_start_threshold",
-                description = "Hunger threshold where cooldown penalties begin scaling up.",
-                defaultValue = 0.5f,
-                min = 0.0f,
-                max = 1.0f)
-        float cooldownScaleStartThreshold,
-
-        @FloatConfig(
-                type = ConfigurationType.BEHAVIOR,
-                identifier = "max_cooldown_multiplier",
-                description = "Maximum cooldown multiplier applied at zero hunger.",
-                defaultValue = 3.0f,
-                min = 1.0f,
-                max = 10.0f)
-        float maxCooldownMultiplier,
-
-        @FloatConfig(
-                type = ConfigurationType.BEHAVIOR,
                 identifier = "effect_start_threshold",
                 description = "Hunger threshold where weakness and slowness begin to apply.",
                 defaultValue = 0.3f,

@@ -61,9 +61,8 @@ public class CollectDemandedItemBehavior extends VillagerStateMachineBehavior {
     @Nullable
     private ItemEntity target;
 
-    public CollectDemandedItemBehavior(@Nonnull CollectDemandedItemConfig config,
-                                       @Nonnull BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support);
+    public CollectDemandedItemBehavior(@Nonnull BehaviorSupport support) {
+        super(log, support);
 
         this.demandEvaluator = support.getDemandEvaluator();
         this.preconditions.add(ICondition.named("DemandedGroundItemsRemembered", villager -> villager != null

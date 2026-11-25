@@ -2,58 +2,39 @@ package dev.breezes.settlements.domain.personality;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ParentPersonaTest {
 
     @Test
-    void constructor_nullAdjectivesAndCharacterSketchCoerceToEmpty() {
-        // Arrange, Act
-        ParentPersona persona = new ParentPersona(null, null);
-
-        // Assert
-        assertTrue(persona.adjectives().isEmpty());
-        assertEquals("", persona.characterSketch());
-    }
-
-    @Test
-    void unknown_hasNoSignal() {
+    void unknown_hasNoCharacterSketch() {
         // Arrange, Act
         ParentPersona persona = ParentPersona.unknown();
 
         // Assert
-        assertFalse(persona.hasSignal());
+        assertFalse(persona.hasCharacterSketch());
     }
 
     @Test
-    void hasSignal_trueWhenOnlyAdjectivesPresent() {
+    void hasCharacterSketch_trueForANonEmptySketch() {
         // Arrange, Act
-        ParentPersona persona = new ParentPersona(List.of("brave"), "");
+        ParentPersona persona = new ParentPersona("A quiet farmer.");
 
         // Assert
-        assertTrue(persona.hasSignal());
+        assertTrue(persona.hasCharacterSketch());
     }
 
     @Test
-    void hasSignal_trueWhenOnlyCharacterSketchPresent() {
-        // Arrange, Act
-        ParentPersona persona = new ParentPersona(List.of(), "A quiet farmer.");
+    void constructor_acceptsASketchAtTheBoundInCodePointsAndRejectsOneOver() {
+        // Arrange: supplementary characters make the bound count code points, not UTF-16 chars
+        String atBound = "💧".repeat(VillagerPersonality.CHARACTER_SKETCH_MAX_CODE_POINTS);
 
-        // Assert
-        assertTrue(persona.hasSignal());
-    }
-
-    @Test
-    void hasSignal_falseWhenBothEmpty() {
-        // Arrange, Act
-        ParentPersona persona = new ParentPersona(List.of(), "");
-
-        // Assert
-        assertFalse(persona.hasSignal());
+        // Act, Assert
+        assertDoesNotThrow(() -> new ParentPersona(atBound));
+        assertThrows(IllegalArgumentException.class, () -> new ParentPersona(atBound + "x"));
     }
 
 }

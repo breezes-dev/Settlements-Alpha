@@ -122,7 +122,7 @@ class KnowledgeMetadataSanitizerTest {
 
     @Test
     void sanitize_preservesOutcomeKey() {
-        // Arrange — outcome feeds LLM failure framing; must survive the persistence boundary
+        // Arrange — outcome feeds SIS failure framing; must survive the persistence boundary
         Map<String, String> metadata = Map.of(
                 "event_type", "TRADE_COMPLETED",
                 "outcome", "FAILURE");
@@ -164,7 +164,7 @@ class KnowledgeMetadataSanitizerTest {
 
     @Test
     void sanitize_preservesDetailPrefixedKeys() {
-        // Arrange — structured detail sub-fields (detail.*) for LLM phrasing
+        // Arrange — structured detail sub-fields (detail.*) for SIS phrasing
         Map<String, String> metadata = Map.of(
                 "event_type", "RESOURCE_HARVESTED",
                 "detail.item", "melons",

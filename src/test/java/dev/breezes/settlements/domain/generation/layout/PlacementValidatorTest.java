@@ -51,7 +51,10 @@ class PlacementValidatorTest {
                 BoundingRegion.of(new BlockPosition(10, 64, 10), new BlockPosition(12, 70, 12)),
                 64,
                 6,
-                new BuildingFootprint(3, 3),
+                BuildingFootprint.builder()
+                        .width(3)
+                        .depth(3)
+                        .build(),
                 Direction.NORTH,
                 new BlockPosition(11, 64, 11)
         );
@@ -163,7 +166,10 @@ class PlacementValidatorTest {
     private static LayoutSupport.CandidateFootprint flatFootprint(int centerX, int centerZ, int width, int depth) {
         TerrainGrid grid = LayoutTestFixtures.standardReport().terrainGrid();
         BlockPosition center = new BlockPosition(centerX, grid.getHeightAtWorld(centerX, centerZ), centerZ);
-        return LayoutSupport.evaluateFootprint(grid, center, Direction.NORTH, new BuildingFootprint(width, depth));
+        return LayoutSupport.evaluateFootprint(grid, center, Direction.NORTH, BuildingFootprint.builder()
+                .width(width)
+                .depth(depth)
+                .build());
     }
 
     private static final class TrackingScanner extends LocalResourceScanner {

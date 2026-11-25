@@ -1,0 +1,7 @@
+{
+  "replace": false,
+  "values": [
+    "settlements:settlements_cat",
+    "settlements:settlements_wolf"
+  ]
+}

@@ -65,7 +65,7 @@ public class FeedWolfBehavior extends VillagerStateMachineBehavior {
 
     public FeedWolfBehavior(@Nonnull FeedWolfConfig config,
                             @Nonnull BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support);
+        super(log, support);
         this.config = config;
 
         this.targetWolf = null;

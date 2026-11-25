@@ -33,7 +33,7 @@ public class Tickable implements ITickable {
     /**
      * Same as {@link #staggered(ClockTicks)}, but drawing from a random source.
      */
-    static Tickable staggered(@Nonnull ClockTicks interval, @Nonnull Random random) {
+    public static Tickable staggered(@Nonnull ClockTicks interval, @Nonnull Random random) {
         long intervalTicks = Math.max(1L, interval.getTicks());
         // Drawn from [1, interval], not [0, interval): a starting count of 0 fires on the first tick just
         // like 1 does, which would double up that tick and leave the interval's last tick empty
@@ -75,11 +75,6 @@ public class Tickable implements ITickable {
     @Override
     public void reset() {
         this.currentTicks = this.baseTicks;
-    }
-
-    @Override
-    public void resetWithMultiplier(double multiplier) {
-        this.currentTicks = this.baseTicks * multiplier;
     }
 
     @Override

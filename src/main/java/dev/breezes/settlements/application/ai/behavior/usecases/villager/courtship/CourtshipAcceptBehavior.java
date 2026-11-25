@@ -25,9 +25,6 @@ import dev.breezes.settlements.domain.ai.navigation.NavigationType;
 import dev.breezes.settlements.domain.ai.worldevent.EventOutcome;
 import dev.breezes.settlements.domain.ai.worldevent.WorldEventType;
 import dev.breezes.settlements.domain.genetics.GeneType;
-import dev.breezes.settlements.domain.time.ClockTicks;
-import dev.breezes.settlements.domain.time.RandomRangeTickable;
-import dev.breezes.settlements.domain.time.Tickable;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.shared.util.RandomUtil;
 import lombok.CustomLog;
@@ -65,10 +62,7 @@ public final class CourtshipAcceptBehavior extends VillagerStateMachineBehavior 
                                    @Nonnull CourtshipSessionRegistry sessionRegistry,
                                    @Nonnull CourtshipPresenter courtshipPresenter,
                                    @Nonnull CourtshipChoreographyLibrary choreographyLibrary) {
-        super(log,
-                Tickable.staggered(ClockTicks.seconds(2)),
-                RandomRangeTickable.of(ClockTicks.seconds(30), ClockTicks.seconds(15)),
-                support);
+        super(log, support);
         this.sessionRegistry = sessionRegistry;
         this.courtshipPresenter = courtshipPresenter;
         this.choreographyLibrary = choreographyLibrary;

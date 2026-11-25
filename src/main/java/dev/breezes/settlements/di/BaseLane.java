@@ -7,11 +7,8 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 
 /**
- * Dagger qualifier for multibinding contributions that are always active, regardless of the SIS
- * kill-switch ({@code InferenceGate#isEnabled()}). Paired with {@link CognitionScoped}
- * contributions and merged into a single unqualified effective set by a gate-aware
- * {@code @Provides} method in the owning module; every consumer injects that unqualified set and
- * never sees the split.
+ * Dagger qualifier for set multibinding contributions included in the catalog regardless of whether the MONOLOGUE
+ * capability is enabled.
  */
 @Qualifier
 @Documented

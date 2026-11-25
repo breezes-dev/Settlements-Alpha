@@ -10,6 +10,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
 
 import javax.annotation.Nonnull;
@@ -75,13 +76,41 @@ public class PetReaction {
         }
         this.nextAllowedGameTime = now + this.cooldown.getTicksAsInt();
 
+        Location location = applyHeartsAndRegeneration(animal);
+        location.playSound(this.sound, SOUND_VOLUME, SOUND_PITCH, SoundSource.NEUTRAL);
+        level.broadcastEntityEvent(animal, SQUISH_EVENT_ID);
+        return true;
+    }
+
+    /**
+     * Plays the reaction for an animal with no reaction of its own: the hearts and regeneration of {@link #trigger}, and
+     * the animal's own ambient sound when it is a {@link Mob}. It has no squish and no cooldown. Server-authoritative:
+     * does nothing client-side.
+     *
+     * @return whether the reaction played
+     */
+    public static boolean triggerGeneric(@Nonnull LivingEntity animal) {
+        if (animal.level().isClientSide()) {
+            return false;
+        }
+
+        applyHeartsAndRegeneration(animal);
+        if (animal instanceof Mob mob) {
+            mob.playAmbientSound();
+        }
+
+        return true;
+    }
+
+    /**
+     * Adds the regeneration and shows the hearts, and returns the point just above the animal where they rise.
+     */
+    private static Location applyHeartsAndRegeneration(LivingEntity animal) {
         animal.addEffect(new MobEffectInstance(MobEffects.REGENERATION, REGENERATION_DURATION.getTicksAsInt(), REGENERATION_AMPLIFIER));
 
         Location location = Location.fromEntity(animal, false).add(0, 0.1, 0, false);
         location.displayParticles(ParticleTypes.HEART, HEART_COUNT, 0.3, 0.5, 0.3, 0.01);
-        location.playSound(this.sound, SOUND_VOLUME, SOUND_PITCH, SoundSource.NEUTRAL);
-        level.broadcastEntityEvent(animal, SQUISH_EVENT_ID);
-        return true;
+        return location;
     }
 
     /**

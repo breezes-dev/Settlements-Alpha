@@ -32,6 +32,25 @@ public final class DemandSignalService {
         return pruned;
     }
 
+    /**
+     * Returns whether the villager holds a demand signal for the key. Neither creates the villager's demand
+     * attachment nor prunes stale signals, so it never writes. Allocates nothing.
+     */
+    public boolean hasSignal(@Nonnull BaseVillager villager, @Nonnull ItemMatch key) {
+        DemandSignalState state = villager.getExistingDataOrNull(AttachmentRegistry.VILLAGER_DEMAND_SIGNALS);
+        if (state == null) {
+            return false;
+        }
+        // Indexed, since a stream or an iterator would allocate on every probe
+        List<DemandSignal> entries = state.demandSignalSet().entries();
+        for (int index = 0; index < entries.size(); index++) {
+            if (entries.get(index).match().equals(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void emit(@Nonnull BaseVillager villager,
                      @Nonnull ItemMatch key,
                      int desiredCount,

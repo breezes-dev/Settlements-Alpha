@@ -19,6 +19,7 @@ import dev.breezes.settlements.infrastructure.minecraft.attachments.TeardownLedg
 import dev.breezes.settlements.infrastructure.minecraft.attachments.TotemTargetAttachment;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerEmeraldAttachment;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerGeneticsAttachmentSerializer;
+import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerHungerAttachment;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerInventoryAttachmentSerializer;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerKnowledgeAttachmentSerializer;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerOriginAttachmentCodec;
@@ -44,7 +45,7 @@ public final class AttachmentRegistry {
 
     public static final Supplier<AttachmentType<Float>> VILLAGER_HUNGER = REGISTRY.register(
             "hunger",
-            () -> AttachmentType.builder(() -> 1.0f)
+            () -> AttachmentType.builder(() -> VillagerHungerAttachment.INITIAL_HUNGER)
                     .serialize(Codec.FLOAT)
                     .build());
 
@@ -165,10 +166,8 @@ public final class AttachmentRegistry {
                     .build());
 
     /**
-     * Serialized persona card for a villager: lifecycle status plus adjectives,
-     * characterSketch, and speech style once generated. Defaults to {@link VillagerPersonality#pending()} so
-     * every old save and freshly spawned villager starts at PENDING — the state a later retro-sweep
-     * wave scans for and drives generation from.
+     * Serialized persona of a villager: lifecycle status plus the character sketch, phrasing, and delivery once generated.
+     * Defaults to {@link VillagerPersonality#pending()}, the state the persona sweep scans for.
      */
     public static final Supplier<AttachmentType<VillagerPersonality>> VILLAGER_PERSONALITY = REGISTRY.register(
             "villager_personality",
@@ -253,7 +252,7 @@ public final class AttachmentRegistry {
                     .build());
 
     /**
-     * Transient birth-only snapshot of both parents' persona, captured at breed time for a BRED child.
+     * Transient birth-only snapshot of both parents' character sketches, captured at breed time for a BRED child.
      * <p>
      * Not serialized: if the server stops before that sweep runs, the child simply falls back to a null lineage
      * on its next sweep -- an accepted graceful degradation, chosen over persisting a parent snapshot forever

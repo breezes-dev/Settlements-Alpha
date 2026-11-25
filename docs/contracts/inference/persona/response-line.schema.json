@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://settlements.example/contracts/inference/persona/response-line.schema.json",
+  "title": "PERSONA response line",
+  "description": "One line of the PERSONA response stream: a result line, or the shared failure line.",
+  "oneOf": [
+    {"$ref": "#/$defs/resultLine"},
+    {"$ref": "../failure-line.schema.json"}
+  ],
+  "$defs": {
+    "resultLine": {
+      "type": "object",
+      "properties": {
+        "villagerId": {"$ref": "../definitions.schema.json#/$defs/uuid"},
+        "persona": {"$ref": "#/$defs/persona"},
+        "failure": {"type": "null"}
+      },
+      "required": ["villagerId", "persona"],
+      "additionalProperties": false
+    },
+    "persona": {
+      "type": "object",
+      "properties": {
+        "characterSketch": {"type": "string", "minLength": 1, "maxLength": 1000},
+        "phrasing": {"type": "string", "minLength": 1, "maxLength": 300},
+        "delivery": {"type": "string", "minLength": 1, "maxLength": 300}
+      },
+      "required": ["characterSketch", "phrasing", "delivery"],
+      "additionalProperties": false
+    }
+  }
+}

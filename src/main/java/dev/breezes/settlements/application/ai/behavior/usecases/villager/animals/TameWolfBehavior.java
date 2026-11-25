@@ -73,8 +73,7 @@ public class TameWolfBehavior extends VillagerStateMachineBehavior {
     private boolean shouldRewardExperience;
 
     public TameWolfBehavior(TameWolfConfig config, BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
 
         this.config = config;
 

@@ -1,46 +1,11 @@
 package dev.breezes.settlements.application.ai.behavior.usecases.villager.idle;
 
-import dev.breezes.settlements.application.ai.behavior.runtime.timing.BehaviorTimingConfig;
-import dev.breezes.settlements.application.config.constants.BehaviorConfigConstants;
-import dev.breezes.settlements.application.config.validation.BehaviorCooldownValidator;
 import dev.breezes.settlements.infrastructure.config.annotations.BehaviorConfig;
 import dev.breezes.settlements.infrastructure.config.annotations.ConfigurationType;
 import dev.breezes.settlements.infrastructure.config.annotations.integers.IntegerConfig;
 
 @BehaviorConfig(name = "walk_dog", type = ConfigurationType.BEHAVIOR)
 public record WalkDogConfig(
-        @IntegerConfig(
-                type = ConfigurationType.BEHAVIOR,
-                identifier = BehaviorConfigConstants.PRECONDITION_CHECK_COOLDOWN_MIN_IDENTIFIER,
-                description = BehaviorConfigConstants.PRECONDITION_CHECK_COOLDOWN_MIN_DESCRIPTION,
-                defaultValue = 15,
-                min = 1)
-        int preconditionCheckCooldownMin,
-
-        @IntegerConfig(
-                type = ConfigurationType.BEHAVIOR,
-                identifier = BehaviorConfigConstants.PRECONDITION_CHECK_COOLDOWN_MAX_IDENTIFIER,
-                description = BehaviorConfigConstants.PRECONDITION_CHECK_COOLDOWN_MAX_DESCRIPTION,
-                defaultValue = 30,
-                min = 1)
-        int preconditionCheckCooldownMax,
-
-        @IntegerConfig(
-                type = ConfigurationType.BEHAVIOR,
-                identifier = BehaviorConfigConstants.BEHAVIOR_COOLDOWN_MIN_IDENTIFIER,
-                description = BehaviorConfigConstants.BEHAVIOR_COOLDOWN_MIN_DESCRIPTION,
-                defaultValue = 30,
-                min = 1)
-        int behaviorCooldownMin,
-
-        @IntegerConfig(
-                type = ConfigurationType.BEHAVIOR,
-                identifier = BehaviorConfigConstants.BEHAVIOR_COOLDOWN_MAX_IDENTIFIER,
-                description = BehaviorConfigConstants.BEHAVIOR_COOLDOWN_MAX_DESCRIPTION,
-                defaultValue = 120,
-                min = 1)
-        int behaviorCooldownMax,
-
         @IntegerConfig(
                 type = ConfigurationType.BEHAVIOR,
                 identifier = "walk_duration_seconds",
@@ -67,11 +32,6 @@ public record WalkDogConfig(
                 min = 1,
                 max = 16)
         int verticalScanRange
-) implements BehaviorTimingConfig {
-
-    public WalkDogConfig {
-        BehaviorCooldownValidator.validateRanges(preconditionCheckCooldownMin, preconditionCheckCooldownMax,
-                behaviorCooldownMin, behaviorCooldownMax);
-    }
+) {
 
 }

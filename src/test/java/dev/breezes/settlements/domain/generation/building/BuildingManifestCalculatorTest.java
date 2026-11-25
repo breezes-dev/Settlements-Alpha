@@ -260,17 +260,17 @@ class BuildingManifestCalculatorTest {
         adjustedWeights.put(primary, 1.0f);
         secondary.forEach(trait -> adjustedWeights.put(trait, 1.0f));
         flavor.forEach(trait -> adjustedWeights.put(trait, 1.0f));
-        return new SettlementProfile(
-                primary,
-                secondary,
-                flavor,
-                adjustedWeights,
-                scaleTier,
-                20,
-                0.5f,
-                DefenseLevel.NONE,
-                1L
-        );
+        return SettlementProfile.builder()
+                .primary(primary)
+                .secondary(secondary)
+                .flavor(flavor)
+                .adjustedWeights(adjustedWeights)
+                .scaleTier(scaleTier)
+                .initialPopulation(20)
+                .wealthLevel(0.5f)
+                .defenseLevel(DefenseLevel.NONE)
+                .seed(1L)
+                .build();
     }
 
     private static BuildingDefinition building(String id,
@@ -278,23 +278,26 @@ class BuildingManifestCalculatorTest {
                                                TraitSlot minimumRank,
                                                int placementPriority,
                                                Set<ResourceTag> requiresResources) {
-        return new BuildingDefinition(
-                id,
-                null,
-                traitAffinities,
-                minimumRank,
-                placementPriority,
-                IntRange.of(0, 4),
-                false,
-                requiresResources,
-                Set.of(),
-                new BuildingFootprint(2, 2),
-                Set.of(),
-                List.of(),
-                List.of(),
-                null,
-                0
-        );
+        return BuildingDefinition.builder()
+                .id(id)
+                .displayInfo(null)
+                .traitAffinities(traitAffinities)
+                .minimumRank(minimumRank)
+                .placementPriority(placementPriority)
+                .zoneTierPreference(IntRange.of(0, 4))
+                .requiresRoadFrontage(false)
+                .requiresResources(requiresResources)
+                .forbiddenResources(Set.of())
+                .footprint(BuildingFootprint.builder()
+                        .width(2)
+                        .depth(2)
+                        .build())
+                .preferredTags(Set.of())
+                .proximityAffinities(List.of())
+                .globalAffinities(List.of())
+                .npcProfession(null)
+                .npcCount(0)
+                .build();
     }
 
     private static boolean containsId(BuildingManifest manifest, String id) {

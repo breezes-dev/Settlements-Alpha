@@ -24,14 +24,13 @@ public final class VillagerPersonaLineageAttachment {
     }
 
     /**
-     * Captures both parents' persona at breed time, while they are still alive and readable --
-     * later they may unload or die. Writes the snapshot onto the child only when it carries actual
-     * signal, so a pair of not-yet-generated parents simply leaves the child at the default-empty
-     * attachment instead of storing a signal-less snapshot.
+     * Captures both parents' character sketches at breed time, while they are still alive and readable --
+     * later they may unload or die. Writes the snapshot onto the child only when a parent has a sketch, so a pair of
+     * not-yet-generated parents leaves the child at the default-empty attachment.
      */
     public static void capture(@Nonnull BaseVillager child, @Nonnull BaseVillager parentA, @Nullable BaseVillager parentB) {
         PersonaLineageSnapshot snapshot = new PersonaLineageSnapshot(toParentPersona(parentA), toParentPersona(parentB));
-        if (snapshot.hasAnySignal()) {
+        if (snapshot.hasAnyCharacterSketch()) {
             child.setData(AttachmentRegistry.VILLAGER_PERSONA_LINEAGE, snapshot);
         }
     }
@@ -46,7 +45,7 @@ public final class VillagerPersonaLineageAttachment {
             return ParentPersona.unknown();
         }
 
-        return new ParentPersona(personality.adjectives(), personality.characterSketch());
+        return new ParentPersona(personality.characterSketch());
     }
 
 }

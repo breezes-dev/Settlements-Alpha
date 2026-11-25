@@ -88,8 +88,7 @@ public class WashLeatherBehavior extends VillagerStateMachineBehavior {
 
     public WashLeatherBehavior(WashLeatherConfig config,
                                BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
 
         this.jobSiteBlockExistsCondition = new JobSiteBlockExistsCondition<>(block -> block != null && block.is(Blocks.CAULDRON), 1);
         this.preconditions.add(this.jobSiteBlockExistsCondition);

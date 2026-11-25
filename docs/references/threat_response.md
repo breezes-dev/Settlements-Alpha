@@ -4,7 +4,7 @@ How a villager notices hostiles and hits, decides whether to fight, flee or carr
 
 The machinery the response rides on is shared with the rest of villager life and documented in
 [`behavior_orchestration.md`](behavior_orchestration.md): where the assessment sits in the villager's AI step, how
-`ActivityArbiter` turns a verdict into an activity, and how the override lane installs, preempts and stops runners.
+`ActivityArbiter` turns a verdict into an activity, and how the foreground executor installs, displaces and stops runs.
 This document owns everything threat-specific on top of it.
 
 ---
@@ -16,7 +16,7 @@ flowchart LR
     SENSOR["NearbyHostilesSensor<br/>hostiles in awareness, sight"] --> ASSESS
     DAMAGE["VillagerDamageObservationServerEvents<br/>qualifying hits"] --> ASSESS
     ASSESS["ThreatAssessor + ThreatResponseRules<br/>verdict and combat selection"] --> ARB
-    ARB["ActivityArbiter"] -->|COMBAT| FIGHT["CombatOverrideRunner<br/>runs the selected option's actions"]
+    ARB["ActivityArbiter"] -->|COMBAT| FIGHT["CombatForegroundAction<br/>runs the selected option's actions"]
     ARB -->|PANIC| FLEE["PANIC package<br/>flees the nearest hostile and the attacker"]
     ARB -->|PANIC during a live raid wave| HIDE["RAID_HIDE"]
     ASSESS -->|PANIC or COMBAT| GOLEM["ThreatGolemSummon<br/>calls an iron golem"]
@@ -24,7 +24,7 @@ flowchart LR
 
 Each assessment produces a `ThreatVerdict` — **COMBAT**, **PANIC** or **HOLD** — and, for COMBAT, a
 `CombatSelection`: the option the villager fights with and its target. The verdict decides the activity; the activity
-gates the day plan and the override lane, so one judgment of danger decides everything the villager does about it.
+gates planned work and situational runs, so one judgment of danger decides everything the villager does about it.
 
 **Files:**
 
@@ -35,7 +35,7 @@ gates the day plan and the override lane, so one judgment of danger decides ever
   contract.
 - `domain/ai/threat/` — `ThreatResponseRules`, which decides over plain scalars carried by `ThreatSituation`, and the
   hit, decision and verdict types.
-- `application/ai/override/CombatOverridePolicy.java` and `CombatOverrideRunner.java` — combat execution.
+- `application/ai/situational/CombatSituationalRule.java` and `CombatForegroundAction.java` — combat execution.
 - `infrastructure/minecraft/behavior/threat/` — `ThreatGolemSummon`, the iron golem summon,
   `ThreatGolemSummonConfig`, its server settings, and `FleeTowardVillage`, the panic flee.
 
@@ -124,7 +124,7 @@ stands for what it hears. An unchecked hostile counts in full, so a large visibl
 **A zombie villager being cured is never a target**, for any option: the patient is a villager in the making. It still
 counts toward danger and nerve, since vanilla villagers flee one too.
 
-**Babies never fight.** A baby has no override lane to run a fight in, so the assessor never offers it an option; it
+**Babies never fight.** A baby has no foreground to run a fight in, so the assessor never offers it an option; it
 panics or holds.
 
 ### The rules
@@ -216,8 +216,8 @@ interaction targets on entering PANIC or COMBAT, are in
 [`behavior_orchestration.md`](behavior_orchestration.md#activity-arbitration). The assessment has no raid input: where
 a frightened villager goes during a raid is the arbiter's decision, not the verdict's.
 
-Either response suspends the day plan, and the interrupted slot is retried once the plan resumes, unless its window
-has closed by then.
+Either response admits no planned work; what that does to a planned run is in
+[Arbitration](behavior_orchestration.md#arbitration).
 
 ### Panic
 
@@ -230,34 +230,35 @@ carried is a behavior of its own, under [Calling a golem](#calling-a-golem).
 
 ### Combat
 
-The assessment decides *whether* and *with what* a villager fights; the override lane carries it out. While the verdict
-is COMBAT, `CombatOverridePolicy` (`EMERGENCY`, admitted only during `COMBAT`) requests a fresh
-`CombatOverrideRunner`. The runner reads the villager's selection every tick and ends on the tick the verdict leaves
-COMBAT, so entry waits for the next policy evaluation while withdrawal waits for nothing.
+The assessment decides *whether* and *with what* a villager fights; the foreground carries it out. While the verdict
+is COMBAT, `CombatSituationalRule` (`EMERGENCY`, `MAY_INTERRUPT`, admitted only during `COMBAT`) requests a fresh
+`CombatForegroundAction`. The action reads the villager's selection every tick and ends on the tick the verdict leaves
+COMBAT, so entry waits for the rule's next probe while withdrawal waits for nothing.
 
 - **One action at a time.** An action is an ordinary `IBehavior` that the selected option creates aimed at the target.
-  The runner keeps a running action while the selection's option and target are unchanged. A selection with no target
-  leaves the action to its own checks, so an action whose target is out of sight may hold its aim until the target
-  returns. The targetless limit bounds that wait, since the fight ends there; an action that gives up on a hidden
-  target sooner, as the ballista's does, reads `ThreatResponseRules.TARGETLESS_COMBAT_LIMIT` rather than a grace of its
-  own, so the two spans cannot drift apart. The runner
-  stops a finished, superseded or overrunning action completely before launching the next, so two actions never hold
-  the villager at once and a replaced action has released its navigation, held items and animation.
-- **Ownership is held between actions.** The runner stays installed, and with it `PLAN_BEHAVIOR_ACTIVE`, so neither the
-  day plan nor a trade slips in for a tick between two attacks.
-- **Time is bounded per action.** Each action has its own ceiling, reset on replacement; the fight as a whole has none
-  and lasts exactly as long as the verdict.
-- **A refused start revokes the selection.** The runner checks a new action's preconditions before starting it. An
-  action that fails them could not take what it needs, such as a shared weapon, so the runner revokes the selection
-  rather than relaunch the same stale choice on every tick.
-- **No action, no target in reach, or a revoked selection.** The runner only turns the villager to face the nearest
-  aware hostile. Nothing moves it: `COMBAT`'s activity package is empty.
-- **Villagers keep talking.** The runner claims `MOVEMENT` and `INTERACTION` only, so a cue that only speaks still
+  `CombatForegroundAction` keeps a running action while the selection's option and target are unchanged. A selection
+  with no target leaves the action to its own checks, so an action whose target is out of sight may hold its aim until
+  the target returns. The targetless limit bounds that wait, since the fight ends there; an action that gives up on a
+  hidden target sooner, as the ballista's does, reads `ThreatResponseRules.TARGETLESS_COMBAT_LIMIT` rather than a grace
+  of its own, so the two spans cannot drift apart. `CombatForegroundAction` stops a finished, superseded or overrunning
+  action completely before launching the next, so two actions never hold the villager at once and a replaced action has
+  released its navigation, held items and animation.
+- **Ownership is held between actions.** The combat run stays installed, and with it `FOREGROUND_ACTION_ACTIVE`, so
+  neither planned work nor a trade slips in for a tick between two attacks.
+- **Time is bounded per action and per run.** Each action has its own ceiling, reset on replacement. The combat run has
+  a ceiling of its own, so a fight that outlasts it ends and the rule's next probe admits a fresh run while the verdict
+  still holds.
+- **A refused start revokes the selection.** `CombatForegroundAction` checks a new action's preconditions before
+  starting it. An action that fails them could not take what it needs, such as a shared weapon, so it revokes the
+  selection rather than relaunch the same stale choice on every tick.
+- **No action, no target in reach, or a revoked selection.** `CombatForegroundAction` only turns the villager to face
+  the nearest aware hostile. Nothing moves it: `COMBAT`'s activity package is empty.
+- **Villagers keep talking.** The combat run claims `MOVEMENT` and `INTERACTION` only, so a cue that only speaks still
   fires mid-fight, while one that turns the villager's head or gestures waits for the fight to end (see
   [Channel-granular admission](behavior_orchestration.md#channel-granular-admission)). The `COMBAT` activity has a
   dialogue occasion of its own.
-- An action that throws ends the runner; the policy installs a fresh one at its next evaluation while the verdict
-  holds. Removal, unload and a brain refresh stop it through the lane's `forceStop`.
+- An action that throws ends the combat run; the rule installs a fresh one at its next probe while the verdict
+  holds. Removal and a brain refresh stop it through the host behavior's stop.
 
 Combat options are registered in `di/modules/server/CombatOptionModule.java`, the authority on membership and
 precedence. Their actions belong to no behavior catalog entry and no day-plan pool.
@@ -317,8 +318,8 @@ data, so a modpack extends them without code.
    `prepare`, and `canEngage` keeps only what depends on the hostile. A null readiness spares the option every
    per-hostile check. The readiness may hold world references, so nothing keeps it past the tick.
 2. Write the action as an ordinary `IBehavior` whose stop releases everything it took — navigation, held items,
-   animation — since the combat runner may replace it at any tick. Keep it out of the behavior catalog and every pool.
-   An action that moves the villager navigates at `NavigationType.RUN` or faster, so a fighter never moves at its
+   animation — since `CombatForegroundAction` may replace it at any tick. Keep it out of the behavior catalog and every
+   pool. An action that moves the villager navigates at `NavigationType.RUN` or faster, so a fighter never moves at its
    everyday walking pace.
 3. Add the option to `CombatOptionModule`'s list, at its precedence among the others.
 
@@ -327,10 +328,10 @@ by failing its preconditions, and records what was refused where the option's ow
 it for a while. `BallistaCombatOption` and `ManBallistaBehavior` are the reference.
 
 An option that holds locks must let its action start against anything the assessment could approve, a locked-on target
-included, and its `reachBlocks` must cover a locked-on target too, or the runner never launches against one while the
-lock keeps the fight going. An action held to the entry checks refuses a locked-on target, the refusal revokes the
-selection, and the next assessment holds the same lock and selects it again, on every tick. The ballista pair is the
-reference here as well.
+included, and its `reachBlocks` must cover a locked-on target too, or `CombatForegroundAction`
+never launches against one while the lock keeps the fight going. An action held to the entry checks refuses a locked-on
+target, the refusal revokes the selection, and the next assessment holds the same lock and selects it again, on every
+tick. The ballista pair is the reference here as well.
 
 ---
 
@@ -344,13 +345,13 @@ reference here as well.
 | Distance is in danger, not in nerve | Danger falls off with distance; nerve weighs only how many and how strong | Whether to respond depends on how close the hostiles are; whether to fight depends on the odds, which closing in does not change. |
 | Sight gates entry, not continuation | Continuation needs awareness, a held lock or a live hit, within the targetless limit | A fighter should not drop its fight the instant its target steps behind a wall, nor start one against a hostile it cannot see. |
 | A lock outlasts awareness, but never acquires | An option's readiness may vouch for the fight's lock through `canStayLockedOn`, beyond the villager's sight; only an engageable hostile at close quarters outranks the lock | A machine's reach far exceeds the villager's senses, and ending its fights at the edge of awareness wastes it. Acquiring that far would need a wider awareness, which a nerve summed over every aware hostile cannot survive, so acquisition stays inside awareness and sight. The lock comes first because switching targets on every assessment slews a machine and walks its operator between stations; a hostile at close quarters still takes over, since it threatens the fighter itself. The lock carries an id resolved and liveness-checked on every assessment, so a dead target is never chased. |
-| The lock belongs to the fight | `ThreatAssessmentState` holds it until the verdict leaves COMBAT, not the selection or the combat runner | A lock carried in the selection is lost to the first assessment that cannot confirm it, so a target that steps behind cover is no longer preferred when it steps back out. The combat runner is replaced when a fight resumes after an action throws, and only carries a selection out; the assessor, which chooses targets, owns the threat state. The fight's own clock, the targetless limit, already bounds how long an unconfirmed lock lasts, so the lock needs no expiry of its own. |
+| The lock belongs to the fight | `ThreatAssessmentState` holds it until the verdict leaves COMBAT, not the selection or `CombatForegroundAction` | A lock carried in the selection is lost to the first assessment that cannot confirm it, so a target that steps behind cover is no longer preferred when it steps back out. The combat run is replaced when a fight resumes after an action throws, and only carries a selection out; the assessor, which chooses targets, owns the threat state. The fight's own clock, the targetless limit, already bounds how long an unconfirmed lock lasts, so the lock needs no expiry of its own. |
 | A fight without an engageable target ends | The targetless limit, even under a live hit | With awareness alone, a hostile the villager can never reach holds it in COMBAT indefinitely, and COMBAT outranks even sleep. |
 | A panic lingers only from PANIC, while a hostile is aware | Rule order: after the alarm, before HOLD | A wider calm band only lengthens each cycle against a chaser; treating a hostile that targets the villager as alarming pins PANIC behind a fence-stuck chaser with no limit of its own. |
 | Hits are judged one at a time | The latest qualifying hit replaces the last | Summing hits makes a run of small ones look like one large one. A damage-type tag, not a damage threshold, exempts harmless sources such as a cucco's peck, because a threshold would also ignore a real attacker's small hit. |
 | Enemies, weights and exemptions are data | Entity and damage type tags, and a data map | Modpacks add mobs; each new hostile should need a datapack entry, not code. |
-| A fight is one override, not one per action | `CombatOverrideRunner` holds the villager across successive actions | Releasing the villager between actions would let the day plan or a trade take it for a tick mid-fight, and a same-tier override never replaces a running one, so per-action overrides would need preemption rules of their own. |
-| A refused start revokes the selection | The runner revokes it and makes an assessment due; the option remembers what was refused | Relaunching the same choice would be refused again on every tick. Only the option knows what its action needed, so remembering the refusal is the option's part and the runner treats every option alike. |
+| A fight is one run, not one per action | `CombatForegroundAction` holds the villager across successive actions | Releasing the villager between actions would let planned work or a trade take it for a tick mid-fight, and a same-tier rule never displaces a running one, so per-action runs would need displacement rules of their own. |
+| A refused start revokes the selection | `CombatForegroundAction` revokes it and makes an assessment due; the option remembers what was refused | Relaunching the same choice would be refused again on every tick. Only the option knows what its action needed, so remembering the refusal is the option's part and `CombatForegroundAction` treats every option alike. |
 | Combat precedence is a list position | `CombatOptionModule` lists the options strongest first; an option declares no rank of its own | Precedence compares options, so no one option can state it: a rank number on each means nothing until read against every other option's, and two equal numbers leave the order to chance. |
 | Combat actions stay out of the catalog and pools | Each `CombatOption` creates its own action | A day plan must never schedule an emergency-only action, and an option's availability checks run on every assessment, so they must be read-only, which building and validating a catalog behavior is not. |
 | An option is prepared once per assessment | `CombatOption.prepare` returns a `CombatReadiness` that judges each hostile, or null | Most villagers can use no machine, and an operator's setup — eligibility, inventory, the machines it can use — does not depend on the hostile; a check asked per hostile would pay it once per sighted hostile. One readiness answers both "can it fight at all", which continuation needs, and "can it engage this one", which entry needs, so the two cannot disagree. |

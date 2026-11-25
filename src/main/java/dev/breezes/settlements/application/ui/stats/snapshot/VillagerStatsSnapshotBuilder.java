@@ -1,7 +1,5 @@
 package dev.breezes.settlements.application.ui.stats.snapshot;
 
-import dev.breezes.settlements.application.ai.override.OverrideRunner;
-import dev.breezes.settlements.application.ai.planning.PlanRuntimeState;
 import dev.breezes.settlements.application.economy.VillagerWallet;
 import dev.breezes.settlements.application.economy.demand.ActiveDemand;
 import dev.breezes.settlements.application.economy.demand.DemandEvaluator;
@@ -12,11 +10,7 @@ import dev.breezes.settlements.application.ui.stats.model.VillagerInventorySnaps
 import dev.breezes.settlements.application.ui.stats.model.VillagerStatsSnapshot;
 import dev.breezes.settlements.application.ui.stats.model.VillagerTradeCatalogSnapshot;
 import dev.breezes.settlements.di.ServerScope;
-import dev.breezes.settlements.domain.ai.behavior.contracts.IBehavior;
-import dev.breezes.settlements.domain.ai.behavior.model.BehaviorStatus;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorDisplayMetadata;
-import dev.breezes.settlements.domain.ai.catalog.BehaviorPlanningMetadata;
-import dev.breezes.settlements.domain.ai.catalog.IBehaviorCatalog;
 import dev.breezes.settlements.domain.economy.catalog.ItemMatch;
 import dev.breezes.settlements.domain.economy.catalog.TradeCatalogRegistry;
 import dev.breezes.settlements.domain.entities.VillagerProfessionKey;
@@ -35,7 +29,6 @@ import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.schedule.Activity;
 
@@ -51,18 +44,9 @@ import java.util.stream.Collectors;
 @AllArgsConstructor(access = AccessLevel.PACKAGE, onConstructor_ = @Inject)
 public final class VillagerStatsSnapshotBuilder {
 
-    /**
-     * Shown for a running behavior that has no display metadata.
-     */
-    private static final BehaviorDisplayMetadata UNKNOWN_BEHAVIOR = BehaviorDisplayMetadata.builder()
-            .displayNameKey("ui.settlements.behavior.behavior.unknown")
-            .iconItemId(ResourceLocation.withDefaultNamespace("barrier"))
-            .build();
-
     private final VillagerWallet villagerWallet;
     private final TradeCatalogRegistry tradeCatalogRegistry;
     private final DemandEvaluator demandEvaluator;
-    private final IBehaviorCatalog behaviorCatalog;
 
     public VillagerStatsSnapshot buildStats(@Nonnull BaseVillager villager, long gameTime) {
         String villagerName = villager.getName().getString();
@@ -75,13 +59,10 @@ public final class VillagerStatsSnapshotBuilder {
         Activity activity = villager.getBrain().getActiveNonCoreActivity().orElse(Activity.IDLE);
         SchedulePhase schedulePhase = mapSchedulePhase(activity);
 
-        Optional<BehaviorDisplayMetadata> activeBehavior = this.findActiveBehavior(villager);
+        Optional<BehaviorDisplayMetadata> activeBehavior = villager.getSettlementsBrain().foregroundExecution().displayInfo();
 
-        // Adjectives/characterSketch are only meaningful once the LLM-authored persona has actually
-        // landed; PENDING/FAILED personas carry empty placeholder values that the client already
-        // renders as its own "still forming" message, so we withhold them rather than surface stale data.
+        // A pending persona has no sketch, which the client renders as its own "still forming" message
         VillagerPersonality personality = VillagerPersonalityAttachment.read(villager);
-        List<String> adjectives = personality.status() == PersonalityStatus.READY ? personality.adjectives() : List.of();
         String characterSketch = personality.status() == PersonalityStatus.READY ? personality.characterSketch() : null;
         OriginType origin = VillagerOriginAttachment.read(villager);
 
@@ -102,7 +83,6 @@ public final class VillagerStatsSnapshotBuilder {
                 .reputation(0) // TODO: wire to actual villager reputation data
                 .hunger(villager.getHunger())
                 .walletBalance(villagerWallet.getBalance(villager))
-                .adjectives(adjectives)
                 .characterSketch(characterSketch)
                 .origin(origin)
                 .build();
@@ -161,26 +141,6 @@ public final class VillagerStatsSnapshotBuilder {
         return villager.getBrain()
                 .getMemory(memoryType)
                 .map(GlobalPos::pos);
-    }
-
-    private Optional<BehaviorDisplayMetadata> findActiveBehavior(@Nonnull BaseVillager villager) {
-        // An installed override runs in place of the day plan, so it takes precedence
-        OverrideRunner overrideRunner = villager.getOverrideRuntimeState().getRunner();
-        if (overrideRunner != null) {
-            return Optional.of(overrideRunner.displayInfo().orElse(UNKNOWN_BEHAVIOR));
-        }
-
-        PlanRuntimeState runtimeState = villager.getPlanRuntimeState();
-        IBehavior<BaseVillager> behavior = runtimeState.getCurrentBehavior();
-        if (behavior == null || behavior.getStatus() != BehaviorStatus.RUNNING) {
-            return Optional.empty();
-        }
-
-        BehaviorPlanningMetadata descriptor = runtimeState.getCurrentDescriptor();
-        if (descriptor == null) {
-            return Optional.of(UNKNOWN_BEHAVIOR);
-        }
-        return Optional.of(this.behaviorCatalog.getDisplayInfo(descriptor.getKey()).orElse(UNKNOWN_BEHAVIOR));
     }
 
     private static SchedulePhase mapSchedulePhase(@Nonnull Activity activity) {

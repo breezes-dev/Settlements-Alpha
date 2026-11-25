@@ -1,17 +1,13 @@
 package dev.breezes.settlements.application.ui.dayplan;
 
-import dev.breezes.settlements.application.ui.dayplan.model.DayPlanSnapshot;
 import dev.breezes.settlements.application.ui.sync.UiSnapshotPublisher;
 import dev.breezes.settlements.application.ui.sync.session.UiSession;
-import dev.breezes.settlements.domain.ai.planning.DayPlan;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
-import dev.breezes.settlements.infrastructure.network.features.ui.dayplan.packet.ClientBoundDayPlanSnapshotPacket;
 import jakarta.inject.Inject;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nonnull;
 
@@ -48,13 +44,7 @@ public final class DayPlanSnapshotPublisher implements UiSnapshotPublisher {
                          @Nonnull BaseVillager villager,
                          long gameTime,
                          long dayTime) {
-        DayPlan dayPlan = villager.getDayPlan();
-        if (dayPlan == null) {
-            return;
-        }
-        DayPlanSnapshot snapshot = this.assembler.assemble(dayPlan, villager, dayTime);
-        PacketDistributor.sendToPlayer(player, new ClientBoundDayPlanSnapshotPacket(session.getSessionId(), snapshot));
-        session.markSnapshotSent(gameTime);
+        // TODO: publish a snapshot of the villager's adopted planning bundle once the Day Plan screen shows bundles
     }
 
 }

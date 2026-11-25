@@ -1,6 +1,5 @@
 package dev.breezes.settlements.domain.ai.worldevent;
 
-import dev.breezes.settlements.domain.ai.eventlane.EventLaneConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -126,47 +125,52 @@ class WorldEventBusTest {
     void evict_removesOldEvents_retainsRecent() {
         // Arrange
         UUID actor = UUID.randomUUID();
-        bus.emit(buildBuilder(actor, WorldEventType.ITEM_COLLECTED), 10L);   // old
-        bus.emit(buildBuilder(actor, WorldEventType.CHEST_MANAGED), 105L); // recent
+        long oldTick = 10L;
+        long now = oldTick + WorldEventBus.TTL_TICKS + 5L;
+        long recentTick = now - 1L;
+        bus.emit(buildBuilder(actor, WorldEventType.ITEM_COLLECTED), oldTick);
+        bus.emit(buildBuilder(actor, WorldEventType.CHEST_MANAGED), recentTick);
 
-        // Act — evict at tick 115, TTL is 100; events at tick < 15 are evicted
-        bus.evict(115L);
+        // Act
+        bus.evict(now);
 
-        // Assert — the event at tick 10 is gone (115 - 100 = 15 > 10), recent stays
+        // Assert
         List<WorldEvent> remaining = bus.snapshotLog();
         assertEquals(1, remaining.size());
-        assertEquals(105L, remaining.getFirst().getGameTick());
+        assertEquals(recentTick, remaining.getFirst().getGameTick());
     }
 
     @Test
     void evict_retainsAllWhenAllRecent() {
         // Arrange
         UUID actor = UUID.randomUUID();
-        bus.emit(buildBuilder(actor, WorldEventType.ITEM_COLLECTED), 100L);
-        bus.emit(buildBuilder(actor, WorldEventType.CHEST_MANAGED), 101L);
+        long now = 1_000L;
+        bus.emit(buildBuilder(actor, WorldEventType.ITEM_COLLECTED), now - 2L);
+        bus.emit(buildBuilder(actor, WorldEventType.CHEST_MANAGED), now - 1L);
 
-        // Act — evict at tick 150; threshold = 150 - 100 = 50; both events at 100+, retained
-        bus.evict(150L);
+        // Act
+        bus.evict(now);
 
         // Assert
         assertEquals(2, bus.logSize());
     }
 
     @Test
-    void evict_usesConfiguredTtl() {
+    void evict_retainsAnEventExactlyAtTheRetentionBoundaryAndDropsOneTickOlder() {
         // Arrange
         UUID actor = UUID.randomUUID();
-        WorldEventBus configuredBus = new WorldEventBus(eventLaneConfigWithTtl(40));
-        configuredBus.emit(buildBuilder(actor, WorldEventType.ITEM_COLLECTED), 100L);
-        configuredBus.emit(buildBuilder(actor, WorldEventType.CHEST_MANAGED), 130L);
+        long now = 1_000L;
+        long boundaryTick = now - WorldEventBus.TTL_TICKS;
+        bus.emit(buildBuilder(actor, WorldEventType.ITEM_COLLECTED), boundaryTick - 1L);
+        bus.emit(buildBuilder(actor, WorldEventType.CHEST_MANAGED), boundaryTick);
 
-        // Act — threshold = 150 - 40 = 110, so only the first event is evicted.
-        configuredBus.evict(150L);
+        // Act
+        bus.evict(now);
 
         // Assert
-        List<WorldEvent> remaining = configuredBus.snapshotLog();
+        List<WorldEvent> remaining = bus.snapshotLog();
         assertEquals(1, remaining.size());
-        assertEquals(130L, remaining.getFirst().getGameTick());
+        assertEquals(boundaryTick, remaining.getFirst().getGameTick());
     }
 
     @Test
@@ -188,10 +192,6 @@ class WorldEventBusTest {
         return WorldEvent.fromPos(0, 64, 0)
                 .type(type)
                 .actorId(actorId);
-    }
-
-    private static EventLaneConfig eventLaneConfigWithTtl(int ttlTicks) {
-        return new EventLaneConfig(ttlTicks, 50, 200, 25, 120, 10, 300);
     }
 
 }

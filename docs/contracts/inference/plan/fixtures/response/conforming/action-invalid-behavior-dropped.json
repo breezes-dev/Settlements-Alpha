@@ -1,0 +1,27 @@
+{
+  "villagerId": "00000000-0000-0000-0000-000000000001",
+  "plan": {
+    "sleep": {"bedtime": "21:00", "wakeTomorrow": "07:00"},
+    "agenda": [
+      {
+        "at": "08:00",
+        "action": {"id": "unknown_behavior"},
+        "gapFilling": {"mode": "REPEAT_SEQUENCE", "sequence": [{"id": "fishing"}]}
+      },
+      {
+        "at": "10:00",
+        "action": {"id": "pet_animal"},
+        "gapFilling": {"mode": "REPEAT_SEQUENCE", "sequence": [{"id": "fishing"}]}
+      },
+      {
+        "at": "12:00",
+        "action": {
+          "id": "eat_food",
+          "reason": "This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long. This reason runs on far too long."
+        },
+        "gapFilling": {"mode": "REPEAT_SEQUENCE", "sequence": [{"id": "fishing"}]}
+      }
+    ],
+    "situational": []
+  }
+}

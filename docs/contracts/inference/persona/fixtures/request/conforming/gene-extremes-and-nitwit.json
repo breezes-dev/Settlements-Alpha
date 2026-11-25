@@ -1,0 +1,97 @@
+{
+  "villagers": [
+    {
+      "villagerId": "00000000-0000-4000-8000-000000000010",
+      "spawnType": "WORLDGEN",
+      "isNitwit": true,
+      "geneSignals": [
+        {
+          "dimension": "STRENGTH",
+          "value": 0
+        },
+        {
+          "dimension": "CONSTITUTION",
+          "value": 1
+        },
+        {
+          "dimension": "AGILITY",
+          "value": 0.003
+        },
+        {
+          "dimension": "INTELLIGENCE",
+          "value": 0.997
+        },
+        {
+          "dimension": "WILL",
+          "value": 0.01
+        },
+        {
+          "dimension": "CHARISMA",
+          "value": 0.99
+        }
+      ]
+    },
+    {
+      "villagerId": "00000000-0000-4000-8000-000000000011",
+      "spawnType": "WORLDGEN",
+      "isNitwit": false,
+      "geneSignals": [
+        {
+          "dimension": "STRENGTH",
+          "value": 1
+        },
+        {
+          "dimension": "CONSTITUTION",
+          "value": 0
+        },
+        {
+          "dimension": "AGILITY",
+          "value": 0.995
+        },
+        {
+          "dimension": "INTELLIGENCE",
+          "value": 0.005
+        },
+        {
+          "dimension": "WILL",
+          "value": 0.985
+        },
+        {
+          "dimension": "CHARISMA",
+          "value": 0.015
+        }
+      ]
+    },
+    {
+      "villagerId": "00000000-0000-4000-8000-000000000012",
+      "spawnType": "ZOMBIE_CONVERTED",
+      "isNitwit": true,
+      "geneSignals": [
+        {
+          "dimension": "STRENGTH",
+          "value": 0.07
+        },
+        {
+          "dimension": "CONSTITUTION",
+          "value": 0.93
+        },
+        {
+          "dimension": "AGILITY",
+          "value": 0.5
+        },
+        {
+          "dimension": "INTELLIGENCE",
+          "value": 0.5
+        },
+        {
+          "dimension": "WILL",
+          "value": 0.02
+        },
+        {
+          "dimension": "CHARISMA",
+          "value": 0.98
+        }
+      ]
+    }
+  ]
+}

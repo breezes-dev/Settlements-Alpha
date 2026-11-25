@@ -72,7 +72,7 @@ public class ChaseChickensBehavior extends VillagerStateMachineBehavior {
     private int normalStrikesLanded;
 
     public ChaseChickensBehavior(@Nonnull ChaseChickensConfig config, @Nonnull BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support);
+        super(log, support);
         this.revengeSwarmChance = config.revengeSwarmChance();
         this.targetChicken = null;
         this.normalStrikesLanded = 0;

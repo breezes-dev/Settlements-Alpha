@@ -7,9 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DayPlanTest {
 
@@ -30,7 +28,6 @@ class DayPlanTest {
         assertEquals(2L, plan.getCalendarDay());
         // Derived from calendarDay + the schedule's civil wake tick: 2*24000 - 6000 + 4500 = 46500.
         assertEquals(46_500L, plan.getWakeAtAbsoluteTick());
-        assertEquals(0, plan.getCurrentSlotIndex());
     }
 
     @Test
@@ -74,7 +71,6 @@ class DayPlanTest {
                 .build();
 
         assertEquals(List.of(early, middle, late), plan.getSlots());
-        assertEquals(early, plan.getCurrentSlot().orElseThrow());
     }
 
     @Test
@@ -95,83 +91,6 @@ class DayPlanTest {
                 .build();
 
         assertEquals(List.of(earlyMorning, postDawn, midDay), plan.getSlots());
-        assertEquals(earlyMorning, plan.getCurrentSlot().orElseThrow());
-    }
-
-    @Test
-    void getCurrentSlot_returnsFirstSlotWhenIndexIsZero() {
-        PlanSlot first = slot(BehaviorKey.EAT_FOOD, 1_000);
-        DayPlan plan = DayPlan.builder()
-                .slot(first)
-                .slot(slot(BehaviorKey.TRADE_INITIATE, 2_000))
-                .dayType(PlanDayType.WORK_DAY)
-                .calendarDay(1L)
-                .schedule(schedule())
-                .build();
-
-        assertEquals(first, plan.getCurrentSlot().orElseThrow());
-    }
-
-    @Test
-    void getCurrentSlot_returnsEmptyWhenIndexPastEnd() {
-        DayPlan plan = DayPlan.builder()
-                .slot(slot(BehaviorKey.EAT_FOOD, 1_000))
-                .dayType(PlanDayType.WORK_DAY)
-                .calendarDay(1L)
-                .schedule(schedule())
-                .build();
-
-        plan.advanceSlot();
-
-        assertTrue(plan.getCurrentSlot().isEmpty());
-    }
-
-    @Test
-    void advanceSlot_incrementsIndex() {
-        DayPlan plan = DayPlan.builder()
-                .slot(slot(BehaviorKey.EAT_FOOD, 1_000))
-                .dayType(PlanDayType.WORK_DAY)
-                .calendarDay(1L)
-                .schedule(schedule())
-                .build();
-
-        plan.advanceSlot();
-
-        assertEquals(1, plan.getCurrentSlotIndex());
-    }
-
-    @Test
-    void isExhausted_returnsTrueWhenIndexEqualsSlotCount() {
-        DayPlan plan = DayPlan.builder()
-                .slot(slot(BehaviorKey.EAT_FOOD, 1_000))
-                .dayType(PlanDayType.WORK_DAY)
-                .calendarDay(1L)
-                .schedule(schedule())
-                .build();
-
-        assertFalse(plan.isExhausted());
-        plan.advanceSlot();
-
-        assertTrue(plan.isExhausted());
-    }
-
-    @Test
-    void getRemainingSlots_returnsCorrectSublist() {
-        PlanSlot first = slot(BehaviorKey.EAT_FOOD, 1_000);
-        PlanSlot second = slot(BehaviorKey.TRADE_INITIATE, 2_000);
-        PlanSlot third = slot(BehaviorKey.TRADE_ACCEPT, 3_000);
-        DayPlan plan = DayPlan.builder()
-                .slot(first)
-                .slot(second)
-                .slot(third)
-                .dayType(PlanDayType.WORK_DAY)
-                .calendarDay(1L)
-                .schedule(schedule())
-                .build();
-
-        plan.advanceSlot();
-
-        assertEquals(List.of(second, third), plan.getRemainingSlots());
     }
 
     private static PlanSlot slot(BehaviorKey behaviorKey, int startTick) {

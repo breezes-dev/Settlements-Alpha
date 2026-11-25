@@ -56,10 +56,11 @@ class GenerationResultSerializerTest {
                 .seed(123L)
                 .build();
 
-        HistoryEventResult history = new HistoryEventResult(
-                List.of(FOUNDED_BY_EXPLORERS),
-                Map.of(FARMING, 0.75f),
-                new VisualMarkerSet(Set.of("explorer_camp", "flagpole")));
+        HistoryEventResult history = HistoryEventResult.builder()
+                .events(List.of(FOUNDED_BY_EXPLORERS))
+                .modifiedWeights(Map.of(FARMING, 0.75f))
+                .visualMarkers(new VisualMarkerSet(Set.of("explorer_camp", "flagpole")))
+                .build();
 
         LayoutResult layout = new LayoutResult(
                 new BlockPosition(10, 64, 10),

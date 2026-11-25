@@ -82,11 +82,8 @@ import dev.breezes.settlements.application.ai.behavior.usecases.villager.leather
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.librarian.BindVexesBehavior;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.librarian.BindVexesConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.logistics.CollectDemandedItemBehavior;
-import dev.breezes.settlements.application.ai.behavior.usecases.villager.logistics.CollectDemandedItemConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.logistics.ManageChestsBehavior;
-import dev.breezes.settlements.application.ai.behavior.usecases.villager.logistics.ManageChestsConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.logistics.RetrieveProjectilesBehavior;
-import dev.breezes.settlements.application.ai.behavior.usecases.villager.logistics.RetrieveProjectilesConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.mason.ExcavateSubstrateBehavior;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.mason.ExcavateSubstrateConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.nitwit.ChaseChickensBehavior;
@@ -94,11 +91,11 @@ import dev.breezes.settlements.application.ai.behavior.usecases.villager.nitwit.
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.nitwit.RingBellBehavior;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.nitwit.RingBellConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.nitwit.ThrowEggsBehavior;
-import dev.breezes.settlements.application.ai.behavior.usecases.villager.nitwit.ThrowEggsConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.scavenge.ScavengeBehavior;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.scavenge.ScavengeConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.smelting.blastore.BlastOreBehavior;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.smelting.blastore.BlastOreConfig;
+import dev.breezes.settlements.application.ai.behavior.usecases.villager.support.HealingScanner;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.support.RepairIronGolemBehavior;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.support.RepairIronGolemConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.support.ThrowPotionsBehavior;
@@ -126,10 +123,8 @@ import dev.breezes.settlements.domain.ai.catalog.BehaviorChannel;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorDisplayMetadata;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorKey;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorPlanningMetadata;
-import dev.breezes.settlements.domain.ai.catalog.CooldownRange;
 import dev.breezes.settlements.domain.ai.catalog.WorkIntensity;
-import dev.breezes.settlements.domain.ai.memory.MemoryTypeRegistry;
-import dev.breezes.settlements.domain.ai.planning.OpportunityRequirement;
+import dev.breezes.settlements.domain.ai.planning.invocation.InvocationUse;
 import dev.breezes.settlements.domain.animation.BindVexesAnimations;
 import dev.breezes.settlements.domain.animation.CartographerAnimations;
 import dev.breezes.settlements.domain.crafting.catalog.CraftCatalogRegistry;
@@ -137,19 +132,19 @@ import dev.breezes.settlements.domain.economy.catalog.TradeCatalogRegistry;
 import dev.breezes.settlements.domain.farming.CultivationCropRegistry;
 import dev.breezes.settlements.domain.forge.catalog.ForgeCatalogRegistry;
 import dev.breezes.settlements.domain.smelting.catalog.BlastOreRecipeRegistry;
+import dev.breezes.settlements.domain.tags.SettlementsEntityTypeTags;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.infrastructure.minecraft.data.animal.ButcherableAnimalDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.farming.hive.CollectHoneyYieldDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.farming.hive.HarvestHoneycombYieldDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.mason.ExcavateSubstrateYieldDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.scavenge.ScavengeYieldDataManager;
+import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.Blocks;
-
-import java.util.Set;
 
 /**
  * Registers all behavior variants as {@link BehaviorCatalogEntry} Dagger multibindings.
@@ -170,7 +165,7 @@ public final class BehaviorCatalogModule {
 
     @Provides
     @IntoSet
-    static BehaviorCatalogEntry manageChests(ManageChestsConfig config, BehaviorSupport support) {
+    static BehaviorCatalogEntry manageChests(BehaviorSupport support) {
         return BehaviorCatalogEntry.builder()
                 .descriptor(BehaviorPlanningMetadata.builder()
                         .key(BehaviorKey.MANAGE_CHESTS)
@@ -182,21 +177,21 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(40).asGameTicks())
+                        .planUse(InvocationUse.AGENDA)
                         .maxRunDuration(ClockTicks.seconds(150))
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.MANAGE_CHESTS.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("chest"))
                         .build())
-                .factory(() -> new ManageChestsBehavior(config, support))
+                .factory(request -> new ManageChestsBehavior(support))
                 .build();
     }
 
     @Provides
     @IntoSet
-    static BehaviorCatalogEntry collectDemandedItem(CollectDemandedItemConfig config, BehaviorSupport support) {
+    static BehaviorCatalogEntry collectDemandedItem(BehaviorSupport support) {
         return BehaviorCatalogEntry.builder()
                 .descriptor(BehaviorPlanningMetadata.builder()
                         .key(BehaviorKey.COLLECT_DEMANDED_ITEM)
@@ -208,20 +203,19 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(15).asGameTicks())
                         .maxRunDuration(CollectDemandedItemBehavior.MAX_RUN_DURATION)
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.COLLECT_DEMANDED_ITEM.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("hopper"))
                         .build())
-                .factory(() -> new CollectDemandedItemBehavior(config, support))
+                .factory(request -> new CollectDemandedItemBehavior(support))
                 .build();
     }
 
     @Provides
     @IntoSet
-    static BehaviorCatalogEntry retrieveProjectiles(RetrieveProjectilesConfig config, BehaviorSupport support) {
+    static BehaviorCatalogEntry retrieveProjectiles(BehaviorSupport support) {
         return BehaviorCatalogEntry.builder()
                 .descriptor(BehaviorPlanningMetadata.builder()
                         .key(BehaviorKey.RETRIEVE_PROJECTILES)
@@ -233,14 +227,13 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
                         .maxRunDuration(ClockTicks.minutes(2))
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.RETRIEVE_PROJECTILES.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("arrow"))
                         .build())
-                .factory(() -> new RetrieveProjectilesBehavior(config, support))
+                .factory(request -> new RetrieveProjectilesBehavior(support))
                 .build();
     }
 
@@ -252,18 +245,18 @@ public final class BehaviorCatalogModule {
                         .key(BehaviorKey.EAT_FOOD)
                         .displayName("Eat Food")
                         .description("Have a meal -- eats and heals when it helps, otherwise just takes the break")
-                        .category(BehaviorCategory.SELF_CARE)
+                        .category(BehaviorCategory.LEISURE)
                         .intensity(WorkIntensity.NONE)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(5).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(1, 1))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.EAT_FOOD.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("bread"))
                         .build())
-                .factory(() -> new EatFoodBehavior(support, presenter))
+                .factory(request -> new EatFoodBehavior(support, presenter))
                 .build();
     }
 
@@ -290,14 +283,13 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .requiredChannel(BehaviorChannel.SOCIAL)
                         .estimatedDuration(ClockTicks.seconds(35).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.TRADE_INITIATE.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("emerald"))
                         .build())
-                .factory(() -> new TradeInitiateBehavior(config, support, sessionRegistry, tradeCatalogRegistry,
+                .factory(request -> new TradeInitiateBehavior(config, support, sessionRegistry, tradeCatalogRegistry,
                         tradePriceResolver, villagerWallet, tradeExecutor, tradeSessionPresenter, partnerScanner,
                         negotiationEngine))
                 .build();
@@ -320,14 +312,13 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .requiredChannel(BehaviorChannel.SOCIAL)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.acceptBehaviorCooldownSecondsMin(), config.acceptBehaviorCooldownSecondsMax()))
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.TRADE_ACCEPT.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("emerald"))
                         .build())
-                .factory(() -> new TradeAcceptBehavior(config, support, sessionRegistry, tradeSessionPresenter))
+                .factory(request -> new TradeAcceptBehavior(config, support, sessionRegistry, tradeSessionPresenter))
                 .build();
     }
 
@@ -352,14 +343,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .requiredChannel(BehaviorChannel.SOCIAL)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.COURTSHIP_INITIATE.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("poppy"))
                         .build())
-                .factory(() -> new CourtshipInitiateBehavior(config, support, courtshipSessionRegistry,
+                .factory(request -> new CourtshipInitiateBehavior(config, support, courtshipSessionRegistry,
                         bedReservationService, courtshipPresenter, choreographyLibrary, selfMemoryRecorder,
                         membershipService))
                 .build();
@@ -382,14 +373,13 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .requiredChannel(BehaviorChannel.SOCIAL)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(1, 1))
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.COURTSHIP_ACCEPT.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("poppy"))
                         .build())
-                .factory(() -> new CourtshipAcceptBehavior(support, courtshipSessionRegistry,
+                .factory(request -> new CourtshipAcceptBehavior(support, courtshipSessionRegistry,
                         courtshipPresenter, choreographyLibrary))
                 .build();
     }
@@ -412,14 +402,15 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .requiredChannel(BehaviorChannel.SOCIAL)
                         .estimatedDuration(ClockTicks.seconds(10).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.SITUATIONAL)
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.DONATE_EMERALDS.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("emerald"))
                         .build())
-                .factory(() -> new DonateEmeraldsBehavior(config, support, scanner, presenter, wallet))
+                .factory(request -> new DonateEmeraldsBehavior(config, support, scanner, presenter, wallet,
+                        request.selectedTarget() instanceof BaseVillager recipient ? recipient : null))
                 .build();
     }
 
@@ -439,14 +430,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.REPAIR_IRON_GOLEM.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("iron_ingot"))
                         .build())
-                .factory(() -> new RepairIronGolemBehavior(config, support))
+                .factory(request -> new RepairIronGolemBehavior(config, support,
+                        request.selectedTarget() instanceof IronGolem ironGolem ? ironGolem : null))
                 .build();
     }
 
@@ -465,15 +456,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
-                        .opportunity(new OpportunityRequirement.JobSiteBlockOpportunity(Blocks.BLAST_FURNACE))
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.BLAST_ORE.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("blast_furnace"))
                         .build())
-                .factory(() -> new BlastOreBehavior(config, support, recipeRegistry))
+                .factory(request -> new BlastOreBehavior(config, support, recipeRegistry))
                 .build();
     }
 
@@ -492,17 +482,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
-                        .opportunity(new OpportunityRequirement.InventoryItemOpportunity(
-                                Set.of(Items.BEEF, Items.PORKCHOP, Items.CHICKEN, Items.MUTTON, Items.RABBIT, Items.COD, Items.SALMON)))
-                        .opportunity(new OpportunityRequirement.JobSiteBlockOpportunity(Blocks.SMOKER))
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.SMOKE_MEAT.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("smoker"))
                         .build())
-                .factory(() -> new SmokeMeatBehavior(config, support))
+                .factory(request -> new SmokeMeatBehavior(config, support))
                 .build();
     }
 
@@ -520,14 +507,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(40).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.BUTCHER_LIVESTOCK.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("iron_axe"))
                         .build())
-                .factory(() -> new ButcherLivestockBehavior(config, animalDataManager, support))
+                .factory(request -> new ButcherLivestockBehavior(config, animalDataManager, support))
                 .build();
     }
 
@@ -535,26 +522,27 @@ public final class BehaviorCatalogModule {
 
     @Provides
     @IntoSet
-    static BehaviorCatalogEntry throwPotions(ThrowPotionsConfig config, BehaviorSupport support) {
+    static BehaviorCatalogEntry throwPotions(ThrowPotionsConfig config, BehaviorSupport support, HealingScanner scanner) {
         return BehaviorCatalogEntry.builder()
                 .descriptor(BehaviorPlanningMetadata.builder()
                         .key(BehaviorKey.THROW_POTIONS)
                         .displayName("Throw Potions")
-                        .description("Throw splash potions at injured nearby villagers")
+                        .description("Throw splash healing potions at hurt nearby villagers, traders, and friendly players")
                         .category(BehaviorCategory.WORK)
                         .intensity(WorkIntensity.LIGHT)
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
-                        .interruptible(false)
+                        .planUse(InvocationUse.SITUATIONAL)
+                        .targetEligibilityTag(SettlementsEntityTypeTags.HEALING_RECIPIENTS)
+                        .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.THROW_POTIONS.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("splash_potion"))
                         .build())
-                .factory(() -> new ThrowPotionsBehavior(config, support))
+                .factory(request -> new ThrowPotionsBehavior(config, support, scanner, request.selectedTarget()))
                 .build();
     }
 
@@ -571,16 +559,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(true)
-                        .opportunity(new OpportunityRequirement.KnownSiteOpportunity(
-                                Set.of(MemoryTypeRegistry.NETHER_WART_FARM_SITES)))
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.HARVEST_NETHER_WART.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("nether_wart"))
                         .build())
-                .factory(() -> new HarvestNetherWartBehavior(config, support))
+                .factory(request -> new HarvestNetherWartBehavior(config, support))
                 .build();
     }
 
@@ -600,16 +586,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
-                        .opportunity(new OpportunityRequirement.KnownSiteOpportunity(
-                                Set.of(MemoryTypeRegistry.HARVESTABLE_SUGARCANE_SITES)))
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.HARVEST_SUGARCANE.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("sugar_cane"))
                         .build())
-                .factory(() -> new HarvestSugarCaneBehavior(config, support))
+                .factory(request -> new HarvestSugarCaneBehavior(config, support))
                 .build();
     }
 
@@ -628,16 +612,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(true)
-                        .opportunity(new OpportunityRequirement.KnownSiteOpportunity(
-                                Set.of(MemoryTypeRegistry.FULL_HIVE_SITES)))
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.COLLECT_HONEY.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("honey_bottle"))
                         .build())
-                .factory(() -> new CollectHoneyBehavior(config, support, yieldData))
+                .factory(request -> new CollectHoneyBehavior(config, support, yieldData))
                 .build();
     }
 
@@ -656,16 +638,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(true)
-                        .opportunity(new OpportunityRequirement.KnownSiteOpportunity(
-                                Set.of(MemoryTypeRegistry.FULL_HIVE_SITES)))
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.HARVEST_HONEYCOMB.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("honeycomb"))
                         .build())
-                .factory(() -> new HarvestHoneycombBehavior(config, support, yieldData))
+                .factory(request -> new HarvestHoneycombBehavior(config, support, yieldData))
                 .build();
     }
 
@@ -683,16 +663,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
-                        .opportunity(new OpportunityRequirement.KnownSiteOpportunity(
-                                Set.of(MemoryTypeRegistry.RIPE_PUMPKIN_SITES)))
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.HARVEST_PUMPKIN.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("pumpkin"))
                         .build())
-                .factory(() -> new HarvestPumpkinBehavior(config, support))
+                .factory(request -> new HarvestPumpkinBehavior(config, support))
                 .build();
     }
 
@@ -710,16 +688,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
-                        .opportunity(new OpportunityRequirement.KnownSiteOpportunity(
-                                Set.of(MemoryTypeRegistry.RIPE_MELON_SITES)))
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.HARVEST_MELON.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("melon"))
                         .build())
-                .factory(() -> new HarvestMelonBehavior(config, support))
+                .factory(request -> new HarvestMelonBehavior(config, support))
                 .build();
     }
 
@@ -736,16 +712,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(true)
-                        .opportunity(new OpportunityRequirement.KnownSiteOpportunity(
-                                Set.of(MemoryTypeRegistry.RIPE_SWEET_BERRY_BUSH_SITES)))
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.HARVEST_SWEET_BERRIES.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("sweet_berries"))
                         .build())
-                .factory(() -> new HarvestSweetBerriesBehavior(config, support))
+                .factory(request -> new HarvestSweetBerriesBehavior(config, support))
                 .build();
     }
 
@@ -762,16 +736,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(true)
-                        .opportunity(new OpportunityRequirement.KnownSiteOpportunity(
-                                Set.of(MemoryTypeRegistry.RIPE_CROP_SITES)))
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.HARVEST_RIPE_CROPS.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("wheat"))
                         .build())
-                .factory(() -> new HarvestRipeCropsBehavior(config, support))
+                .factory(request -> new HarvestRipeCropsBehavior(config, support))
                 .build();
     }
 
@@ -790,17 +762,15 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(60).asGameTicks())
+                        .planUse(InvocationUse.AGENDA)
                         .maxRunDuration(ClockTicks.seconds(180))
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
                         .interruptible(true)
-                        .opportunity(new OpportunityRequirement.KnownSiteOpportunity(
-                                Set.of(MemoryTypeRegistry.CULTIVATION_SITES)))
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.CULTIVATE_PLOT.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("iron_hoe"))
                         .build())
-                .factory(() -> new CultivatePlotBehavior(config, support, cropRegistry))
+                .factory(request -> new CultivatePlotBehavior(config, support, cropRegistry))
                 .build();
     }
 
@@ -819,14 +789,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.MILK_COW.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("milk_bucket"))
                         .build())
-                .factory(() -> new MilkCowBehavior(config, support))
+                .factory(request -> new MilkCowBehavior(config, support))
                 .build();
     }
 
@@ -843,14 +813,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.BREED_CHICKENS.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("chicken_spawn_egg"))
                         .build())
-                .factory(() -> new BreedAnimalsBehavior(config, support, BreedSpecies.builder()
+                .factory(request -> new BreedAnimalsBehavior(config, support, BreedSpecies.builder()
                         .type(EntityType.CHICKEN)
                         .foodTag(ItemTags.CHICKEN_FOOD)
                         .canonicalFood(Items.WHEAT_SEEDS)
@@ -871,14 +841,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.BREED_COWS.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("cow_spawn_egg"))
                         .build())
-                .factory(() -> new BreedAnimalsBehavior(config, support, BreedSpecies.builder()
+                .factory(request -> new BreedAnimalsBehavior(config, support, BreedSpecies.builder()
                         .type(EntityType.COW)
                         .foodTag(ItemTags.COW_FOOD)
                         .canonicalFood(Items.WHEAT)
@@ -899,14 +869,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.BREED_PIGS.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("pig_spawn_egg"))
                         .build())
-                .factory(() -> new BreedAnimalsBehavior(config, support, BreedSpecies.builder()
+                .factory(request -> new BreedAnimalsBehavior(config, support, BreedSpecies.builder()
                         .type(EntityType.PIG)
                         .foodTag(ItemTags.PIG_FOOD)
                         .canonicalFood(Items.CARROT)
@@ -927,14 +897,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.BREED_SHEEP.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("sheep_spawn_egg"))
                         .build())
-                .factory(() -> new BreedAnimalsBehavior(config, support, BreedSpecies.builder()
+                .factory(request -> new BreedAnimalsBehavior(config, support, BreedSpecies.builder()
                         .type(EntityType.SHEEP)
                         .foodTag(ItemTags.SHEEP_FOOD)
                         .canonicalFood(Items.WHEAT)
@@ -956,14 +926,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.TAME_WOLF.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("bone"))
                         .build())
-                .factory(() -> new TameWolfBehavior(config, support))
+                .factory(request -> new TameWolfBehavior(config, support))
                 .build();
     }
 
@@ -981,14 +951,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(40).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.TAME_CAT.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("cod"))
                         .build())
-                .factory(() -> new TameCatBehavior(config, support))
+                .factory(request -> new TameCatBehavior(config, support))
                 .build();
     }
 
@@ -1005,14 +975,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(40).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.SHEAR_SHEEP.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("shears"))
                         .build())
-                .factory(() -> new ShearSheepBehavior(config, support))
+                .factory(request -> new ShearSheepBehavior(config, support))
                 .build();
     }
 
@@ -1029,14 +999,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(40).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.DYE_SHEEP.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("red_dye"))
                         .build())
-                .factory(() -> new DyeSheepBehavior(config, support))
+                .factory(request -> new DyeSheepBehavior(config, support))
                 .build();
     }
 
@@ -1053,14 +1023,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(10).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.FEED_WOLF.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("cooked_beef"))
                         .build())
-                .factory(() -> new FeedWolfBehavior(config, support))
+                .factory(request -> new FeedWolfBehavior(config, support))
                 .build();
     }
 
@@ -1077,14 +1047,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(10).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.WASH_WOLF.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("water_bucket"))
                         .build())
-                .factory(() -> new WashWolfBehavior(config, support))
+                .factory(request -> new WashWolfBehavior(config, support))
                 .build();
     }
 
@@ -1102,14 +1072,14 @@ public final class BehaviorCatalogModule {
                         .intensity(WorkIntensity.LIGHT)
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.SURVEY_LANDSCAPE.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("map"))
                         .build())
-                .factory(() -> new SurveyLandscapeBehavior(config, support))
+                .factory(request -> new SurveyLandscapeBehavior(config, support))
                 .build();
     }
 
@@ -1134,7 +1104,7 @@ public final class BehaviorCatalogModule {
                         .displayNameKey(BehaviorKey.CHART_RAIDERS.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("compass"))
                         .build())
-                .factory(() -> new ChartRaidersBehavior(config, support))
+                .factory(request -> new ChartRaidersBehavior(config, support))
                 .build();
     }
 
@@ -1161,7 +1131,7 @@ public final class BehaviorCatalogModule {
                         .displayNameKey(BehaviorKey.MARK_RAID_WAVE.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("spyglass"))
                         .build())
-                .factory(() -> new MarkRaidWaveBehavior(config, marks, support))
+                .factory(request -> new MarkRaidWaveBehavior(config, marks, support))
                 .build();
     }
 
@@ -1180,14 +1150,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(40).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.FISHING.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("fishing_rod"))
                         .build())
-                .factory(() -> new FishingBehavior(config, support))
+                .factory(request -> new FishingBehavior(config, support))
                 .build();
     }
 
@@ -1206,15 +1176,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
-                        .opportunity(new OpportunityRequirement.JobSiteBlockOpportunity(Blocks.STONECUTTER))
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.CUT_STONE.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("stonecutter"))
                         .build())
-                .factory(() -> new CutStoneBehavior(config, support))
+                .factory(request -> new CutStoneBehavior(config, support))
                 .build();
     }
 
@@ -1236,14 +1205,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.CRAFT_GOODS.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("crafting_table"))
                         .build())
-                .factory(() -> new CraftGoodsBehavior(config, support, craftCatalog, tradeCatalog, wallet))
+                .factory(request -> new CraftGoodsBehavior(config, support, craftCatalog, tradeCatalog, wallet))
                 .build();
     }
 
@@ -1265,14 +1234,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.FORGE_TOOL.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("anvil"))
                         .build())
-                .factory(() -> new ForgeToolBehavior(config, support, forgeCatalog, tradeCatalog, wallet))
+                .factory(request -> new ForgeToolBehavior(config, support, forgeCatalog, tradeCatalog, wallet))
                 .build();
     }
 
@@ -1290,16 +1259,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
-                        .opportunity(new OpportunityRequirement.KnownSiteOpportunity(
-                                Set.of(MemoryTypeRegistry.ORE_SITES)))
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.HARVEST_ORE.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("iron_ore"))
                         .build())
-                .factory(() -> new HarvestOreBehavior(config, support))
+                .factory(request -> new HarvestOreBehavior(config, support))
                 .build();
     }
 
@@ -1319,16 +1286,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
-                        .opportunity(new OpportunityRequirement.KnownSiteOpportunity(
-                                Set.of(MemoryTypeRegistry.GRAVEL_SITES, MemoryTypeRegistry.SAND_SITES)))
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.EXCAVATE_SUBSTRATE.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("iron_shovel"))
                         .build())
-                .factory(() -> new ExcavateSubstrateBehavior(config, support, yieldData))
+                .factory(request -> new ExcavateSubstrateBehavior(config, support, yieldData))
                 .build();
     }
 
@@ -1349,14 +1314,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(40).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.ENCHANT_ITEM.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("enchanting_table"))
                         .build())
-                .factory(() -> new EnchantItemBehavior(config, support, enchantmentEngine))
+                .factory(request -> new EnchantItemBehavior(config, support, enchantmentEngine))
                 .build();
     }
 
@@ -1381,7 +1346,7 @@ public final class BehaviorCatalogModule {
                         .displayNameKey(BehaviorKey.BIND_VEXES.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("enchanted_book"))
                         .build())
-                .factory(() -> new BindVexesBehavior(config, support))
+                .factory(request -> new BindVexesBehavior(config, support))
                 .build();
     }
 
@@ -1399,15 +1364,15 @@ public final class BehaviorCatalogModule {
                         .intensity(WorkIntensity.NONE)
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .estimatedDuration(ClockTicks.seconds(60).asGameTicks())
+                        .planUse(InvocationUse.AGENDA)
                         .maxRunDuration(ClockTicks.seconds(150))
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.WALK_DOG.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("lead"))
                         .build())
-                .factory(() -> new WalkDogBehavior(config, support))
+                .factory(request -> new WalkDogBehavior(config, support))
                 .build();
     }
 
@@ -1418,21 +1383,22 @@ public final class BehaviorCatalogModule {
                 .descriptor(BehaviorPlanningMetadata.builder()
                         .key(BehaviorKey.PET_ANIMAL)
                         .displayName("Pet Animal")
-                        .description("Walk up to a nearby wolf or cat and give it a pet")
+                        .description("Walk up to a nearby pettable animal and give it a pet")
                         .category(BehaviorCategory.LEISURE)
                         .intensity(WorkIntensity.NONE)
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(config.petCount()).asGameTicks())
+                        .planUse(InvocationUse.SITUATIONAL)
+                        .targetEligibilityTag(SettlementsEntityTypeTags.PETTABLE)
                         .maxRunDuration(PetAnimalBehavior.MAX_RUN_DURATION)
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.PET_ANIMAL.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("bone"))
                         .build())
-                .factory(() -> new PetAnimalBehavior(config, support))
+                .factory(request -> new PetAnimalBehavior(config, support, request.selectedTarget()))
                 .build();
     }
 
@@ -1452,14 +1418,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.DYE_LEATHER.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("leather_chestplate"))
                         .build())
-                .factory(() -> new DyeLeatherBehavior(config, support))
+                .factory(request -> new DyeLeatherBehavior(config, support))
                 .build();
     }
 
@@ -1477,14 +1443,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(false)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.WASH_LEATHER.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("leather"))
                         .build())
-                .factory(() -> new WashLeatherBehavior(config, support))
+                .factory(request -> new WashLeatherBehavior(config, support))
                 .build();
     }
 
@@ -1504,20 +1470,20 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .requiredChannel(BehaviorChannel.COGNITION)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.RING_BELL.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("bell"))
                         .build())
-                .factory(() -> new RingBellBehavior(config, support))
+                .factory(request -> new RingBellBehavior(config, support))
                 .build();
     }
 
     @Provides
     @IntoSet
-    static BehaviorCatalogEntry throwEggs(ThrowEggsConfig config, BehaviorSupport support) {
+    static BehaviorCatalogEntry throwEggs(BehaviorSupport support) {
         return BehaviorCatalogEntry.builder()
                 .descriptor(BehaviorPlanningMetadata.builder()
                         .key(BehaviorKey.THROW_EGGS)
@@ -1528,14 +1494,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.THROW_EGGS.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("egg"))
                         .build())
-                .factory(() -> new ThrowEggsBehavior(config, support))
+                .factory(request -> new ThrowEggsBehavior(support))
                 .build();
     }
 
@@ -1552,14 +1518,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(30).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(true)
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.CHASE_CHICKENS.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("feather"))
                         .build())
-                .factory(() -> new ChaseChickensBehavior(config, support))
+                .factory(request -> new ChaseChickensBehavior(config, support))
                 .build();
     }
 
@@ -1580,16 +1546,14 @@ public final class BehaviorCatalogModule {
                         .requiredChannel(BehaviorChannel.MOVEMENT)
                         .requiredChannel(BehaviorChannel.INTERACTION)
                         .estimatedDuration(ClockTicks.seconds(20).asGameTicks())
-                        .cooldown(CooldownRange.ofSeconds(config.behaviorCooldownMin(), config.behaviorCooldownMax()))
+                        .planUse(InvocationUse.AGENDA)
                         .interruptible(true)
-                        .opportunity(new OpportunityRequirement.KnownSiteOpportunity(
-                                Set.of(MemoryTypeRegistry.SCAVENGEABLE_FLORA_SITES)))
                         .build())
                 .displayInfo(BehaviorDisplayMetadata.builder()
                         .displayNameKey(BehaviorKey.SCAVENGE.displayNameKey())
                         .iconItemId(ResourceLocation.withDefaultNamespace("short_grass"))
                         .build())
-                .factory(() -> new ScavengeBehavior(config, support, yieldData))
+                .factory(request -> new ScavengeBehavior(config, support, yieldData))
                 .build();
     }
 

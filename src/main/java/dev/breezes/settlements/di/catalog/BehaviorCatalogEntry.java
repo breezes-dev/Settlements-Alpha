@@ -1,12 +1,13 @@
 package dev.breezes.settlements.di.catalog;
 
-import dev.breezes.settlements.domain.ai.catalog.BehaviorDisplayMetadata;
 import dev.breezes.settlements.domain.ai.behavior.contracts.IBehavior;
+import dev.breezes.settlements.domain.ai.catalog.BehaviorCreationRequest;
+import dev.breezes.settlements.domain.ai.catalog.BehaviorDisplayMetadata;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorPlanningMetadata;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import lombok.Builder;
 
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 /**
  * Wiring-layer pairing of a behavior's planning metadata with its Dagger-managed factory.
@@ -21,6 +22,6 @@ import java.util.function.Supplier;
 public record BehaviorCatalogEntry(
         BehaviorPlanningMetadata descriptor,
         BehaviorDisplayMetadata displayInfo,
-        Supplier<IBehavior<BaseVillager>> factory
+        Function<BehaviorCreationRequest, IBehavior<BaseVillager>> factory
 ) {
 }

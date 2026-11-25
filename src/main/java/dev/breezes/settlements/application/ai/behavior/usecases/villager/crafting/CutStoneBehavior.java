@@ -87,8 +87,7 @@ public class CutStoneBehavior extends VillagerStateMachineBehavior {
 
     public CutStoneBehavior(CutStoneConfig config,
                             BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
 
         this.jobSiteBlockExistsCondition = new JobSiteBlockExistsCondition<>(block -> block != null && block.is(Blocks.STONECUTTER), 1);
         this.preconditions.add(this.jobSiteBlockExistsCondition);

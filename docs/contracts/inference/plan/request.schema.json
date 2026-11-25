@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://settlements.example/contracts/inference/plan/request.schema.json",
+  "title": "PLAN request payload",
+  "type": "object",
+  "properties": {
+    "constraints": {"$ref": "#/$defs/constraints"},
+    "villagers": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/villagerRequest"}}
+  },
+  "required": ["constraints", "villagers"],
+  "additionalProperties": false,
+  "$defs": {
+    "halfHourTime": {
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):(00|30)$"
+    },
+    "plannedDayMoment": {
+      "type": "object",
+      "properties": {
+        "dayOffset": {"$ref": "../definitions.schema.json#/$defs/int32"},
+        "time": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}
+      },
+      "required": ["dayOffset", "time"],
+      "additionalProperties": false
+    },
+    "constraints": {
+      "type": "object",
+      "properties": {
+        "maxAgendaBlocks": {"$ref": "../definitions.schema.json#/$defs/int32"},
+        "maxRepeatSequenceLength": {"$ref": "../definitions.schema.json#/$defs/int32"},
+        "maxWeightedChoices": {"$ref": "../definitions.schema.json#/$defs/int32"},
+        "maxChoiceWeight": {"$ref": "../definitions.schema.json#/$defs/int32"},
+        "maxSituationalIntentions": {"$ref": "../definitions.schema.json#/$defs/int32"},
+        "maxReasonCodePoints": {"$ref": "../definitions.schema.json#/$defs/int32"},
+        "longestLatenessMinutes": {"$ref": "../definitions.schema.json#/$defs/int32"},
+        "shortestAmbientMinutes": {"$ref": "../definitions.schema.json#/$defs/int32"},
+        "longestAmbientMinutes": {"$ref": "../definitions.schema.json#/$defs/int32"},
+        "latestBedtime": {"$ref": "#/$defs/halfHourTime"},
+        "latestWakeTomorrow": {"$ref": "#/$defs/halfHourTime"},
+        "sleepOffsetRangeMinutes": {"$ref": "../definitions.schema.json#/$defs/int32"},
+        "breakMinutes": {"$ref": "../definitions.schema.json#/$defs/int32"}
+      },
+      "required": [
+        "maxAgendaBlocks", "maxRepeatSequenceLength", "maxWeightedChoices", "maxChoiceWeight",
+        "maxSituationalIntentions", "maxReasonCodePoints", "longestLatenessMinutes", "shortestAmbientMinutes",
+        "longestAmbientMinutes", "latestBedtime", "latestWakeTomorrow", "sleepOffsetRangeMinutes", "breakMinutes"
+      ],
+      "additionalProperties": false
+    },
+    "villagerRequest": {
+      "type": "object",
+      "properties": {
+        "villagerId": {"$ref": "../definitions.schema.json#/$defs/uuid"},
+        "persona": {"$ref": "#/$defs/persona"},
+        "snapshot": {"$ref": "#/$defs/snapshot"},
+        "dayType": {"enum": ["WORK_DAY", "REST_DAY"]},
+        "nominalWake": {"$ref": "#/$defs/halfHourTime"},
+        "observationCutoff": {"$ref": "#/$defs/plannedDayMoment"},
+        "menu": {"type": "array", "items": {"$ref": "#/$defs/menuOption"}},
+        "recentOutcomes": {"type": "array", "items": {"$ref": "#/$defs/outcome"}},
+        "demands": {"type": "array", "items": {"$ref": "#/$defs/demand"}},
+        "surplus": {"type": "array", "items": {"$ref": "#/$defs/surplusEntry"}}
+      },
+      "required": [
+        "villagerId", "persona", "snapshot", "dayType", "nominalWake", "observationCutoff", "menu",
+        "recentOutcomes", "demands", "surplus"
+      ],
+      "additionalProperties": false
+    },
+    "persona": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string"},
+        "profession": {"type": "string"},
+        "geneSignals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "dimension": {"enum": ["STRENGTH", "CONSTITUTION", "AGILITY", "INTELLIGENCE", "WILL", "CHARISMA"]},
+              "value": {"type": "number", "minimum": 0, "maximum": 1}
+            },
+            "required": ["dimension", "value"],
+            "additionalProperties": false
+          }
+        },
+        "characterSketch": {"type": "string", "maxLength": 1000},
+        "facets": {"type": "array", "uniqueItems": true, "items": {"enum": ["WAS_CURED"]}},
+        "anchors": {
+          "type": "object",
+          "properties": {
+            "body": {"$ref": "../definitions.schema.json#/$defs/position"},
+            "jobSite": {"$ref": "../definitions.schema.json#/$defs/position"},
+            "home": {"$ref": "../definitions.schema.json#/$defs/position"}
+          },
+          "required": ["body"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["name", "profession", "geneSignals", "facets", "anchors"],
+      "additionalProperties": false
+    },
+    "snapshot": {
+      "type": "object",
+      "properties": {
+        "sites": {
+          "type": "object",
+          "propertyNames": {"pattern": "^[A-Z][A-Z0-9_]*$"},
+          "additionalProperties": {"type": "array", "items": {"$ref": "../definitions.schema.json#/$defs/position"}}
+        }
+      },
+      "required": ["sites"],
+      "additionalProperties": false
+    },
+    "menuOption": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "description": {"type": "string"},
+        "category": {"enum": ["WORK", "SOCIAL", "LEISURE", "COMBAT"]},
+        "intensity": {"enum": ["HEAVY", "LIGHT", "NONE"]},
+        "estimatedMinutes": {"$ref": "../definitions.schema.json#/$defs/int32"},
+        "uses": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["AGENDA", "SITUATIONAL"]}},
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "targetTypes": {
+              "type": "object",
+              "properties": {
+                "vocabulary": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {"$ref": "../definitions.schema.json#/$defs/registryId"}
+                }
+              },
+              "required": ["vocabulary"],
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["id", "description", "category", "intensity", "estimatedMinutes", "uses", "parameters"],
+      "additionalProperties": false
+    },
+    "outcome": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "origin": {"enum": ["PLANNED_BLOCK_ACTION", "PLANNED_GAP_FILLING", "SITUATIONAL"]},
+        "situationalTier": {"enum": ["EMERGENCY", "DUTY", "REACTIVE", "OPPORTUNISTIC"]},
+        "startedAt": {"$ref": "#/$defs/plannedDayMoment"},
+        "endedAt": {"$ref": "#/$defs/plannedDayMoment"},
+        "result": {
+          "enum": [
+            "COMPLETED", "NOT_FEASIBLE", "CUT_SHORT", "CROWDED_OUT", "SCHEDULED_OUTSIDE_WAKING_HOURS",
+            "OVERRIDDEN", "UNRELATED_TO_PLAN"
+          ]
+        }
+      },
+      "required": ["id", "origin", "endedAt", "result"],
+      "additionalProperties": false,
+      "if": {"properties": {"origin": {"const": "SITUATIONAL"}}, "required": ["origin"]},
+      "then": {"required": ["situationalTier"]},
+      "else": {"not": {"required": ["situationalTier"]}}
+    },
+    "demand": {
+      "type": "object",
+      "properties": {
+        "token": {"$ref": "../definitions.schema.json#/$defs/registryId"},
+        "shortfall": {"$ref": "../definitions.schema.json#/$defs/int32"},
+        "priority": {"$ref": "../definitions.schema.json#/$defs/int32"}
+      },
+      "required": ["token", "shortfall", "priority"],
+      "additionalProperties": false
+    },
+    "surplusEntry": {
+      "type": "object",
+      "properties": {
+        "token": {"$ref": "../definitions.schema.json#/$defs/registryId"},
+        "sellable": {"$ref": "../definitions.schema.json#/$defs/int32"},
+        "dumpable": {"$ref": "../definitions.schema.json#/$defs/int32"}
+      },
+      "required": ["token", "sellable", "dumpable"],
+      "additionalProperties": false,
+      "anyOf": [
+        {"properties": {"sellable": {"minimum": 1}}},
+        {"properties": {"dumpable": {"minimum": 1}}}
+      ]
+    }
+  }
+}

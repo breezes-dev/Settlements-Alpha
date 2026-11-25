@@ -10,8 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Unit tests for {@link DialogueProviderFactory} mode resolution and fallback wiring.
- * No Minecraft types; pure domain logic.
+ * Unit tests for {@link DialogueProviderFactory} provider choice and fallback wiring.
  */
 @ExtendWith(MockitoExtension.class)
 class DialogueProviderFactoryTest {
@@ -20,9 +19,15 @@ class DialogueProviderFactoryTest {
     private MonologueRequestService monologueRequestService;
 
     @Test
-    void create_scriptedMode_returnsScriptedProvider() {
+    void create_monologueOff_returnsScriptedProviderAndNeverResolvesTheMonologueService() {
+        // Arrange — a Lazy that fails on use stands in for the gateway and transport chain
+        Lazy<MonologueRequestService> lazyMonologue = () -> {
+            throw new AssertionError("The monologue service must not be resolved while MONOLOGUE is off");
+        };
+
         // Act
-        DialogueProvider provider = createProvider("SCRIPTED", true);
+        DialogueProvider provider = DialogueProviderFactory.create(
+                new DialogueConfig(true, 120), new DialogueLineIndex(), lazyMonologue, false);
 
         // Assert
         assertInstanceOf(ScriptedDialogueProvider.class, provider);
@@ -30,48 +35,18 @@ class DialogueProviderFactoryTest {
     }
 
     @Test
-    void create_rehearsedMode_returnsRehearsedProvider() {
-        // Act
-        DialogueProvider provider = createProvider("REHEARSED", true);
+    void create_monologueOn_returnsRehearsedProviderThatSupportsTheEveningSweep() {
+        // Arrange
+        Lazy<MonologueRequestService> lazyMonologue = () -> this.monologueRequestService;
 
-        // Assert — REHEARSED now returns the real rehearsed provider with a scripted fallback rung
+        // Act
+        DialogueProvider provider = DialogueProviderFactory.create(
+                new DialogueConfig(true, 120), new DialogueLineIndex(), lazyMonologue, true);
+
+        // Assert — the scripted floor is the fallback rung, so the provider stays enabled
         assertInstanceOf(RehearsedDialogueProvider.class, provider);
         assertTrue(provider.isEnabled());
-    }
-
-    @Test
-    void create_rehearsedMode_providerSupportsSweep() {
-        // Act
-        DialogueProvider provider = createProvider("REHEARSED", true);
-
-        // Assert — sweep must be enabled for the evening event to dispatch
         assertTrue(provider.supportsRehearsedDialogSweep());
-    }
-
-    @Test
-    void create_unknownModeString_defaultsToScripted() {
-        // Act — a typo'd mode must not crash; resolvedMode() falls back to SCRIPTED
-        DialogueProvider provider = createProvider("garbage", true);
-
-        // Assert
-        assertInstanceOf(ScriptedDialogueProvider.class, provider);
-        assertTrue(provider.isEnabled());
-    }
-
-    @Test
-    void create_inferenceDisabled_forcesScriptedEvenWhenModeIsRehearsed() {
-        // Act — the central kill-switch subsumes the configured mode
-        DialogueProvider provider = createProvider("REHEARSED", false);
-
-        // Assert — REHEARSED is ignored; the scripted floor is used and never touches the monologue Lazy
-        assertInstanceOf(ScriptedDialogueProvider.class, provider);
-    }
-
-    private DialogueProvider createProvider(String mode, boolean inferenceEnabled) {
-        DialogueConfig dialogueConfig = new DialogueConfig(true, 120);
-        RehearsedDialogueConfig rehearsedConfig = new RehearsedDialogueConfig(mode, 12, 30);
-        Lazy<MonologueRequestService> lazyMonologue = () -> monologueRequestService;
-        return DialogueProviderFactory.create(dialogueConfig, rehearsedConfig, new DialogueLineIndex(), lazyMonologue, inferenceEnabled);
     }
 
 }

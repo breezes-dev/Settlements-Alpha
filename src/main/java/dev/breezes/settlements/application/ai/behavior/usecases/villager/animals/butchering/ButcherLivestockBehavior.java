@@ -77,8 +77,7 @@ public class ButcherLivestockBehavior extends VillagerStateMachineBehavior {
     public ButcherLivestockBehavior(@Nonnull ButcherLivestockConfig config,
                                     @Nonnull ButcherableAnimalDataManager animalDataManager,
                                     @Nonnull BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
 
         this.config = config;
         this.animalDataManager = animalDataManager;

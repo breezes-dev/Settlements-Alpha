@@ -1,12 +1,13 @@
 package dev.breezes.settlements.bootstrap.event;
 
-import dev.breezes.settlements.application.ai.dialogue.DialogueMode;
-import dev.breezes.settlements.application.ai.dialogue.DialogueProviderFactory;
-import dev.breezes.settlements.application.ai.dialogue.RehearsedDialogueConfig;
+import dev.breezes.settlements.application.ai.inference.InferenceCapability;
+import dev.breezes.settlements.application.ai.inference.InferenceConfig;
 import dev.breezes.settlements.application.ai.inference.InferenceGate;
+import dev.breezes.settlements.application.ai.inference.InferenceGate.MasterSwitchState;
 import dev.breezes.settlements.application.ai.inference.InferenceTransport;
 import dev.breezes.settlements.di.ServerComponent;
 import dev.breezes.settlements.di.SettlementsDagger;
+import dev.breezes.settlements.shared.logging.LogCategory;
 import lombok.CustomLog;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -14,8 +15,10 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
+import java.util.StringJoiner;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 @EventBusSubscriber
 @CustomLog
@@ -25,14 +28,17 @@ public final class ServerLifecycleEvents {
     public static void onServerAboutToStart(ServerAboutToStartEvent event) {
         log.debug("Initializing server subcomponent");
         ServerComponent serverComponent = SettlementsDagger.component().serverComponentFactory().create();
+        // Resolve the binding before publishing the graph so an invalid planning menu fails startup.
+        serverComponent.situationalIntentionRules();
         SettlementsDagger.initializeServer(serverComponent);
 
         InferenceGate inferenceGate = serverComponent.inferenceGate();
-        logInferenceState(inferenceGate, serverComponent.rehearsedDialogueConfig());
+        logInferenceState(inferenceGate, serverComponent.inferenceConfig());
 
         log.debug("Registering events");
         NeoForge.EVENT_BUS.register(serverComponent.playerSettlementTracker());
         NeoForge.EVENT_BUS.register(serverComponent.settlementArrivalAnnouncer());
+        NeoForge.EVENT_BUS.register(serverComponent.executionFeedbackRecorder());
         NeoForge.EVENT_BUS.register(serverComponent.generatedSettlementRecordServerEvents());
         NeoForge.EVENT_BUS.register(serverComponent.uiSyncServerEvents());
         NeoForge.EVENT_BUS.register(serverComponent.courtshipSessionReaperServerEvents());
@@ -51,13 +57,7 @@ public final class ServerLifecycleEvents {
         // Gossips fire even when inference is off, so the session reaper must run regardless
         NeoForge.EVENT_BUS.register(serverComponent.gossipSessionReaperServerEvents());
 
-        // SIS/cognition graph: construct + register only when the kill-switch is on
-        if (inferenceGate.isEnabled()) {
-            NeoForge.EVENT_BUS.register(serverComponent.worldEventBusReaperServerEvents());
-            NeoForge.EVENT_BUS.register(serverComponent.eveningDialoguePackSweepServerEvents());
-            NeoForge.EVENT_BUS.register(serverComponent.planOverlayPumpServerEvents());
-            NeoForge.EVENT_BUS.register(serverComponent.personaSweepServerEvents());
-        }
+        forEachCapabilityHandler(serverComponent, NeoForge.EVENT_BUS::register);
     }
 
     @SubscribeEvent
@@ -65,15 +65,21 @@ public final class ServerLifecycleEvents {
         log.debug("De-registering events");
         ServerComponent serverComponent = SettlementsDagger.serverOrNull();
         if (serverComponent != null) {
-            boolean inferenceEnabled = serverComponent.inferenceGate().isEnabled();
+            InferenceGate inferenceGate = serverComponent.inferenceGate();
 
             serverComponent.managedExecutors().forEach(ServerLifecycleEvents::shutdownExecutor);
 
-            if (inferenceEnabled) {
-                // Cancel every in-flight inference exchange BEFORE closing the transport
+            // Cancel every in-flight inference exchange BEFORE closing the transport
+            if (inferenceGate.isEnabled(InferenceCapability.PLAN)) {
                 serverComponent.planRequestService().cancelAll();
+            }
+            if (inferenceGate.isEnabled(InferenceCapability.PERSONA)) {
                 serverComponent.personaGenerationService().shutdown();
+            }
+            if (inferenceGate.isEnabled(InferenceCapability.MONOLOGUE)) {
                 serverComponent.dialogueProvider().cancelInflightSweep();
+            }
+            if (inferenceGate.isAnyCapabilityEnabled()) {
                 closeInferenceTransport(serverComponent.inferenceTransport());
             }
 
@@ -81,6 +87,7 @@ public final class ServerLifecycleEvents {
             // An unscoped handler's accessor would build a new instance, and unregistering that would do nothing
             NeoForge.EVENT_BUS.unregister(serverComponent.playerSettlementTracker());
             NeoForge.EVENT_BUS.unregister(serverComponent.settlementArrivalAnnouncer());
+            NeoForge.EVENT_BUS.unregister(serverComponent.executionFeedbackRecorder());
             NeoForge.EVENT_BUS.unregister(serverComponent.generatedSettlementRecordServerEvents());
             NeoForge.EVENT_BUS.unregister(serverComponent.uiSyncServerEvents());
             NeoForge.EVENT_BUS.unregister(serverComponent.courtshipSessionReaperServerEvents());
@@ -97,12 +104,7 @@ public final class ServerLifecycleEvents {
             NeoForge.EVENT_BUS.unregister(serverComponent.villageDayTypeSyncServerEvents());
             NeoForge.EVENT_BUS.unregister(serverComponent.gossipSessionReaperServerEvents());
 
-            if (inferenceEnabled) {
-                NeoForge.EVENT_BUS.unregister(serverComponent.worldEventBusReaperServerEvents());
-                NeoForge.EVENT_BUS.unregister(serverComponent.eveningDialoguePackSweepServerEvents());
-                NeoForge.EVENT_BUS.unregister(serverComponent.planOverlayPumpServerEvents());
-                NeoForge.EVENT_BUS.unregister(serverComponent.personaSweepServerEvents());
-            }
+            forEachCapabilityHandler(serverComponent, NeoForge.EVENT_BUS::unregister);
         }
 
         log.debug("Clearing server subcomponent");
@@ -110,18 +112,49 @@ public final class ServerLifecycleEvents {
     }
 
     /**
-     * Logs the resolved kill-switch state and the effective dialogue mode, once per server start. The misconfigured
-     * case — opted in but no endpoint — is also surfaced as a warning because it silently behaves as OFF, which is easy
-     * to miss.
+     * Applies the action to the event handlers of each enabled capability. Start and stop both go through here, so a
+     * handler registered at start is the one unregistered at stop.
      */
-    private static void logInferenceState(InferenceGate inferenceGate, RehearsedDialogueConfig rehearsedDialogueConfig) {
-        if (inferenceGate.isMisconfigured()) {
-            log.warn("Settlements Inference Service is enabled but no endpoint is configured — staying OFF. "
-                    + "Set endpoint_base_url in inference.toml, or set enabled=false to silence this warning.");
+    private static void forEachCapabilityHandler(ServerComponent serverComponent, Consumer<Object> action) {
+        InferenceGate inferenceGate = serverComponent.inferenceGate();
+        if (inferenceGate.isEnabled(InferenceCapability.MONOLOGUE)) {
+            action.accept(serverComponent.worldEventBusReaperServerEvents());
+            action.accept(serverComponent.eveningDialoguePackSweepServerEvents());
         }
-        DialogueMode dialogueMode = DialogueProviderFactory.effectiveMode(rehearsedDialogueConfig, inferenceGate.isEnabled());
-        log.info("Settlements Inference Service: {}, dialogue mode: {}", inferenceGate.isEnabled() ? "ON" : "OFF",
-                dialogueMode);
+        if (inferenceGate.isEnabled(InferenceCapability.PLAN)) {
+            action.accept(serverComponent.planRequestPumpServerEvents());
+        }
+        if (inferenceGate.isEnabled(InferenceCapability.PERSONA)) {
+            action.accept(serverComponent.personaSweepServerEvents());
+        }
+    }
+
+    /**
+     * Logs each capability's effective state once per server start. The two cases where the master switch is on but
+     * nothing can run get a warning, since both leave SIS silently unused, and so does a locale SIS would refuse.
+     */
+    private static void logInferenceState(InferenceGate inferenceGate, InferenceConfig inferenceConfig) {
+        StringJoiner capabilityStates = new StringJoiner(", ");
+        for (InferenceCapability capability : InferenceCapability.values()) {
+            capabilityStates.add(capability + " " + (inferenceGate.isEnabled(capability) ? "ON" : "OFF"));
+        }
+        log.as(LogCategory.INFERENCE).info("SIS capabilities: {}", capabilityStates);
+
+        MasterSwitchState masterSwitchState = inferenceGate.getMasterSwitchState();
+        if (masterSwitchState == MasterSwitchState.MISSING_ENDPOINT) {
+            log.as(LogCategory.INFERENCE).warn("SIS is enabled but no endpoint is set, so every capability stays off. "
+                    + "Set endpoint_base_url in inference.toml.");
+        } else if (masterSwitchState == MasterSwitchState.ENDPOINT_CONFIGURED && !inferenceGate.isAnyCapabilityEnabled()) {
+            log.as(LogCategory.INFERENCE).warn("SIS is enabled with an endpoint, but every capability is off, so nothing "
+                    + "is sent to SIS. Set enabled = true in a [capability_monologue], [capability_plan], or "
+                    + "[capability_persona] section of inference.toml.");
+        }
+
+        if (inferenceGate.isAnyCapabilityEnabled() && !inferenceConfig.hasAcceptedLocaleShape()) {
+            log.as(LogCategory.INFERENCE).warn("The locale '{}' in inference.toml is not 1 to 16 lowercase letters, digits, or "
+                            + "underscores starting with a letter, so SIS refuses every request. Set it to a language code such as en_us.",
+                    inferenceConfig.locale());
+        }
     }
 
     private static void shutdownExecutor(ExecutorService executor) {
@@ -140,7 +173,7 @@ public final class ServerLifecycleEvents {
         try {
             transport.close();
         } catch (RuntimeException exception) {
-            log.error("Failed to close inference transport", exception);
+            log.as(LogCategory.INFERENCE).error("Failed to close inference transport", exception);
         }
     }
 

@@ -74,8 +74,7 @@ public class HarvestSugarCaneBehavior extends VillagerStateMachineBehavior {
 
     public HarvestSugarCaneBehavior(@Nonnull HarvestSugarCaneConfig config,
                                     @Nonnull BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
         this.config = config;
         this.targetResolver = support.getBlockMemoryTargetResolver();
         this.sugarCaneMatcher = BlockMatchers.HARVESTABLE_SUGARCANE;

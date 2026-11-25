@@ -77,8 +77,7 @@ public class EnchantItemBehavior extends VillagerStateMachineBehavior {
     public EnchantItemBehavior(@Nonnull EnchantItemConfig config,
                                @Nonnull BehaviorSupport support,
                                @Nonnull EnchantmentEngine enchantmentEngine) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
 
         this.config = config;
 

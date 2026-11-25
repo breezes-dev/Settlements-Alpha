@@ -1,0 +1,14 @@
+{
+  "villagerId": "00000000-0000-0000-0000-000000000001",
+  "plan": {
+    "sleep": {"bedtime": "21:00", "wakeTomorrow": "07:00"},
+    "agenda": [
+      {
+        "at": "08:00",
+        "action": {"id": "fishing"},
+        "gapFilling": {"mode": "AMBIENT", "choices": [{"weight": 40, "action": {"id": "fishing"}}]}
+      }
+    ],
+    "situational": []
+  }
+}

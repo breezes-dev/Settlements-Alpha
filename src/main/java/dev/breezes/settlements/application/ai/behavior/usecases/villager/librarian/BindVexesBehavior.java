@@ -17,10 +17,8 @@ import dev.breezes.settlements.domain.ai.perception.PerceivedEntities;
 import dev.breezes.settlements.domain.ai.worldevent.WorldEventType;
 import dev.breezes.settlements.domain.animation.AnimationArchetype;
 import dev.breezes.settlements.domain.animation.BindVexesAnimations;
-import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.location.Location;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
-import dev.breezes.settlements.shared.util.RandomUtil;
 import lombok.CustomLog;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -41,12 +39,6 @@ import java.util.Map;
 @CustomLog(topic = "behavior")
 public final class BindVexesBehavior extends VillagerStateMachineBehavior {
 
-    /**
-     * The wait after a cast that bound nothing.
-     * Keeps a librarian from channeling back to back while other librarians have every vex bound.
-     */
-    private static final ClockTicks EMPTY_CAST_RETRY = ClockTicks.seconds(10);
-
     private static final int DEFAULT_VEXES_PER_CAST = 2;
 
     private static final double GLYPH_SOURCE_ABOVE_EYES = 0.5D;
@@ -64,8 +56,7 @@ public final class BindVexesBehavior extends VillagerStateMachineBehavior {
 
     public BindVexesBehavior(@Nonnull BindVexesConfig config,
                              @Nonnull BehaviorSupport support) {
-        // The cadence is held in a brain memory, so the behavior's own cooldowns stay empty
-        super(log, ClockTicks.ZERO.asTickable(), ClockTicks.ZERO.asTickable(), support, config.experienceReward());
+        super(log, support, config.experienceReward());
         this.config = config;
         this.targets = new ArrayList<>();
         this.initializeStateMachine(StagedStep.<BaseVillager>builder()
@@ -128,7 +119,6 @@ public final class BindVexesBehavior extends VillagerStateMachineBehavior {
         BaseVillager villager = context.getInitiator();
         ServerLevel level = context.getLevel();
 
-        // The wave can end during the channel. No cooldown then, so the next wave is bound as soon as it spawns
         if (!ActivityArbiter.isRaidWaveLive(level.getRaidAt(villager.blockPosition()))) {
             return StepResult.transition(BindStage.END);
         }
@@ -147,14 +137,12 @@ public final class BindVexesBehavior extends VillagerStateMachineBehavior {
             }
         }
 
-        ClockTicks cadence = this.config.cadence();
         if (boundCount == 0) {
-            ClockTicks retry = ClockTicks.of(Math.min(EMPTY_CAST_RETRY.getTicks(), cadence.getTicks()));
-            villager.getSettlementsBrain().setMemory(MemoryTypeRegistry.BIND_VEXES_COOLDOWN, true, retry);
+            context.reportAttemptFailed();
             return StepResult.transition(BindStage.END);
         }
 
-        villager.getSettlementsBrain().setMemory(MemoryTypeRegistry.BIND_VEXES_COOLDOWN, true, cadence);
+        context.reportEffectCommitted();
         Location.fromEntity(villager, false)
                 .playSound(SoundEvents.ENCHANTMENT_TABLE_USE, 1.0F, 1.0F, SoundSource.NEUTRAL);
 
@@ -163,10 +151,6 @@ public final class BindVexesBehavior extends VillagerStateMachineBehavior {
         context.declarePrimaryDeed(BehaviorOutcome.forDeed(WorldEventType.VEXES_BOUND, "vexes"))
                 .recordYield(boundCount);
         return StepResult.noOp();
-    }
-
-    private static double scatter() {
-        return (RandomUtil.RANDOM.nextDouble() * 2.0D - 1.0D) * GLYPH_SCATTER;
     }
 
 }

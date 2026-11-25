@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://settlements.example/contracts/inference/envelope.schema.json",
+  "title": "Inference request envelope",
+  "description": "The body of every POST /v1/<capability> request; the payload's shape belongs to the capability.",
+  "type": "object",
+  "properties": {
+    "protocolVersion": {"const": 4},
+    "requestId": {"$ref": "definitions.schema.json#/$defs/uuid"},
+    "capability": {"enum": ["MONOLOGUE", "PERSONA", "PLAN"]},
+    "deadlineMillis": {"type": "integer", "minimum": 1, "maximum": 1200000},
+    "locale": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "minLength": 1, "maxLength": 16},
+    "payload": {"type": "object"}
+  },
+  "required": ["protocolVersion", "requestId", "capability", "deadlineMillis", "locale", "payload"],
+  "additionalProperties": false
+}

@@ -4,6 +4,9 @@ import dev.breezes.settlements.application.ai.dialogue.Occasion;
 import dev.breezes.settlements.application.ai.inference.InferenceCapability;
 import dev.breezes.settlements.application.ai.inference.InferenceStreamHandle;
 import dev.breezes.settlements.application.ai.inference.InferenceTransport;
+import dev.breezes.settlements.application.ai.inference.grounding.Anchors;
+import dev.breezes.settlements.application.ai.inference.grounding.PersonaBundle;
+import dev.breezes.settlements.application.ai.inference.grounding.Snapshot;
 import dev.breezes.settlements.domain.genetics.GeneSignal;
 import dev.breezes.settlements.domain.genetics.GeneType;
 import org.junit.jupiter.api.Test;
@@ -39,7 +42,7 @@ class HttpMonologueGatewayTest {
         // Arrange
         InferenceTransport transport = mock(InferenceTransport.class);
         HttpMonologueGateway gateway = new HttpMonologueGateway(transport);
-        MonologueBatchRequest request = MonologueBatchRequest.builder().locale("en_us").build();
+        MonologueBatchRequest request = MonologueBatchRequest.builder().build();
         Duration deadline = Duration.ofSeconds(30);
         UUID villagerId = UUID.randomUUID();
         String line = villagerLine(villagerId, "WORK", "These furrows won't hoe themselves.");
@@ -58,7 +61,7 @@ class HttpMonologueGatewayTest {
         assertEquals(villagerId, received.getFirst().getVillagerId());
         assertEquals("These furrows won't hoe themselves.",
                 received.getFirst().getBuckets().get(Occasion.WORK).getFirst());
-        verify(transport).postStreaming(eq(InferenceCapability.MONOLOGUE), eq(request), eq(deadline), any());
+        verify(transport).postStreaming(eq(InferenceCapability.MONOLOGUE), any(UUID.class), eq(request), eq(deadline), any());
     }
 
     @Test
@@ -67,7 +70,7 @@ class HttpMonologueGatewayTest {
         // the whole body would throw on line 2).
         InferenceTransport transport = mock(InferenceTransport.class);
         HttpMonologueGateway gateway = new HttpMonologueGateway(transport);
-        MonologueBatchRequest request = MonologueBatchRequest.builder().locale("en_us").build();
+        MonologueBatchRequest request = MonologueBatchRequest.builder().build();
         Duration deadline = Duration.ofSeconds(30);
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
@@ -96,7 +99,7 @@ class HttpMonologueGatewayTest {
         // Arrange — a garbage line in the middle must not discard valid villagers.
         InferenceTransport transport = mock(InferenceTransport.class);
         HttpMonologueGateway gateway = new HttpMonologueGateway(transport);
-        MonologueBatchRequest request = MonologueBatchRequest.builder().locale("en_us").build();
+        MonologueBatchRequest request = MonologueBatchRequest.builder().build();
         Duration deadline = Duration.ofSeconds(30);
         UUID valid = UUID.randomUUID();
 
@@ -120,10 +123,10 @@ class HttpMonologueGatewayTest {
         // Arrange — transport returns noOp for missing endpoint (no lines delivered)
         InferenceTransport transport = mock(InferenceTransport.class);
         HttpMonologueGateway gateway = new HttpMonologueGateway(transport);
-        MonologueBatchRequest request = MonologueBatchRequest.builder().locale("en_us").build();
+        MonologueBatchRequest request = MonologueBatchRequest.builder().build();
 
         doAnswer(invocation -> InferenceStreamHandle.noOp())
-                .when(transport).postStreaming(any(), any(), any(), any());
+                .when(transport).postStreaming(any(), any(), any(), any(), any());
 
         List<VillagerMonologueResult> received = new ArrayList<>();
 
@@ -142,12 +145,14 @@ class HttpMonologueGatewayTest {
 
         // Act
         MonologueBatchRequest request = MonologueBatchRequest.builder()
-                .locale("en_us")
                 .villager(VillagerMonologueRequest.builder()
                         .villagerId(villagerId)
                         .persona(PersonaBundle.builder()
                                 .profession("minecraft:farmer")
-                                .geneSignal(new GeneSignal(GeneType.STRENGTH, 0.5))
+                                .geneSignal(GeneSignal.builder()
+                                        .dimension(GeneType.STRENGTH)
+                                        .value(0.5)
+                                        .build())
                                 .anchors(Anchors.builder()
                                         .body(new int[]{10, 64, 20})
                                         .build())
@@ -161,7 +166,6 @@ class HttpMonologueGatewayTest {
                 .build();
 
         // Assert
-        assertEquals("en_us", request.getLocale());
         assertEquals(villagerId, request.getVillagers().getFirst().getVillagerId());
         assertEquals("minecraft:farmer", request.getVillagers().getFirst().getPersona().getProfession());
         assertEquals(Occasion.WORK, request.getVillagers().getFirst().getBuckets().getFirst().getOccasion());
@@ -175,12 +179,12 @@ class HttpMonologueGatewayTest {
                                      InferenceStreamHandle handle,
                                      String... lines) {
         doAnswer(invocation -> {
-            Consumer<String> onLine = invocation.getArgument(3);
+            Consumer<String> onLine = invocation.getArgument(4);
             for (String line : lines) {
                 onLine.accept(line);
             }
             return handle;
-        }).when(transport).postStreaming(any(), any(), any(), any());
+        }).when(transport).postStreaming(any(), any(), any(), any(), any());
     }
 
     /**

@@ -1,20 +1,28 @@
 package dev.breezes.settlements.domain.ai.planning;
 
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
 /**
- * Who produced a {@link PlanArrival}.
+ * The kind of producer that authored a villager's plan.
  */
+@AllArgsConstructor
+@Getter
 public enum PlanAuthor {
 
     /**
-     * The deterministic plan generator ({@code HeuristicPlanGenerator}), submitted async via
-     * {@code PlanRunner#submitNextPlanAsync}.
+     * The deterministic heuristic planner.
      */
-    HEURISTIC,
+    HEURISTIC(0),
 
     /**
-     * The always-on per-villager LLM overlay ({@code LlmOverlayPlanGenerator}), enqueued at plan
-     * exhaustion and submitted via {@code PlanRequestService}.
+     * The Settlements Inference Service (SIS).
      */
-    LLM
+    SIS(1);
+
+    /**
+     * This author's rank, with higher ranks taking precedence.
+     */
+    private final int rank;
 
 }

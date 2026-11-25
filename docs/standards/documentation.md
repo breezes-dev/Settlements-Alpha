@@ -9,6 +9,19 @@ The bar for documentation. Assumes `docs/standards/foundations.md`.
 **Durable documentation** must stay true or be deleted: reference docs in `docs/references/`, class/member/package
 Javadoc, and inline comments.
 
+**Contract docs** in `docs/contracts/` are durable documentation that owns a wire another repository codes against.
+Several rules are worded for reference docs, so which bind them is explicit:
+
+- **D3c** does not bind, because the contract owns its fields.
+- **D7** does not bind, because a contract doc serves an implementer of the other side, not a contributor's first hour.
+- **D3a** binds. Values that are contracts, such as a wire limit, may appear; a tunable of either implementation may
+  not.
+- **D3b** binds. A wire enumeration is closed by design, so D3b's own exception for a closed set covers it.
+- **D3d** binds. A contract states the wire and never how either repository implements it.
+- **D2**, **D9**, and **D12** govern Java comments and Javadoc, and **D11** governs working docs, so none of the four
+  applies.
+- Every other rule binds.
+
 **Working design docs** in `docs/working/` are the deliberate exception — they record a moment, so dates, phases,
 rounds, and superseded proposals belong in them and none of the rules below apply, except **D11**, which exists for
 them. Never cite one from durable documentation; a doc or comment that leans on one inherits its staleness the day the
@@ -25,16 +38,17 @@ have that file open.
 |---|---|---|
 | Reference doc | The **horizontal** — how components relate, ordering that spans them, cross-cutting invariants, architectural rationale, where to start reading | Would this survive a full internal rewrite of every class it names? |
 | Class and member Javadoc | The **vertical** — this declaration's contract, fields, defaults, invariants, lifecycle, threading | Is this a fact about *this* declaration, and would it stay true if the body were rewritten? |
-| Inline comment | Reasoning the code cannot carry — why complex logic takes this shape, load-bearing ordering, a non-obvious loophole or trap, an intentional choice that reads like an oversight. It may govern the block that follows, not just one line. | Would a competent reader otherwise change, reorder, or "simplify" this? |
+| Inline comment | The purpose of a block of logic and the reasons, ordering, and constraints that shape it. | Does this help the reader understand the block's result or recognize a reason or constraint that matters when changing it? |
 
 ---
 
 ## The rules
 
-### D1 — Explain why, not what
+### D1 — Explain intent, constraints, and non-obvious behavior
 
-Complex methods and logic areas must explain non-obvious reasons and constraints. Inline comments must not narrate
-mechanics already clear from the code. Javadoc states the declaration's contract (**D12**).
+Explain the non-obvious reasons and constraints behind complex logic. Add a brief summary of what a block computes or
+decides when a reader would otherwise have to trace several steps to understand the result. Skip comments that
+paraphrase mechanics already clear from the code. Javadoc states the declaration's contract (**D12**).
 
 Never restate a project convention the reader can find in the conventions themselves. **State the constraint, not the
 benefit it yields under our conventions** — "a domain type must not name a Minecraft position type" is the durable
@@ -160,6 +174,10 @@ verified** — not at the end of a session, and never on "should work". Status t
 chat transcript is status nobody else can read, and a roadmap whose boxes lag its code is the same lie **F1** guards
 against, wearing a checklist. Where several roadmaps are sequenced by one orchestrating tracker, that tracker holds a
 mirror of each roadmap's status and nothing about its phases; the roadmap's close-out step is what updates the mirror.
+
+A roadmap tracks items, not commits. It holds no commit hashes, no table of commits, and no per-commit suite counts:
+each phase is a checklist whose items state what is delivered and how it was verified, and git keeps which commit
+delivered it.
 
 ### D12 — Javadoc answers the caller, the body answers the maintainer
 

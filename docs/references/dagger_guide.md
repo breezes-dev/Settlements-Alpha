@@ -57,7 +57,7 @@ A class with an `@Inject` constructor needs no module entry for its unqualified 
 belong to [C3](../standards/code.md#c3--constructor-injection).
 
 State alone does not justify a component scope. An unscoped constructor binding creates a fresh object when requested,
-which is appropriate for state owned by one entity or execution. [PlanRunnerBehavior][plan-runner-behavior], for example,
+which is appropriate for state owned by one entity or execution. [ForegroundActionHostBehavior][foreground-host], for example,
 is obtained per villager through the provider exposed by [ServerComponent][server-component].
 
 ### Modules
@@ -78,12 +78,12 @@ module can leave contributions silently missing even when the graph still compil
 Multibindings let modules contribute `@IntoSet` or `@IntoMap` entries without changing the consumer. Subsystem recipes
 name the owning module. Two patterns need special care:
 
-- **Qualified sets.** Some sets are split by a qualifier — a base set and a set that applies only with inference on,
-  for instance — and a `@Provides` method joins them into the unqualified set consumers inject. Contribute with the
-  qualifier the owning module uses; the merged binding centralizes the inference gate. An unqualified `@IntoSet`
+- **Qualified sets.** Some sets are split by a qualifier — a base set and a set that applies only with a SIS capability
+  on, for instance — and a `@Provides` method joins them into the unqualified set consumers inject. Contribute with the
+  qualifier the owning module uses; the merged binding centralizes the capability check. An unqualified `@IntoSet`
   contribution collides with that provider. [SensorCatalogModule][sensor-catalog] is an example.
 - **Ranked lists.** Where order carries meaning, the module provides an ordered `List` rather than a set, and a new
-  member is placed by hand at its rank. [OverridePolicyModule][override-policies] is an example.
+  member is placed by hand at its rank. [SituationalRuleModule][situational-rules] is an example.
 
 ### Qualifiers and Lombok
 
@@ -137,8 +137,8 @@ handler references out of packet records.
 
 1. Make the handler `@ServerScope` with an `@Inject` constructor, and add an accessor to
    [ServerComponent][server-component].
-2. Register and unregister it in [ServerLifecycleEvents][server-lifecycle]. A handler that belongs to the inference graph
-   goes inside the inference-gate branch in both places.
+2. Register and unregister it in [ServerLifecycleEvents][server-lifecycle]. A handler that belongs to a SIS capability
+   is added to that capability's branch in the shared registration walk, so start and stop stay mirrored.
 
 Why both the scope and the unregister are required is in [What server stop must undo](#what-server-stop-must-undo).
 
@@ -193,8 +193,8 @@ it unless the stop handler takes it back.
 - **Executors.** Every server-scoped `ExecutorService` also contributes to the managed-executor set in
   [ConcurrencyModule][concurrency-module], and stop shuts down the whole set. A new pool needs that contribution and no
   lifecycle edit; a pool without it keeps its threads after the world closes.
-- **In-flight inference.** With inference on, stop cancels outstanding inference requests before it closes the
-  transport they run on.
+- **In-flight inference.** Stop cancels each enabled capability's outstanding inference requests before it closes the
+  transport they run on, and closes the transport only when some capability is on.
 
 [root-component]: ../../src/main/java/dev/breezes/settlements/di/SettlementsComponent.java
 [server-component]: ../../src/main/java/dev/breezes/settlements/di/ServerComponent.java
@@ -203,10 +203,10 @@ it unless the stop handler takes it back.
 [dagger-bridge]: ../../src/main/java/dev/breezes/settlements/di/SettlementsDagger.java
 [session-resettable]: ../../src/main/java/dev/breezes/settlements/di/ClientSessionResettable.java
 [client-lifecycle]: ../../src/main/java/dev/breezes/settlements/di/modules/client/ClientLifecycleModule.java
-[plan-runner-behavior]: ../../src/main/java/dev/breezes/settlements/infrastructure/minecraft/behavior/planning/PlanRunnerBehavior.java
+[foreground-host]: ../../src/main/java/dev/breezes/settlements/infrastructure/minecraft/behavior/foreground/ForegroundActionHostBehavior.java
 [data-manager-module]: ../../src/main/java/dev/breezes/settlements/di/modules/DataManagerModule.java
 [sensor-catalog]: ../../src/main/java/dev/breezes/settlements/di/modules/server/SensorCatalogModule.java
-[override-policies]: ../../src/main/java/dev/breezes/settlements/di/modules/server/OverridePolicyModule.java
+[situational-rules]: ../../src/main/java/dev/breezes/settlements/di/modules/server/SituationalRuleModule.java
 [lombok-config]: ../../lombok.config
 [config-discovery]: ../../src/main/java/dev/breezes/settlements/infrastructure/config/annotations/ConfigAnnotationProcessor.java
 [record-config]: ../../src/main/java/dev/breezes/settlements/infrastructure/config/annotations/RecordConfigProcessor.java

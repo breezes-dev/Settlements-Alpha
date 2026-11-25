@@ -94,8 +94,8 @@ public class ThrowEggsBehavior extends VillagerStateMachineBehavior {
     // Flips each throw so eggs leave the raised left and right fists in turn
     private int eggsThrown;
 
-    public ThrowEggsBehavior(ThrowEggsConfig config, BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support);
+    public ThrowEggsBehavior(BehaviorSupport support) {
+        super(log, support);
 
         this.preconditions.add(PerceivedEntityExistsCondition.<BaseVillager, LivingEntity>builder()
                 .entityType(LivingEntity.class)

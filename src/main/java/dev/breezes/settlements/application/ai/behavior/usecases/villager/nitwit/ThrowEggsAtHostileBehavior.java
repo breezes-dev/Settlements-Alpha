@@ -59,7 +59,7 @@ public class ThrowEggsAtHostileBehavior extends VillagerStateMachineBehavior {
      * @param reachBlocks the distance beyond which the hostile is out of reach and the burst ends
      */
     ThrowEggsAtHostileBehavior(@Nonnull BehaviorSupport support, @Nonnull LivingEntity target, double reachBlocks) {
-        super(log, ClockTicks.ZERO.asTickable(), ClockTicks.ZERO.asTickable(), support);
+        super(log, support);
 
         this.target = target;
         this.reachSquared = reachBlocks * reachBlocks;

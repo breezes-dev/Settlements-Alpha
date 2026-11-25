@@ -1,6 +1,5 @@
 package dev.breezes.settlements.infrastructure.minecraft.attachments;
 
-import dev.breezes.settlements.di.SettlementsDagger;
 import dev.breezes.settlements.domain.ai.knowledge.KnowledgeEntry;
 import dev.breezes.settlements.domain.ai.knowledge.VillagerKnowledgeStore;
 import dev.breezes.settlements.domain.ai.observation.ObservationMetadataKeys;
@@ -28,12 +27,10 @@ public final class VillagerKnowledgeAttachmentSerializer
     }
 
     /**
-     * An empty store with the configured capacity.
+     * An empty store with the default capacity.
      */
     public static VillagerKnowledgeStore emptyStore() {
-        // The root graph rather than the server graph: a default is created wherever the attachment is first read,
-        // which can be the client
-        return new VillagerKnowledgeStore(SettlementsDagger.component().eventLaneConfig().knowledgeStoreMaxEntries());
+        return new VillagerKnowledgeStore();
     }
 
     @Override

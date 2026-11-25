@@ -1,0 +1,42 @@
+{
+  "villagerId": "00000000-0000-0000-0000-000000000001",
+  "plan": {
+    "sleep": {"bedtime": "21:00", "wakeTomorrow": "07:00"},
+    "agenda": [
+      {
+        "at": "08:00",
+        "action": {"id": "fishing"},
+        "gapFilling": {
+          "mode": "REPEAT_SEQUENCE",
+          "sequence": [
+            {"id": "fishing"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "unknown_behavior"},
+            {"id": "fishing"}
+          ]
+        }
+      }
+    ],
+    "situational": []
+  }
+}

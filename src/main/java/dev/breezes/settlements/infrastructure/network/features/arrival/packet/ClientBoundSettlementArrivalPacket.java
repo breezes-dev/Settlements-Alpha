@@ -53,8 +53,14 @@ public record ClientBoundSettlementArrivalPacket(
             ByteBufCodecs.optional(SettlementSummary.Fading.STREAM_CODEC),
             packet -> Optional.ofNullable(packet.status()),
             ByteBufCodecs.optional(ByteBufCodecs.STRING_UTF8), packet -> Optional.ofNullable(packet.previousName()),
-            (announcementType, dimension, settlementId, name, status, previousName) -> new ClientBoundSettlementArrivalPacket(
-                    announcementType, dimension, settlementId, name, status.orElse(null), previousName.orElse(null)));
+            (announcementType, dimension, settlementId, name, status, previousName) -> builder()
+                    .announcementType(announcementType)
+                    .dimension(dimension)
+                    .settlementId(settlementId)
+                    .name(name)
+                    .status(status.orElse(null))
+                    .previousName(previousName.orElse(null))
+                    .build());
 
     public ClientBoundSettlementArrivalPacket {
         Validate.isTrue((previousName != null) == (announcementType == SettlementAnnouncementType.RENAMED),

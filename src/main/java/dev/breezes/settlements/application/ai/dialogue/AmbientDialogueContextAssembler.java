@@ -1,6 +1,6 @@
 package dev.breezes.settlements.application.ai.dialogue;
 
-import dev.breezes.settlements.application.ai.inference.monologue.VillagerFacetDeriver;
+import dev.breezes.settlements.application.ai.inference.grounding.VillagerFacetDeriver;
 import dev.breezes.settlements.di.ServerScope;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import jakarta.inject.Inject;

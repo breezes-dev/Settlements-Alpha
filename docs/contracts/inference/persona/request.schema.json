@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://settlements.example/contracts/inference/persona/request.schema.json",
+  "title": "PERSONA request payload",
+  "type": "object",
+  "properties": {
+    "villagers": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"$ref": "#/$defs/villagerRequest"}}
+  },
+  "required": ["villagers"],
+  "additionalProperties": false,
+  "$defs": {
+    "villagerRequest": {
+      "type": "object",
+      "properties": {
+        "villagerId": {"$ref": "../definitions.schema.json#/$defs/uuid"},
+        "spawnType": {"enum": ["BRED", "WORLDGEN", "ZOMBIE_CONVERTED", "UNKNOWN"]},
+        "isNitwit": {"type": "boolean"},
+        "geneSignals": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "properties": {
+              "dimension": {"enum": ["STRENGTH", "CONSTITUTION", "AGILITY", "INTELLIGENCE", "WILL", "CHARISMA"]},
+              "value": {"type": "number", "minimum": 0, "maximum": 1}
+            },
+            "required": ["dimension", "value"],
+            "additionalProperties": false
+          },
+          "allOf": [
+            {"contains": {"type": "object", "properties": {"dimension": {"const": "STRENGTH"}}, "required": ["dimension"]}},
+            {"contains": {"type": "object", "properties": {"dimension": {"const": "CONSTITUTION"}}, "required": ["dimension"]}},
+            {"contains": {"type": "object", "properties": {"dimension": {"const": "AGILITY"}}, "required": ["dimension"]}},
+            {"contains": {"type": "object", "properties": {"dimension": {"const": "INTELLIGENCE"}}, "required": ["dimension"]}},
+            {"contains": {"type": "object", "properties": {"dimension": {"const": "WILL"}}, "required": ["dimension"]}},
+            {"contains": {"type": "object", "properties": {"dimension": {"const": "CHARISMA"}}, "required": ["dimension"]}}
+          ]
+        },
+        "lineage": {"$ref": "#/$defs/lineage"}
+      },
+      "required": ["villagerId", "spawnType", "isNitwit", "geneSignals"],
+      "additionalProperties": false
+    },
+    "lineageSide": {
+      "type": "object",
+      "properties": {
+        "characterSketch": {"type": "string", "maxLength": 1000}
+      },
+      "required": ["characterSketch"],
+      "additionalProperties": false
+    },
+    "lineage": {
+      "type": "object",
+      "properties": {
+        "parentA": {"$ref": "#/$defs/lineageSide"},
+        "parentB": {"$ref": "#/$defs/lineageSide"}
+      },
+      "required": ["parentA", "parentB"],
+      "additionalProperties": false,
+      "anyOf": [
+        {"properties": {"parentA": {"properties": {"characterSketch": {"minLength": 1}}}}},
+        {"properties": {"parentB": {"properties": {"characterSketch": {"minLength": 1}}}}}
+      ]
+    }
+  }
+}

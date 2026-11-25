@@ -161,7 +161,7 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
                 behavior.tick(1, this.level(), this);
                 break;
             }
-            if (behavior.tickPreconditions(1, this.level(), this)) {
+            if (behavior.checkPreconditions(this.level(), this)) {
                 behavior.start(this.level(), this);
                 break;
             }

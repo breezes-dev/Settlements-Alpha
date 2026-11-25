@@ -60,6 +60,14 @@ public class GameTicks {
         return (int) Math.round(this.ticks / TICKS_PER_GAME_MINUTE);
     }
 
+    /**
+     * Returns the duration in game minutes, rounded up to a whole minute.
+     */
+    public int getAsGameMinutesRoundedUp() {
+        // Integer arithmetic, since a floating-point quotient of an exact multiple can land just above the integer
+        return (int) Math.ceilDiv(this.ticks * 60L, (long) TICKS_PER_GAME_HOUR);
+    }
+
     public int getAsGameHours() {
         return this.ticks / TICKS_PER_GAME_HOUR;
     }

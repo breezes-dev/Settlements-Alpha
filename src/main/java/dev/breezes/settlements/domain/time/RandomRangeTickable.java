@@ -3,45 +3,86 @@ package dev.breezes.settlements.domain.time;
 import dev.breezes.settlements.shared.util.RandomUtil;
 
 import javax.annotation.Nonnull;
+import java.util.Random;
 
 /**
- * Tickable that can be resets
+ * A timer whose length is a whole number of ticks drawn from a range, and drawn again on every reset.
+ * <p>
+ * Elapsed time counts from 0 after each draw, and the timer completes once elapsed time reaches the drawn length.
  */
-public class RandomRangeTickable extends Tickable {
+public class RandomRangeTickable implements ITickable {
 
-    protected final double minStartingTicks;
+    private final ClockTicksRange range;
+    private final Random random;
 
-    public RandomRangeTickable(double maxStartingValue, double minStartingValue) {
-        super(maxStartingValue);
-        this.minStartingTicks = minStartingValue;
+    private long lengthTicks;
+    private double elapsedTicks;
 
-        // Set current tick to random value between the min and max starting ticks
+    private RandomRangeTickable(@Nonnull ClockTicksRange range, @Nonnull Random random) {
+        this.range = range;
+        this.random = random;
         this.reset();
     }
 
-    public static RandomRangeTickable of(@Nonnull ClockTicks maxTicks, @Nonnull ClockTicks minTicks) {
-        return new RandomRangeTickable(maxTicks.getTicks(), minTicks.getTicks());
-    }
-
-    public static RandomRangeTickable of(@Nonnull ClockTicks maxTicks) {
-        return new RandomRangeTickable(maxTicks.getTicks(), maxTicks.getTicks());
+    /**
+     * Builds a timer drawing its lengths from the shared random source.
+     */
+    public static RandomRangeTickable of(@Nonnull ClockTicksRange range) {
+        return of(range, RandomUtil.RANDOM);
     }
 
     /**
-     * Resets the current ticks to a random value between the min and max starting ticks
+     * Builds a timer drawing its lengths from the given random source.
+     */
+    public static RandomRangeTickable of(@Nonnull ClockTicksRange range, @Nonnull Random random) {
+        return new RandomRangeTickable(range, random);
+    }
+
+    /**
+     * Draws a new length from the range and restarts elapsed time at 0.
      */
     @Override
     public void reset() {
-        double low = Math.min(this.minStartingTicks, this.baseTicks);
-        double high = Math.max(this.minStartingTicks, this.baseTicks);
-        this.currentTicks = RandomUtil.RANDOM.nextDouble(low, high + 1);
+        this.lengthTicks = this.range.lengthAtFraction(this.random.nextDouble()).getTicks();
+        this.elapsedTicks = 0;
     }
 
     @Override
-    public void resetWithMultiplier(double multiplier) {
-        double low = Math.min(this.minStartingTicks, this.baseTicks) * multiplier;
-        double high = Math.max(this.minStartingTicks, this.baseTicks) * multiplier;
-        this.currentTicks = RandomUtil.RANDOM.nextDouble(low, high + 1);
+    public void tick(double delta) {
+        this.elapsedTicks += delta;
+    }
+
+    @Override
+    public double getTicksElapsed() {
+        return this.elapsedTicks;
+    }
+
+    @Override
+    public long getTicksElapsedRounded() {
+        return Math.round(this.elapsedTicks);
+    }
+
+    @Override
+    public long getTicksRemainingRounded() {
+        return Math.round(Math.max(this.lengthTicks - this.elapsedTicks, 0));
+    }
+
+    @Override
+    public boolean isComplete() {
+        return this.elapsedTicks >= this.lengthTicks;
+    }
+
+    @Override
+    public void forceComplete() {
+        this.elapsedTicks = this.lengthTicks;
+    }
+
+    @Override
+    public String getRemainingCooldownsAsPrettyString() {
+        long totalSeconds = this.getTicksRemainingRounded() / ClockTicks.TICKS_PER_SECOND;
+        long minutes = totalSeconds / ClockTicks.SECONDS_PER_MINUTE;
+        long seconds = totalSeconds % ClockTicks.SECONDS_PER_MINUTE;
+        return String.format("%02d:%02d", minutes, seconds);
     }
 
 }

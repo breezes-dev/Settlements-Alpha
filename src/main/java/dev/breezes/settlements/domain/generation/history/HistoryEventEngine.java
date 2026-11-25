@@ -60,7 +60,11 @@ public class HistoryEventEngine {
                 .toList();
 
         if (eligible.isEmpty()) {
-            return new HistoryEventResult(List.of(), profile.adjustedWeights(), VisualMarkerSet.EMPTY);
+            return HistoryEventResult.builder()
+                    .events(List.of())
+                    .modifiedWeights(profile.adjustedWeights())
+                    .visualMarkers(VisualMarkerSet.EMPTY)
+                    .build();
         }
 
         List<HistoryEventDefinition> drawn = weightedSampleWithoutReplacement(eligible, Math.min(MAX_DRAWS, eligible.size()), random);
@@ -84,7 +88,11 @@ public class HistoryEventEngine {
         List<DrawnHistoryEvent> events = survivors.stream()
                 .map(survivor -> new DrawnHistoryEvent(survivor.definition().id(), survivor.timeHorizon()))
                 .toList();
-        return new HistoryEventResult(events, modifiedWeights, visualMarkers);
+        return HistoryEventResult.builder()
+                .events(events)
+                .modifiedWeights(modifiedWeights)
+                .visualMarkers(visualMarkers)
+                .build();
     }
 
     /**

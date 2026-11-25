@@ -1,6 +1,7 @@
 package dev.breezes.settlements.domain.ai.schedule;
 
 import dev.breezes.settlements.domain.entities.VillagerProfessionKey;
+import dev.breezes.settlements.domain.time.GameTicks;
 import dev.breezes.settlements.domain.time.TimeOfDay;
 import lombok.Builder;
 
@@ -21,6 +22,8 @@ public record ScheduleProfile(
         int workEndTick,
         String scheduleDescription
 ) {
+
+    private static final GameTicks REST_DAY_WAKE_DELAY = GameTicks.hours(1);
 
     private static final Map<VillagerProfessionKey, ScheduleProfile> DEFAULT_PROFILES = Map.ofEntries(
             Map.entry(VillagerProfessionKey.ARMORER, standardHours(VillagerProfessionKey.ARMORER)),
@@ -105,8 +108,43 @@ public record ScheduleProfile(
         validateTick(workEndTick, "workEndTick");
     }
 
+    /**
+     * Returns the profession's default profile, or standard hours for a profession without one. Allocates only for a
+     * profession without one.
+     */
     public static ScheduleProfile defaultFor(VillagerProfessionKey profession) {
-        return DEFAULT_PROFILES.getOrDefault(profession, standardHours(profession));
+        // Not getOrDefault, which would build the standard-hours fallback on every call
+        ScheduleProfile profile = DEFAULT_PROFILES.get(profession);
+        return profile != null ? profile : standardHours(profession);
+    }
+
+    /**
+     * Returns whether the profession has work hours: false when the work start equals the work end.
+     */
+    public boolean hasWorkHours() {
+        return this.workStartTick != this.workEndTick;
+    }
+
+    /**
+     * Returns the profile's nominal wake for the day type before any personal offset: the default wake, delayed on a
+     * rest day and wrapped into the day.
+     *
+     * @throws IllegalArgumentException if that tick is not a half-hour
+     */
+    public TimeOfDay nominalWake(PlanDayType dayType) {
+        int wakeTick = dayType == PlanDayType.REST_DAY
+                ? this.defaultWakeTick + REST_DAY_WAKE_DELAY.getTicksAsInt()
+                : this.defaultWakeTick;
+        return halfHourAt(Math.floorMod(wakeTick, TimeOfDay.TICKS_PER_DAY), "wake");
+    }
+
+    /**
+     * Returns the profile's nominal bedtime.
+     *
+     * @throws IllegalArgumentException if the default sleep tick is not a half-hour
+     */
+    public TimeOfDay nominalBedtime() {
+        return halfHourAt(this.defaultSleepTick, "bedtime");
     }
 
     public static List<ScheduleProfile> defaultProfiles() {
@@ -122,6 +160,15 @@ public record ScheduleProfile(
                 .defaultSleepTick(TimeOfDay.AT_19_00.getMinecraftTick())
                 .scheduleDescription("Standard working hours")
                 .build();
+    }
+
+    private static TimeOfDay halfHourAt(int minecraftTick, String fieldName) {
+        for (TimeOfDay timeOfDay : TimeOfDay.values()) {
+            if (timeOfDay.getMinecraftTick() == minecraftTick) {
+                return timeOfDay;
+            }
+        }
+        throw new IllegalArgumentException("Nominal " + fieldName + " tick " + minecraftTick + " is not a half-hour");
     }
 
     private static void validateTick(int tick, String fieldName) {

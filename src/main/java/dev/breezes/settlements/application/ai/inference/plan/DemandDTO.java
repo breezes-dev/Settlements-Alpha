@@ -11,9 +11,6 @@ import lombok.Getter;
  * the model to re-derive. This keeps threshold math a single-owner concern (the economy system)
  * and keeps the model's job to sequencing/judgment rather than re-doing arithmetic it would get
  * wrong or spend tokens on.
- * <p>
- * Callers must supply the list already sorted by descending priority; this DTO does not carry
- * ordering information beyond list position, so the wire order is the priority order.
  */
 @Builder
 @Getter

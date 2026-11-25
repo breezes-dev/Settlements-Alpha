@@ -251,7 +251,10 @@ class SettlementLayoutEngineTest {
                         assignment.plot().bounds(),
                         assignment.plot().targetY(),
                         assignment.plot().maxElevationDelta(),
-                        new BuildingFootprint(assignment.plot().bounds().widthX(), assignment.plot().bounds().widthZ()),
+                        BuildingFootprint.builder()
+                                .width(assignment.plot().bounds().widthX())
+                                .depth(assignment.plot().bounds().widthZ())
+                                .build(),
                         assignment.facing(),
                         assignment.plot().bounds().centerXZ().withY(assignment.plot().targetY())
                 ),

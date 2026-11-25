@@ -71,17 +71,17 @@ class GenerationModelDataObjectsTest {
 
     @Test
     void settlementProfile_traitHelpersWorkAsExpected() {
-        SettlementProfile profile = new SettlementProfile(
-                FARMING,
-                List.of(FISHING),
-                List.of(DEFENSE),
-                Map.of(FARMING, 1.0f),
-                ScaleTier.VILLAGE,
-                42,
-                0.6f,
-                DefenseLevel.MODERATE,
-                99L
-        );
+        SettlementProfile profile = SettlementProfile.builder()
+                .primary(FARMING)
+                .secondary(List.of(FISHING))
+                .flavor(List.of(DEFENSE))
+                .adjustedWeights(Map.of(FARMING, 1.0f))
+                .scaleTier(ScaleTier.VILLAGE)
+                .initialPopulation(42)
+                .wealthLevel(0.6f)
+                .defenseLevel(DefenseLevel.MODERATE)
+                .seed(99L)
+                .build();
 
         assertTrue(profile.hasTrait(FARMING));
         assertTrue(profile.hasTrait(FISHING));
@@ -94,17 +94,20 @@ class GenerationModelDataObjectsTest {
 
     @Test
     void plotAndFootprintConstraintHelpersWorkAsExpected() {
-        Plot plot = new Plot(
-                1,
-                ZoneTier.SUBURB,
-                BoundingRegion.of(new BlockPosition(0, 64, 0), new BlockPosition(8, 68, 8)),
-                Direction.SOUTH,
-                65,
-                2,
-                true,
-                Set.of(ResourceTag.FRESHWATER)
-        );
-        BuildingFootprint footprint = new BuildingFootprint(9, 11);
+        Plot plot = Plot.builder()
+                .id(1)
+                .zone(ZoneTier.SUBURB)
+                .bounds(BoundingRegion.of(new BlockPosition(0, 64, 0), new BlockPosition(8, 68, 8)))
+                .facing(Direction.SOUTH)
+                .targetY(65)
+                .maxElevationDelta(2)
+                .roadFrontage(true)
+                .localResources(Set.of(ResourceTag.FRESHWATER))
+                .build();
+        BuildingFootprint footprint = BuildingFootprint.builder()
+                .width(9)
+                .depth(11)
+                .build();
 
         assertEquals(ZoneTier.SUBURB, plot.zone());
         assertEquals(65, plot.targetY());
@@ -117,23 +120,26 @@ class GenerationModelDataObjectsTest {
 
     @Test
     void buildingDefinitionAndAffinitiesAreUsableInTests() {
-        BuildingDefinition building = new BuildingDefinition(
-                "settlements:building_definitions/sawmill",
-                new DisplayInfo("Sawmill", "Cuts timber", null, "minecraft:iron_axe"),
-                Map.of(LUMBER, 0.8f),
-                TraitSlot.SECONDARY,
-                50,
-                IntRange.of(3, 4),
-                false,
-                Set.of(ResourceTag.LUMBER),
-                Set.of(),
-                new BuildingFootprint(11, 13),
-                Set.of("default"),
-                List.of(new ProximityAffinity("settlements:building_definitions/log_storage", 0.5f, 0.8f)),
-                List.of(new GlobalAffinity("trait:settlements:settlement_traits/lumber", 0.6f)),
-                "settlements:building_definitions/lumberjack",
-                1
-        );
+        BuildingDefinition building = BuildingDefinition.builder()
+                .id("settlements:building_definitions/sawmill")
+                .displayInfo(new DisplayInfo("Sawmill", "Cuts timber", null, "minecraft:iron_axe"))
+                .traitAffinities(Map.of(LUMBER, 0.8f))
+                .minimumRank(TraitSlot.SECONDARY)
+                .placementPriority(50)
+                .zoneTierPreference(IntRange.of(3, 4))
+                .requiresRoadFrontage(false)
+                .requiresResources(Set.of(ResourceTag.LUMBER))
+                .forbiddenResources(Set.of())
+                .footprint(BuildingFootprint.builder()
+                        .width(11)
+                        .depth(13)
+                        .build())
+                .preferredTags(Set.of("default"))
+                .proximityAffinities(List.of(new ProximityAffinity("settlements:building_definitions/log_storage", 0.5f, 0.8f)))
+                .globalAffinities(List.of(new GlobalAffinity("trait:settlements:settlement_traits/lumber", 0.6f)))
+                .npcProfession("settlements:building_definitions/lumberjack")
+                .npcCount(1)
+                .build();
 
         assertFalse(building.isUniversal());
         assertEquals(50, building.placementPriority());
@@ -144,23 +150,26 @@ class GenerationModelDataObjectsTest {
 
     @Test
     void buildingManifestCopiesCollectionsDefensively() {
-        BuildingDefinition house = new BuildingDefinition(
-                "settlements:building_definitions/house",
-                null,
-                Map.of(),
-                TraitSlot.FLAVOR,
-                10,
-                IntRange.of(0, 4),
-                false,
-                Set.of(),
-                Set.of(),
-                new BuildingFootprint(2, 2),
-                Set.of(),
-                List.of(),
-                List.of(),
-                null,
-                0
-        );
+        BuildingDefinition house = BuildingDefinition.builder()
+                .id("settlements:building_definitions/house")
+                .displayInfo(null)
+                .traitAffinities(Map.of())
+                .minimumRank(TraitSlot.FLAVOR)
+                .placementPriority(10)
+                .zoneTierPreference(IntRange.of(0, 4))
+                .requiresRoadFrontage(false)
+                .requiresResources(Set.of())
+                .forbiddenResources(Set.of())
+                .footprint(BuildingFootprint.builder()
+                        .width(2)
+                        .depth(2)
+                        .build())
+                .preferredTags(Set.of())
+                .proximityAffinities(List.of())
+                .globalAffinities(List.of())
+                .npcProfession(null)
+                .npcCount(0)
+                .build();
         List<BuildingDefinition> mutable = new ArrayList<>(List.of(house));
 
         BuildingManifest manifest = new BuildingManifest(mutable);

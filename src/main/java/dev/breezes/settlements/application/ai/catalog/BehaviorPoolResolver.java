@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
  * then looking up each key's metadata from the {@link IBehaviorCatalog}.
  * <p>
  * This is the single place that combines pool (availability) + catalog (metadata) +
- * day-type filtering (scheduling policy). The heuristic and LLM planners receive a
+ * day-type filtering (scheduling policy). The heuristic and SIS planners receive a
  * clean {@code List<WeightedBehavior>} and never touch profession pools directly.
  */
 @ServerScope

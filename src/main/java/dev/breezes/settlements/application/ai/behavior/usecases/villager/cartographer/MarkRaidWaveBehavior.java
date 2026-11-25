@@ -15,7 +15,6 @@ import dev.breezes.settlements.application.ai.raid.RaidWaveMarkRegistry;
 import dev.breezes.settlements.domain.ai.worldevent.WorldEventType;
 import dev.breezes.settlements.domain.animation.AnimationArchetype;
 import dev.breezes.settlements.domain.animation.CartographerAnimations;
-import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.location.Location;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.infrastructure.minecraft.mixins.RaidMixin;
@@ -58,7 +57,7 @@ public final class MarkRaidWaveBehavior extends VillagerStateMachineBehavior {
     public MarkRaidWaveBehavior(@Nonnull MarkRaidWaveConfig config,
                                 @Nonnull RaidWaveMarkRegistry marks,
                                 @Nonnull BehaviorSupport support) {
-        super(log, ClockTicks.ZERO.asTickable(), ClockTicks.ZERO.asTickable(), support, config.experienceReward());
+        super(log, support, config.experienceReward());
         this.marks = marks;
         this.initializeStateMachine(StagedStep.<BaseVillager>builder()
                 .name("MarkRaidWaveBehavior")

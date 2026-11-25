@@ -172,17 +172,17 @@ final class LayoutTestFixtures {
         weights.put(FISHING, 0.8f);
         weights.put(MINING, 0.9f);
         weights.put(DEFENSE, 0.5f);
-        return new SettlementProfile(
-                FARMING,
-                List.of(FISHING, MINING),
-                List.of(DEFENSE),
-                weights,
-                ScaleTier.VILLAGE,
-                40,
-                0.5f,
-                DefenseLevel.MODERATE,
-                seed
-        );
+        return SettlementProfile.builder()
+                .primary(FARMING)
+                .secondary(List.of(FISHING, MINING))
+                .flavor(List.of(DEFENSE))
+                .adjustedWeights(weights)
+                .scaleTier(ScaleTier.VILLAGE)
+                .initialPopulation(40)
+                .wealthLevel(0.5f)
+                .defenseLevel(DefenseLevel.MODERATE)
+                .seed(seed)
+                .build();
     }
 
     static SiteReport townReport() {
@@ -212,33 +212,33 @@ final class LayoutTestFixtures {
         weights.put(MINING, 0.9f);
         weights.put(DEFENSE, 0.5f);
         weights.put(LUMBER, 0.7f);
-        return new SettlementProfile(
-                FARMING,
-                List.of(FISHING, MINING),
-                List.of(DEFENSE, LUMBER),
-                weights,
-                ScaleTier.TOWN,
-                120,
-                0.7f,
-                DefenseLevel.HIGH,
-                seed
-        );
+        return SettlementProfile.builder()
+                .primary(FARMING)
+                .secondary(List.of(FISHING, MINING))
+                .flavor(List.of(DEFENSE, LUMBER))
+                .adjustedWeights(weights)
+                .scaleTier(ScaleTier.TOWN)
+                .initialPopulation(120)
+                .wealthLevel(0.7f)
+                .defenseLevel(DefenseLevel.HIGH)
+                .seed(seed)
+                .build();
     }
 
     static SettlementProfile hamletProfile(long seed) {
         Map<TraitId, Float> weights = new LinkedHashMap<>();
         weights.put(FARMING, 1.0f);
-        return new SettlementProfile(
-                FARMING,
-                List.of(),
-                List.of(),
-                weights,
-                ScaleTier.HAMLET,
-                15,
-                0.3f,
-                DefenseLevel.NONE,
-                seed
-        );
+        return SettlementProfile.builder()
+                .primary(FARMING)
+                .secondary(List.of())
+                .flavor(List.of())
+                .adjustedWeights(weights)
+                .scaleTier(ScaleTier.HAMLET)
+                .initialPopulation(15)
+                .wealthLevel(0.3f)
+                .defenseLevel(DefenseLevel.NONE)
+                .seed(seed)
+                .build();
     }
 
     static BuildingDefinition townHall() {
@@ -289,23 +289,26 @@ final class LayoutTestFixtures {
                                        boolean roadFrontage,
                                        int width,
                                        int depth) {
-        return new BuildingDefinition(
-                id,
-                null,
-                affinities,
-                minimumRank,
-                priority,
-                IntRange.of(0, 4),
-                roadFrontage,
-                requiresResources,
-                forbiddenResources,
-                new BuildingFootprint(width, depth),
-                Set.of(),
-                List.of(),
-                List.of(),
-                null,
-                0
-        );
+        return BuildingDefinition.builder()
+                .id(id)
+                .displayInfo(null)
+                .traitAffinities(affinities)
+                .minimumRank(minimumRank)
+                .placementPriority(priority)
+                .zoneTierPreference(IntRange.of(0, 4))
+                .requiresRoadFrontage(roadFrontage)
+                .requiresResources(requiresResources)
+                .forbiddenResources(forbiddenResources)
+                .footprint(BuildingFootprint.builder()
+                        .width(width)
+                        .depth(depth)
+                        .build())
+                .preferredTags(Set.of())
+                .proximityAffinities(List.of())
+                .globalAffinities(List.of())
+                .npcProfession(null)
+                .npcCount(0)
+                .build();
     }
 
 }

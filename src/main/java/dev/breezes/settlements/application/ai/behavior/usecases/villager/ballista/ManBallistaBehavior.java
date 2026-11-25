@@ -140,7 +140,7 @@ public class ManBallistaBehavior extends VillagerStateMachineBehavior {
                         @Nonnull BallistaOperationConfig config,
                         @Nonnull BallistaShotChecks shotChecks,
                         @Nonnull LivingEntity target) {
-        super(log, ClockTicks.ZERO.asTickable(), ClockTicks.ZERO.asTickable(), support);
+        super(log, support);
 
         this.option = option;
         this.config = config;

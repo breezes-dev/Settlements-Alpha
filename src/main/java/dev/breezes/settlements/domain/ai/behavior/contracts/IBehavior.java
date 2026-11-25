@@ -2,7 +2,6 @@ package dev.breezes.settlements.domain.ai.behavior.contracts;
 
 import dev.breezes.settlements.domain.ai.behavior.model.BehaviorStatus;
 import dev.breezes.settlements.domain.ai.conditions.ICondition;
-import dev.breezes.settlements.domain.time.ITickable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 
@@ -22,29 +21,12 @@ public interface IBehavior<T extends Entity> {
      */
     List<ICondition<T>> getContinueConditions();
 
-    /**
-     * Cooldown for checking preconditions to prevent overloading the server
-     * - note that this may delay the behavior beyond the behavior cooldown
-     */
-    ITickable getPreconditionCheckCooldown();
-
-    /**
-     * Cooldown for this behavior, can be set initially to delay the first run
-     */
-    ITickable getBehaviorCoolDown();
-
     BehaviorStatus getStatus();
 
     /**
-     * Performs a check on all preconditions to determine if the behavior can start
-     * <p>
-     * This method will return false if the behavior is:
-     * 1. already running
-     * 2. the precondition check cooldown is still ticking
-     *
-     * @return whether the behavior should start
+     * Returns whether the behavior can start: false while it is running, otherwise whether every precondition holds.
      */
-    boolean tickPreconditions(int delta, @Nonnull Level world, @Nonnull T entity);
+    boolean checkPreconditions(@Nonnull Level world, @Nonnull T entity);
 
     /**
      * Logic to be performed when the behavior starts

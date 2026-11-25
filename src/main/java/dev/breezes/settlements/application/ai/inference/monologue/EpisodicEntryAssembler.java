@@ -1,6 +1,5 @@
 package dev.breezes.settlements.application.ai.inference.monologue;
 
-import dev.breezes.settlements.application.ai.inference.InferenceConfig;
 import dev.breezes.settlements.di.ServerScope;
 import dev.breezes.settlements.domain.ai.knowledge.KnowledgeEntry;
 import dev.breezes.settlements.domain.ai.knowledge.VillagerKnowledgeStore;
@@ -35,6 +34,11 @@ import java.util.UUID;
 @AllArgsConstructor(access = AccessLevel.PACKAGE, onConstructor_ = @Inject)
 public final class EpisodicEntryAssembler {
 
+    /**
+     * Most episodic entries sent per villager per request; bounds the prompt size.
+     */
+    static final int MAX_EPISODIC_ENTRIES = 50;
+
     private static final String PERSPECTIVE_PARTICIPANT = "FIRST_HAND_PARTICIPANT";
     private static final String PERSPECTIVE_BYSTANDER = "FIRST_HAND_BYSTANDER";
 
@@ -44,10 +48,9 @@ public final class EpisodicEntryAssembler {
             Comparator.comparingLong(KnowledgeEntry::getAdmittedAtTick).reversed();
 
     private final VillagerNameDirectory nameDirectory;
-    private final InferenceConfig inferenceConfig;
 
     /**
-     * Assembles up to {@link InferenceConfig#maxEpisodicEntries()} structured episodic entries from the store,
+     * Assembles up to {@link #MAX_EPISODIC_ENTRIES} structured episodic entries from the store,
      * heaviest first and most recently admitted first among equals.
      * <p>
      * Entries not backed by a seed-worthy {@link WorldEventType} are silently dropped.
@@ -69,7 +72,7 @@ public final class EpisodicEntryAssembler {
 
         return seedWorthy.stream()
                 .sorted(Comparator.comparing(ResolvedEntry::entry, WEIGHT_DESC.thenComparing(ADMITTED_AT_TICK_DESC)))
-                .limit(this.inferenceConfig.maxEpisodicEntries())
+                .limit(MAX_EPISODIC_ENTRIES)
                 .map(resolved -> toDto(observerId, resolved, currentTick))
                 .toList();
     }

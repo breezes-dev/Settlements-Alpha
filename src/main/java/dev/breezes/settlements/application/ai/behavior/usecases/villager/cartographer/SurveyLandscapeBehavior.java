@@ -58,8 +58,7 @@ public class SurveyLandscapeBehavior extends VillagerStateMachineBehavior {
 
     public SurveyLandscapeBehavior(@Nonnull SurveyLandscapeConfig config,
                                    @Nonnull BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(),
-                support, config.experienceReward());
+        super(log, support, config.experienceReward());
         this.config = config;
         this.shouldRewardExperience = false;
         this.initializeStateMachine(this.createControlStep(), SurveyStage.END);

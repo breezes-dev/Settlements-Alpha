@@ -106,7 +106,7 @@ public final class WorldEvent {
     private final String detail;
 
     /**
-     * Optional structured detail map for LLM phrasing (e.g. item, count, price).
+     * Optional structured detail map for SIS phrasing (e.g. item, count, price).
      * Serialized by {@link dev.breezes.settlements.domain.ai.perception.ObservationFactory}
      * as {@code "detail.*"} metadata keys on promotion to episodic memory.
      * Null when no structured detail was recorded.

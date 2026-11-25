@@ -1,8 +1,10 @@
 package dev.breezes.settlements.application.ai.inference.monologue;
 
 import dev.breezes.settlements.application.ai.dialogue.Occasion;
-import dev.breezes.settlements.application.ai.dialogue.RehearsedDialogueConfig;
-import dev.breezes.settlements.application.ai.inference.InferenceConfig;
+import dev.breezes.settlements.application.ai.dialogue.MonologueCapabilityConfig;
+import dev.breezes.settlements.application.ai.inference.grounding.PersonaBundleAssembler;
+import dev.breezes.settlements.application.ai.inference.grounding.Snapshot;
+import dev.breezes.settlements.application.ai.inference.grounding.SnapshotAssembler;
 import dev.breezes.settlements.di.ServerScope;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import jakarta.inject.Inject;
@@ -32,8 +34,7 @@ public final class MonologueRequestAssembler {
 
     private final PersonaBundleAssembler personaBundleAssembler;
     private final SnapshotAssembler snapshotAssembler;
-    private final InferenceConfig inferenceConfig;
-    private final RehearsedDialogueConfig rehearsedDialogueConfig;
+    private final MonologueCapabilityConfig monologueConfig;
     private final EpisodicEntryAssembler episodicEntryAssembler;
 
     /**
@@ -46,7 +47,6 @@ public final class MonologueRequestAssembler {
                                                      @Nonnull Collection<Occasion> occasions) {
         VillagerMonologueRequest villagerRequest = this.buildVillagerRequest(villager, occasions);
         return MonologueBatchRequest.builder()
-                .locale(this.inferenceConfig.locale())
                 .villager(villagerRequest)
                 .build();
     }
@@ -58,8 +58,7 @@ public final class MonologueRequestAssembler {
      * at one per sweep regardless of village size.
      */
     public MonologueBatchRequest assembleForVillagers(@Nonnull Map<BaseVillager, Collection<Occasion>> villagersWithOccasions) {
-        MonologueBatchRequest.MonologueBatchRequestBuilder builder = MonologueBatchRequest.builder()
-                .locale(this.inferenceConfig.locale());
+        MonologueBatchRequest.MonologueBatchRequestBuilder builder = MonologueBatchRequest.builder();
         for (Map.Entry<BaseVillager, Collection<Occasion>> entry : villagersWithOccasions.entrySet()) {
             builder.villager(this.buildVillagerRequest(entry.getKey(), entry.getValue()));
         }
@@ -71,7 +70,7 @@ public final class MonologueRequestAssembler {
         List<OccasionBucketSpec> buckets = occasions.stream()
                 .map(occasion -> OccasionBucketSpec.builder()
                         .occasion(occasion)
-                        .lineCount(this.rehearsedDialogueConfig.packLinesPerVillager())
+                        .lineCount(this.monologueConfig.packLinesPerVillager())
                         .build())
                 .toList();
 

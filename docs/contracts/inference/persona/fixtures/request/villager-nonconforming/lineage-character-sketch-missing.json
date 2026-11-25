@@ -1,0 +1,41 @@
+{
+  "villagers": [
+    {
+      "villagerId": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "spawnType": "WORLDGEN",
+      "isNitwit": false,
+      "geneSignals": [
+        {
+          "dimension": "STRENGTH",
+          "value": 0.4
+        },
+        {
+          "dimension": "CONSTITUTION",
+          "value": 0.4
+        },
+        {
+          "dimension": "AGILITY",
+          "value": 0.4
+        },
+        {
+          "dimension": "INTELLIGENCE",
+          "value": 0.4
+        },
+        {
+          "dimension": "WILL",
+          "value": 0.4
+        },
+        {
+          "dimension": "CHARISMA",
+          "value": 0.4
+        }
+      ],
+      "lineage": {
+        "parentA": {},
+        "parentB": {
+          "characterSketch": "They mend fences and hum while they work."
+        }
+      }
+    }
+  ]
+}

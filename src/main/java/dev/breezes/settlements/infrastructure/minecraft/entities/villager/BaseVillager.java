@@ -3,7 +3,6 @@ package dev.breezes.settlements.infrastructure.minecraft.entities.villager;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import com.mojang.datafixers.util.Pair;
-import dev.breezes.settlements.application.ai.behavior.runtime.VillagerStateMachineBehavior;
 import dev.breezes.settlements.application.ai.behavior.teardown.ITeardownLedger;
 import dev.breezes.settlements.application.ai.behavior.teardown.LedgerEntry;
 import dev.breezes.settlements.application.ai.behavior.teardown.ProvidesTeardownLedger;
@@ -13,9 +12,7 @@ import dev.breezes.settlements.application.ai.brain.VanillaAmbientBehaviorPackag
 import dev.breezes.settlements.application.ai.brain.VanillaBehaviorPackages;
 import dev.breezes.settlements.application.ai.brain.VillagerBrain;
 import dev.breezes.settlements.application.ai.dialogue.Occasion;
-import dev.breezes.settlements.application.ai.override.OverrideRunner;
-import dev.breezes.settlements.application.ai.override.OverrideRuntimeState;
-import dev.breezes.settlements.application.ai.planning.PlanRuntimeState;
+import dev.breezes.settlements.application.ai.inference.InferenceCapability;
 import dev.breezes.settlements.application.ai.socialcue.SocialCueRuntimeState;
 import dev.breezes.settlements.application.hunger.HungerConfig;
 import dev.breezes.settlements.application.ui.bubble.BubbleChannel;
@@ -30,17 +27,11 @@ import dev.breezes.settlements.bootstrap.registry.schedules.ScheduleRegistry;
 import dev.breezes.settlements.bootstrap.registry.sensors.SensorTypeRegistry;
 import dev.breezes.settlements.di.ServerComponent;
 import dev.breezes.settlements.di.SettlementsDagger;
-import dev.breezes.settlements.domain.ai.behavior.contracts.IBehavior;
-import dev.breezes.settlements.domain.ai.behavior.model.BehaviorStatus;
-import dev.breezes.settlements.domain.ai.catalog.BehaviorChannel;
-import dev.breezes.settlements.domain.ai.catalog.BehaviorPlanningMetadata;
-import dev.breezes.settlements.domain.ai.eventlane.EventLaneConfig;
 import dev.breezes.settlements.domain.ai.knowledge.VillagerKnowledgeStore;
 import dev.breezes.settlements.domain.ai.memory.MemoryTypeRegistry;
 import dev.breezes.settlements.domain.ai.naming.VillagerNameDirectory;
 import dev.breezes.settlements.domain.ai.navigation.INavigationManager;
 import dev.breezes.settlements.domain.ai.navigation.NavigationType;
-import dev.breezes.settlements.domain.ai.planning.DayPlan;
 import dev.breezes.settlements.domain.animation.AnimationArchetype;
 import dev.breezes.settlements.domain.animation.VillagerAnimator;
 import dev.breezes.settlements.domain.economy.catalog.ItemMatch;
@@ -63,7 +54,7 @@ import dev.breezes.settlements.infrastructure.minecraft.ai.dialogue.ActivityOcca
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerHungerAttachment;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerOriginAttachment;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerPersonaLineageAttachment;
-import dev.breezes.settlements.infrastructure.minecraft.behavior.planning.PlanRunnerBehavior;
+import dev.breezes.settlements.infrastructure.minecraft.behavior.foreground.ForegroundActionHostBehavior;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.genetics.VillagerGeneticAttributes;
 import dev.breezes.settlements.infrastructure.minecraft.mixins.VillagerMixin;
 import dev.breezes.settlements.infrastructure.minecraft.navigation.SettlementsGroundPathNavigation;
@@ -119,7 +110,6 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -188,15 +178,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
 
     private final IVillagerBrain settlementsBrain;
     private final VanillaMemoryNavigationManager<BaseVillager> navigationManager;
-    private final PlanRuntimeState planRuntimeState;
-    private final OverrideRuntimeState overrideRuntimeState;
     private boolean brainGoalsInitialized;
-
-    /**
-     * Assigned daily plan, or null when none is available. Not persisted.
-     */
-    @Nullable
-    private DayPlan dayPlan;
 
     private final SocialCueRuntimeState socialCueRuntimeState;
 
@@ -239,10 +221,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
 
         this.navigationManager = new VanillaMemoryNavigationManager<>(this);
 
-        this.planRuntimeState = new PlanRuntimeState();
-        this.overrideRuntimeState = new OverrideRuntimeState();
-        EventLaneConfig eventLaneConfig = SettlementsDagger.component().eventLaneConfig();
-        this.socialCueRuntimeState = new SocialCueRuntimeState(eventLaneConfig.observationBufferCapacity());
+        this.socialCueRuntimeState = new SocialCueRuntimeState();
 
         this.bubbleState = new VillagerBubbleState();
         this.hungerDrainTimer = null;
@@ -691,8 +670,8 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
 
         this.settlementsBrain.preVanillaAiStep();
 
-        boolean cognitionEnabled = server.inferenceGate().isEnabled();
-        if (cognitionEnabled) {
+        boolean monologueEnabled = server.inferenceGate().isEnabled(InferenceCapability.MONOLOGUE);
+        if (monologueEnabled) {
             // The cursor is transient, so every load starts it at zero and would otherwise replay the
             // whole retained log; seeding it to the high-water mark is the one-time skip.
             this.seedEventCursorOnFirstTick(server);
@@ -701,10 +680,10 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
         super.customServerAiStep();
 
         this.settlementsBrain.postVanillaAiStep();
-        // Evaluate social cues after the brain so channel occupancy reflects this tick's plan behavior.
+        // Evaluate social cues after the brain so channel occupancy reflects this tick's foreground action
         this.tickSocialCue(server);
 
-        if (cognitionEnabled) {
+        if (monologueEnabled) {
             this.tickPerception(server);
         }
 
@@ -874,8 +853,6 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
             this.getBrain().stopAll(serverLevel, this);
         }
 
-        this.planRuntimeState.clearPendingGeneration();
-
         // Preserve directory and roster entries for villagers that can return after a temporary unload.
         if (server != null && reason.shouldDestroy()) {
             server.villagerNameDirectory().remove(this.getUUID());
@@ -958,15 +935,16 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
     }
 
     /**
-     * Stops active brain behaviors and resets this villager's plan state before installing fresh brain goals.
+     * Stops active brain behaviors and clears this villager's planning state and adopted intentions before installing
+     * fresh brain goals.
      */
     @Override
     public void refreshBrain(@Nonnull ServerLevel level) {
         Brain<Villager> brain = this.getBrain();
         brain.stopAll(level, this);
         this.brain = brain.copyWithoutBehaviors();
-        this.dayPlan = null;
-        this.planRuntimeState.reset();
+        this.settlementsBrain.dailyPlanning().reset(System.nanoTime());
+        this.settlementsBrain.situationalIntentions().clear();
         this.registerBrainGoals(this.getBrain());
         this.brainGoalsInitialized = true;
     }
@@ -985,39 +963,6 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
         }
     }
 
-    @Nullable
-    public DayPlan getDayPlan() {
-        return this.dayPlan;
-    }
-
-    public void setDayPlan(@Nonnull DayPlan dayPlan) {
-        this.dayPlan = dayPlan;
-    }
-
-    /**
-     * Whether this villager has an assigned day-plan behavior or an installed override.
-     */
-    public boolean hasActiveExecution() {
-        return this.planRuntimeState.isBehaviorActive() || this.overrideRuntimeState.hasRunner();
-    }
-
-    /**
-     * Returns a snapshot of the channels declared by this villager's current day-plan descriptor
-     * and installed override. Missing sources contribute no channels.
-     */
-    public Set<BehaviorChannel> occupiedChannels() {
-        Set<BehaviorChannel> channels = new HashSet<>();
-        BehaviorPlanningMetadata planDescriptor = this.planRuntimeState.getCurrentDescriptor();
-        if (planDescriptor != null) {
-            channels.addAll(planDescriptor.getRequiredChannels());
-        }
-        OverrideRunner runner = this.overrideRuntimeState.getRunner();
-        if (runner != null) {
-            channels.addAll(runner.occupiedChannels());
-        }
-        return channels;
-    }
-
     /**
      * Installs this villager's age-appropriate activities and schedule.
      */
@@ -1027,10 +972,10 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
         List<Pair<Integer, ? extends BehaviorControl<? super Villager>>> corePackage = new ArrayList<>(
                 VanillaBehaviorPackages.getCorePackage(profession, this.navigationManager.speedFor(NavigationType.STROLL)));
         if (!this.isBaby()) {
-            PlanRunnerBehavior planRunnerBehavior = SettlementsDagger.serverOrThrow()
-                    .planRunnerBehaviorProvider()
+            ForegroundActionHostBehavior foregroundActionHost = SettlementsDagger.serverOrThrow()
+                    .foregroundActionHostBehaviorProvider()
                     .get();
-            corePackage.add(Pair.of(20, planRunnerBehavior));
+            corePackage.add(Pair.of(20, foregroundActionHost));
         }
         brain.addActivity(Activity.CORE, ImmutableList.copyOf(corePackage));
 
@@ -1040,7 +985,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
             this.registerAdultAmbientBrainGoals(brain, profession);
         }
 
-        brain.addActivity(ActivityRegistry.COMBAT, ImmutableList.of()); // Empty: the fight runs in the override lane, outside the brain
+        brain.addActivity(ActivityRegistry.COMBAT, ImmutableList.of()); // Empty: combat is installed situationally
         brain.addActivity(Activity.PANIC, VanillaBehaviorPackages.getPanicPackage(profession, this.navigationManager.speedFor(NavigationType.SPRINT)));
         brain.addActivity(Activity.PRE_RAID, VanillaBehaviorPackages.getPreRaidPackage(profession, this.navigationManager.speedFor(NavigationType.RUN)));
         brain.addActivity(ActivityRegistry.RAID_HIDE, VanillaBehaviorPackages.getRaidHidePackage(this.navigationManager.speedFor(NavigationType.RUN)));
@@ -1261,12 +1206,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
         }
 
         float baseDrain = config.drainPerInterval();
-        double behaviorModifier = 1.0;
-        IBehavior<BaseVillager> currentBehavior = this.planRuntimeState.getCurrentBehavior();
-        if (currentBehavior != null && currentBehavior.getStatus() == BehaviorStatus.RUNNING
-                && currentBehavior instanceof VillagerStateMachineBehavior villagerBehavior) {
-            behaviorModifier = villagerBehavior.getHungerDrainModifier();
-        }
+        double behaviorModifier = this.settlementsBrain.foregroundExecution().hungerDrainModifier();
 
         double sleepMultiplier = this.isSleeping() ? config.sleepingDrainMultiplier() : 1.0;
         this.setHunger((float) (this.getHunger() - baseDrain * behaviorModifier * sleepMultiplier));
@@ -1334,7 +1274,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
                 // Register custom memories used through the vanilla Brain API.
                 MemoryTypeRegistry.BARRIERS_TO_CLOSE.getModuleType(),
                 MemoryTypeRegistry.INTERACT_TARGET.getModuleType(),
-                MemoryTypeRegistry.PLAN_BEHAVIOR_ACTIVE.getModuleType(),
+                MemoryTypeRegistry.FOREGROUND_ACTION_ACTIVE.getModuleType(),
                 MemoryTypeRegistry.OWNED_WOLVES.getModuleType(),
                 MemoryTypeRegistry.VILLAGE_CHESTS.getModuleType(),
                 MemoryTypeRegistry.WILLING_COURTSHIP_PARTNERS.getModuleType(),
@@ -1345,11 +1285,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
                 MemoryTypeRegistry.CULTIVATION_SITES.getModuleType(),
                 MemoryTypeRegistry.DEMANDED_GROUND_ITEMS.getModuleType(),
                 MemoryTypeRegistry.DEMANDED_ITEM_SELLER.getModuleType(),
-                MemoryTypeRegistry.TRADE_INITIATE_COOLDOWN.getModuleType(),
                 MemoryTypeRegistry.GOLEM_SUMMON_COOLDOWN.getModuleType(),
-                MemoryTypeRegistry.CHART_RAIDERS_COOLDOWN.getModuleType(),
-                MemoryTypeRegistry.BIND_VEXES_COOLDOWN.getModuleType(),
-                MemoryTypeRegistry.REPAIR_IRON_GOLEM_RETRY_COOLDOWN.getModuleType(),
                 MemoryTypeRegistry.REFUSED_BALLISTAS.getModuleType(),
                 MemoryTypeRegistry.RETRIEVABLE_PROJECTILES.getModuleType()
         );

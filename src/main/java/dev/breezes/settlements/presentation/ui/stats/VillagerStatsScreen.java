@@ -508,16 +508,8 @@ public class VillagerStatsScreen extends LayoutScreen {
                 .height(SizeConstraint.WRAP)
                 .gap(2)
                 .child(Elements.text(this::getPersonaHeadingComponent, theme.subtleTextColor()))
-                .child(Elements.text(this::getPersonaAdjectivesComponent, theme.textColor()))
                 .child(buildPersonaSketchElement())
                 .build();
-    }
-
-    private Component getPersonaAdjectivesComponent() {
-        if (this.statsSnapshot == null || this.statsSnapshot.adjectives().isEmpty()) {
-            return Component.translatable(PERSONA_PENDING_KEY);
-        }
-        return Component.literal(String.join(", ", this.statsSnapshot.adjectives()));
     }
 
     private Component getPersonaHeadingComponent() {
@@ -540,13 +532,11 @@ public class VillagerStatsScreen extends LayoutScreen {
         int sketchHeight = MAX_SKETCH_LINES * scaledLineHeight;
         return Elements.custom(SizeConstraint.FILL, SizeConstraint.fixed(sketchHeight),
                 (graphics, bounds, mouseX, mouseY, partialTick) -> {
-                    if (this.statsSnapshot == null) {
-                        return;
-                    }
-                    String sketch = this.statsSnapshot.characterSketch();
-                    if (sketch == null || sketch.isBlank()) {
-                        return;
-                    }
+                    // Until the snapshot arrives, and while the persona is pending, there is no sketch to show
+                    String sketch = this.statsSnapshot == null ? null : this.statsSnapshot.characterSketch();
+                    Component text = sketch == null || sketch.isBlank()
+                            ? Component.translatable(PERSONA_PENDING_KEY)
+                            : Component.literal(sketch);
 
                     // Render the paragraph inside a scaled matrix: everything below is in the element's
                     // local space (origin at bounds top-left), shrunk by SKETCH_TEXT_SCALE. Wrapping against
@@ -556,7 +546,7 @@ public class VillagerStatsScreen extends LayoutScreen {
                     graphics.pose().scale(SKETCH_TEXT_SCALE, SKETCH_TEXT_SCALE, 1.0F);
 
                     int wrapWidth = Math.round(bounds.width() / SKETCH_TEXT_SCALE);
-                    List<FormattedCharSequence> lines = this.font.split(Component.literal(sketch), wrapWidth);
+                    List<FormattedCharSequence> lines = this.font.split(text, wrapWidth);
                     int maxLines = Math.max(1, bounds.height() / scaledLineHeight);
                     int linesToDraw = Math.min(lines.size(), maxLines);
                     boolean truncated = lines.size() > linesToDraw;

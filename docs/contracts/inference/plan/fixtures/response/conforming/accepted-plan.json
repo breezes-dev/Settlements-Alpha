@@ -1,0 +1,52 @@
+{
+  "villagerId": "00000000-0000-0000-0000-000000000001",
+  "plan": {
+    "sleep": {"bedtime": "21:00", "wakeTomorrow": "07:00"},
+    "agenda": [
+      {
+        "at": "07:00",
+        "action": {"id": "eat_food", "reason": "Breakfast before work."},
+        "gapFilling": {
+          "mode": "WEIGHTED_RANDOM",
+          "choices": [
+            {"weight": 40, "action": {"id": "fishing"}},
+            {"weight": 10, "action": {"id": "ambient", "args": {"minutes": 60}}}
+          ]
+        },
+        "maxLatenessMinutes": 45,
+        "intention": "WORK"
+      },
+      {
+        "at": "12:00",
+        "action": {"id": "eat_food"},
+        "gapFilling": {
+          "mode": "REPEAT_SEQUENCE",
+          "sequence": [
+            {"id": "fishing"},
+            {"id": "ambient", "args": {"minutes": 30}}
+          ]
+        },
+        "intention": "REST"
+      },
+      {
+        "at": "17:00",
+        "action": {"id": "chart_raiders", "reason": "Raiders were seen nearby."},
+        "gapFilling": {"mode": "AMBIENT"},
+        "intention": "MEET"
+      },
+      {
+        "at": "19:30",
+        "intention": "IDLE"
+      }
+    ],
+    "situational": [
+      {
+        "id": "pet_animal",
+        "reason": "Cats and dogs are good company.",
+        "args": {"targetTypes": {"include": ["example:cat", "example:dog"], "exclude": ["example:parrot"]}}
+      },
+      {"id": "donate_emeralds"},
+      {"id": "pet_animal"}
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://settlements.example/contracts/inference/failure-line.schema.json",
+  "title": "Inference failure line",
+  "description": "The response line for a villager SIS has no result for, in every capability.",
+  "type": "object",
+  "properties": {
+    "villagerId": {"$ref": "definitions.schema.json#/$defs/uuid"},
+    "failure": {
+      "type": "object",
+      "properties": {
+        "reasonCode": {
+          "enum": ["DEADLINE_EXCEEDED", "INPUT_INVALID", "UPSTREAM_FAILED", "OUTPUT_INVALID", "INTERNAL_ERROR"]
+        }
+      },
+      "required": ["reasonCode"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["villagerId", "failure"],
+  "additionalProperties": false
+}

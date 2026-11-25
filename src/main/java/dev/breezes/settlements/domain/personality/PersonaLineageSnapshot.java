@@ -1,22 +1,24 @@
 package dev.breezes.settlements.domain.personality;
 
+import org.apache.commons.lang3.Validate;
+
 /**
- * Transient birth-time capture of both parents' persona for a bred villager. Held on the child
- * only long enough for the persona-generation sweep to consume it into the wire request.
+ * Transient birth-time capture of both parents' character sketches for a bred villager. Held on the child only until
+ * the persona sweep consumes it into the request.
  */
 public record PersonaLineageSnapshot(ParentPersona parentA, ParentPersona parentB) {
 
     public PersonaLineageSnapshot {
-        parentA = parentA == null ? ParentPersona.unknown() : parentA;
-        parentB = parentB == null ? ParentPersona.unknown() : parentB;
+        Validate.notNull(parentA, "Lineage parent A must not be null");
+        Validate.notNull(parentB, "Lineage parent B must not be null");
     }
 
     public static PersonaLineageSnapshot empty() {
         return new PersonaLineageSnapshot(ParentPersona.unknown(), ParentPersona.unknown());
     }
 
-    public boolean hasAnySignal() {
-        return parentA.hasSignal() || parentB.hasSignal();
+    public boolean hasAnyCharacterSketch() {
+        return this.parentA.hasCharacterSketch() || this.parentB.hasCharacterSketch();
     }
 
 }

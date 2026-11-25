@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://settlements.example/contracts/inference/plan/response-line.schema.json",
+  "title": "PLAN response line",
+  "description": "One line of the PLAN response stream: a result line, or the shared failure line.",
+  "oneOf": [
+    {"$ref": "#/$defs/resultLine"},
+    {"$ref": "../failure-line.schema.json"}
+  ],
+  "$defs": {
+    "resultLine": {
+      "type": "object",
+      "properties": {
+        "villagerId": {"$ref": "../definitions.schema.json#/$defs/uuid"},
+        "plan": {"$ref": "#/$defs/plan"},
+        "failure": {"type": "null"}
+      },
+      "required": ["villagerId", "plan"],
+      "additionalProperties": false
+    },
+    "plan": {
+      "type": "object",
+      "properties": {
+        "sleep": {
+          "type": "object",
+          "properties": {
+            "bedtime": {"$ref": "request.schema.json#/$defs/halfHourTime"},
+            "wakeTomorrow": {"$ref": "request.schema.json#/$defs/halfHourTime"}
+          },
+          "required": ["bedtime", "wakeTomorrow"],
+          "additionalProperties": false
+        },
+        "agenda": {"type": "array", "items": {"$ref": "#/$defs/block"}},
+        "situational": {"type": "array", "items": {"$ref": "#/$defs/invocation"}}
+      },
+      "required": ["sleep", "agenda", "situational"],
+      "additionalProperties": false
+    },
+    "block": {
+      "type": "object",
+      "properties": {
+        "at": {"$ref": "request.schema.json#/$defs/halfHourTime"},
+        "action": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/invocation"}]},
+        "gapFilling": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/gapFilling"}]},
+        "maxLatenessMinutes": {
+          "anyOf": [
+            {"type": "null"},
+            {"$ref": "../definitions.schema.json#/$defs/int32"}
+          ]
+        },
+        "intention": {"enum": ["WORK", "MEET", "IDLE", "REST", null]}
+      },
+      "required": ["at"],
+      "additionalProperties": false
+    },
+    "gapFilling": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {"mode": {"const": "AMBIENT"}},
+          "required": ["mode"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {"const": "REPEAT_SEQUENCE"},
+            "sequence": {"type": "array", "items": {"$ref": "#/$defs/invocation"}}
+          },
+          "required": ["mode", "sequence"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {"const": "WEIGHTED_RANDOM"},
+            "choices": {"type": "array", "items": {"$ref": "#/$defs/weightedChoice"}}
+          },
+          "required": ["mode", "choices"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "weightedChoice": {
+      "type": "object",
+      "properties": {
+        "weight": {"$ref": "../definitions.schema.json#/$defs/int32"},
+        "action": {"$ref": "#/$defs/invocation"}
+      },
+      "required": ["weight", "action"],
+      "additionalProperties": false
+    },
+    "invocation": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string"},
+        "reason": {"type": ["string", "null"]},
+        "args": {"type": "object"}
+      },
+      "required": ["id"],
+      "additionalProperties": false,
+      "if": {"properties": {"id": {"const": "ambient"}}},
+      "then": {
+        "properties": {
+          "args": {
+            "properties": {"minutes": {"$ref": "../definitions.schema.json#/$defs/int32"}},
+            "required": ["minutes"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["args"]
+      },
+      "else": {
+        "properties": {
+          "args": {
+            "properties": {"targetTypes": {"$ref": "#/$defs/targetTypeFilter"}},
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    "targetTypeFilter": {
+      "type": "object",
+      "properties": {
+        "include": {"$ref": "#/$defs/targetTypeSet"},
+        "exclude": {"$ref": "#/$defs/targetTypeSet"}
+      },
+      "additionalProperties": false
+    },
+    "targetTypeSet": {
+      "type": "array",
+      "items": {"type": "string"}
+    }
+  }
+}

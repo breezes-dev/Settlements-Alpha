@@ -6,8 +6,9 @@ import dev.breezes.settlements.application.ai.catalog.BehaviorPoolResolver;
 import dev.breezes.settlements.application.ai.courtship.CourtshipSessionRegistry;
 import dev.breezes.settlements.application.ai.dialogue.DialogueConfig;
 import dev.breezes.settlements.application.ai.dialogue.DialogueProvider;
-import dev.breezes.settlements.application.ai.dialogue.RehearsedDialogueConfig;
+import dev.breezes.settlements.application.ai.dialogue.MonologueCapabilityConfig;
 import dev.breezes.settlements.application.ai.gossip.GossipSessionRegistry;
+import dev.breezes.settlements.application.ai.inference.InferenceConfig;
 import dev.breezes.settlements.application.ai.inference.InferenceGate;
 import dev.breezes.settlements.application.ai.inference.InferenceTransport;
 import dev.breezes.settlements.application.ai.inference.monologue.MonologueRequestAssembler;
@@ -15,10 +16,12 @@ import dev.breezes.settlements.application.ai.inference.persona.PersonaRequestAs
 import dev.breezes.settlements.application.ai.memory.MemoryAdmissionGate;
 import dev.breezes.settlements.application.ai.memory.SensedSiteReader;
 import dev.breezes.settlements.application.ai.perception.PerceptionPipeline;
-import dev.breezes.settlements.application.ai.persona.PersonaConfig;
+import dev.breezes.settlements.application.ai.persona.PersonaCapabilityConfig;
 import dev.breezes.settlements.application.ai.persona.PersonaGenerationService;
+import dev.breezes.settlements.application.ai.planning.DailyPlanningLifecycle;
 import dev.breezes.settlements.application.ai.planning.PlanRequestService;
 import dev.breezes.settlements.application.ai.sensors.WorldResourceIndex;
+import dev.breezes.settlements.application.ai.situational.SituationalIntentionRules;
 import dev.breezes.settlements.application.ai.socialcue.SocialCueArbiter;
 import dev.breezes.settlements.application.ai.threat.ThreatAssessor;
 import dev.breezes.settlements.application.ai.trading.TradeSessionRegistry;
@@ -34,10 +37,11 @@ import dev.breezes.settlements.application.settlement.query.SettlementQueryServi
 import dev.breezes.settlements.application.ui.bubble.VillagerBubbleService;
 import dev.breezes.settlements.bootstrap.event.CourtshipSessionReaperServerEvents;
 import dev.breezes.settlements.bootstrap.event.CultivationSeedSyncServerEvents;
+import dev.breezes.settlements.bootstrap.event.ExecutionFeedbackRecorder;
 import dev.breezes.settlements.bootstrap.event.GeneratedSettlementRecordServerEvents;
 import dev.breezes.settlements.bootstrap.event.GossipSessionReaperServerEvents;
 import dev.breezes.settlements.bootstrap.event.PersonaSweepServerEvents;
-import dev.breezes.settlements.bootstrap.event.PlanOverlayPumpServerEvents;
+import dev.breezes.settlements.bootstrap.event.PlanRequestPumpServerEvents;
 import dev.breezes.settlements.bootstrap.event.PlayerSettlementTracker;
 import dev.breezes.settlements.bootstrap.event.RaidWaveMarkServerEvents;
 import dev.breezes.settlements.bootstrap.event.RehearsedDialogueSweepServerEvents;
@@ -60,15 +64,14 @@ import dev.breezes.settlements.di.modules.server.ConcurrencyModule;
 import dev.breezes.settlements.di.modules.server.DialogueServiceModule;
 import dev.breezes.settlements.di.modules.server.GossipModule;
 import dev.breezes.settlements.di.modules.server.NamingModule;
-import dev.breezes.settlements.di.modules.server.OverridePolicyModule;
 import dev.breezes.settlements.di.modules.server.PerceptionModule;
-import dev.breezes.settlements.di.modules.server.PlanInferenceModule;
 import dev.breezes.settlements.di.modules.server.PlanningModule;
 import dev.breezes.settlements.di.modules.server.PoolModule;
 import dev.breezes.settlements.di.modules.server.SensorCatalogModule;
 import dev.breezes.settlements.di.modules.server.ServerNetworkModule;
 import dev.breezes.settlements.di.modules.server.SettlementQueryModule;
 import dev.breezes.settlements.di.modules.server.SettlementStoreModule;
+import dev.breezes.settlements.di.modules.server.SituationalRuleModule;
 import dev.breezes.settlements.di.modules.server.SocialCueCatalogModule;
 import dev.breezes.settlements.di.modules.server.SpeechModule;
 import dev.breezes.settlements.di.modules.server.UiSyncModule;
@@ -76,10 +79,9 @@ import dev.breezes.settlements.di.modules.server.WorldEventModule;
 import dev.breezes.settlements.domain.ai.catalog.IBehaviorCatalog;
 import dev.breezes.settlements.domain.ai.naming.VillagerNameDirectory;
 import dev.breezes.settlements.domain.ai.naming.VillagerNamePoolRegistry;
-import dev.breezes.settlements.domain.ai.planning.IPlanGenerator;
 import dev.breezes.settlements.domain.ai.schedule.IWeekCycleProvider;
 import dev.breezes.settlements.domain.ai.worldevent.WorldEventBus;
-import dev.breezes.settlements.infrastructure.minecraft.behavior.planning.PlanRunnerBehavior;
+import dev.breezes.settlements.infrastructure.minecraft.behavior.foreground.ForegroundActionHostBehavior;
 import dev.breezes.settlements.infrastructure.minecraft.data.fishing.FishCatchDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.mining.OreRegenDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.query.SettlementStructureLocator;
@@ -95,7 +97,6 @@ import java.util.concurrent.ExecutorService;
         BehaviorCatalogModule.class,
         PoolModule.class,
         PlanningModule.class,
-        PlanInferenceModule.class,
         ConcurrencyModule.class,
         SettlementQueryModule.class,
         SettlementStoreModule.class,
@@ -107,7 +108,7 @@ import java.util.concurrent.ExecutorService;
         PerceptionModule.class,
         GossipModule.class,
         DialogueServiceModule.class,
-        OverridePolicyModule.class,
+        SituationalRuleModule.class,
         NamingModule.class,
         CombatOptionModule.class,
 })
@@ -123,11 +124,13 @@ public interface ServerComponent {
 
     BehaviorPoolResolver behaviorPoolResolver();
 
-    IPlanGenerator planGenerator();
-
     IWeekCycleProvider weekCycleProvider();
 
-    Provider<PlanRunnerBehavior> planRunnerBehaviorProvider();
+    DailyPlanningLifecycle dailyPlanningLifecycle();
+
+    SituationalIntentionRules situationalIntentionRules();
+
+    Provider<ForegroundActionHostBehavior> foregroundActionHostBehaviorProvider();
 
     MemoryAdmissionGate memoryAdmissionGate();
 
@@ -136,6 +139,8 @@ public interface ServerComponent {
     PlayerSettlementTracker playerSettlementTracker();
 
     SettlementArrivalAnnouncer settlementArrivalAnnouncer();
+
+    ExecutionFeedbackRecorder executionFeedbackRecorder();
 
     GeneratedSettlementRecordServerEvents generatedSettlementRecordServerEvents();
 
@@ -191,9 +196,11 @@ public interface ServerComponent {
 
     DialogueConfig dialogueConfig();
 
-    RehearsedDialogueConfig rehearsedDialogueConfig();
+    MonologueCapabilityConfig monologueCapabilityConfig();
 
     InferenceGate inferenceGate();
+
+    InferenceConfig inferenceConfig();
 
     InferenceTransport inferenceTransport();
 
@@ -201,7 +208,7 @@ public interface ServerComponent {
 
     PersonaRequestAssembler personaRequestAssembler();
 
-    PersonaConfig personaConfig();
+    PersonaCapabilityConfig personaCapabilityConfig();
 
     PersonaGenerationService personaGenerationService();
 
@@ -209,7 +216,7 @@ public interface ServerComponent {
 
     RehearsedDialogueSweepServerEvents eveningDialoguePackSweepServerEvents();
 
-    PlanOverlayPumpServerEvents planOverlayPumpServerEvents();
+    PlanRequestPumpServerEvents planRequestPumpServerEvents();
 
     PlanRequestService planRequestService();
 

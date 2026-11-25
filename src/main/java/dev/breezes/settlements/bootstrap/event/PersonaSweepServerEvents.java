@@ -1,6 +1,5 @@
 package dev.breezes.settlements.bootstrap.event;
 
-import dev.breezes.settlements.application.ai.persona.PersonaConfig;
 import dev.breezes.settlements.application.ai.persona.PersonaGenerationService;
 import dev.breezes.settlements.bootstrap.registry.entities.EntityRegistry;
 import dev.breezes.settlements.di.ServerScope;
@@ -35,11 +34,11 @@ public final class PersonaSweepServerEvents {
     private final ITickable sweepTickable;
 
     @Inject
-    public PersonaSweepServerEvents(PersonaGenerationService service, PersonaConfig config) {
+    public PersonaSweepServerEvents(PersonaGenerationService service) {
         this.service = service;
         this.drainTickable = DRAIN_INTERVAL.asTickable();
 
-        this.sweepTickable = ClockTicks.of(config.sweepIntervalTicks()).asTickable();
+        this.sweepTickable = PersonaGenerationService.SWEEP_INTERVAL.asTickable();
         this.sweepTickable.forceComplete();
     }
 
@@ -52,7 +51,7 @@ public final class PersonaSweepServerEvents {
         }
 
         if (this.sweepTickable.tickCheckAndReset(1)) {
-            this.service.sweep(() -> this.collectLoadedVillagers(server));
+            this.service.sweep(server.getTickCount(), () -> this.collectLoadedVillagers(server));
         }
     }
 

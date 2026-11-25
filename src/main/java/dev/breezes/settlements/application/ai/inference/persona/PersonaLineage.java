@@ -1,17 +1,35 @@
 package dev.breezes.settlements.application.ai.inference.persona;
 
-import lombok.Builder;
-import lombok.Getter;
+import dev.breezes.settlements.domain.personality.ParentPersona;
+import dev.breezes.settlements.domain.personality.PersonaLineageSnapshot;
+
+import javax.annotation.Nullable;
 
 /**
- * Both parents' persona context for a bred villager, letting SIS bias a child's characterSketch toward (or
- * away from) inherited traits without re-deriving them itself.
+ * The parents' character sketches for a bred villager's request. A parent without a sketch has an empty one.
  */
-@Builder
-@Getter
-public final class PersonaLineage {
+public record PersonaLineage(Side parentA, Side parentB) {
 
-    private final PersonaLineageSide parentA;
-    private final PersonaLineageSide parentB;
+    /**
+     * One parent's whole character sketch.
+     */
+    public record Side(String characterSketch) {
+    }
+
+    /**
+     * Returns the lineage of the snapshot, or null when neither parent has a character sketch.
+     */
+    @Nullable
+    public static PersonaLineage fromDomain(PersonaLineageSnapshot snapshot) {
+        if (!snapshot.hasAnyCharacterSketch()) {
+            return null;
+        }
+
+        return new PersonaLineage(sideOf(snapshot.parentA()), sideOf(snapshot.parentB()));
+    }
+
+    private static Side sideOf(ParentPersona parent) {
+        return new Side(parent.characterSketch());
+    }
 
 }

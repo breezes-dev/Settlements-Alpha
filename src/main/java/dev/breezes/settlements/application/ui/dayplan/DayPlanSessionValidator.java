@@ -13,10 +13,8 @@ public final class DayPlanSessionValidator implements UiSessionValidator {
 
     @Override
     public Optional<String> validate(@Nonnull BaseVillager villager) {
-        if (villager.getDayPlan() == null) {
-            return Optional.of("ui.settlements.dayplan.no_plan");
-        }
-        return Optional.empty();
+        // TODO: open the screen again once it shows the villager's adopted planning bundle
+        return Optional.of("ui.settlements.dayplan.unavailable");
     }
 
 }

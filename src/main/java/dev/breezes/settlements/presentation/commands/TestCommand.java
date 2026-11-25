@@ -18,8 +18,8 @@ import dev.breezes.settlements.application.ai.inference.monologue.MonologueBatch
 import dev.breezes.settlements.application.ai.inference.monologue.MonologueRequestAssembler;
 import dev.breezes.settlements.application.ai.inference.persona.PersonaBatchRequest;
 import dev.breezes.settlements.application.ai.inference.persona.PersonaRequestAssembler;
+import dev.breezes.settlements.application.ai.inference.persona.PersonaVillagerRequest;
 import dev.breezes.settlements.application.ai.memory.SensedSiteReader;
-import dev.breezes.settlements.application.ai.planning.PlanRequestService;
 import dev.breezes.settlements.bootstrap.registry.entities.EntityRegistry;
 import dev.breezes.settlements.di.ServerComponent;
 import dev.breezes.settlements.di.SettlementsDagger;
@@ -27,10 +27,10 @@ import dev.breezes.settlements.domain.ai.memory.MemoryType;
 import dev.breezes.settlements.domain.ai.memory.MemoryTypeRegistry;
 import dev.breezes.settlements.domain.ai.memory.SensedSites;
 import dev.breezes.settlements.domain.ai.memory.SiteCoord;
-import dev.breezes.settlements.domain.ai.planning.DayPlan;
 import dev.breezes.settlements.domain.entities.ISettlementsVillager;
 import dev.breezes.settlements.domain.generation.building.BuildingRegistry;
 import dev.breezes.settlements.domain.personality.PersonalityStatus;
+import dev.breezes.settlements.domain.personality.VillagerPersonality;
 import dev.breezes.settlements.domain.settlement.model.Settlement;
 import dev.breezes.settlements.domain.settlement.model.SettlementBounds;
 import dev.breezes.settlements.domain.world.ChunkPosition;
@@ -69,6 +69,7 @@ import java.util.IntSummaryStatistics;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 public class TestCommand {
@@ -86,8 +87,7 @@ public class TestCommand {
                 .then(Commands.literal("info").executes(TestCommand::settlementInfo))
                 .then(Commands.literal("memory").executes(TestCommand::dumpMemories))
                 .then(buildMonologueCommand())
-                .then(buildPersonaCommand())
-                .then(buildPlanCommand()));
+                .then(buildPersonaCommand()));
     }
 
     /**
@@ -268,8 +268,8 @@ public class TestCommand {
 
         // Use the sweep deadline as a representative budget — it is what a real overnight sweep
         // would send, so the dump fixture is byte-faithful to production behaviour.
-        Duration deadline = Duration.ofSeconds(server.rehearsedDialogueConfig().packSweepDeadlineSeconds());
-        String compactEnvelope = transport.renderEnvelope(InferenceCapability.MONOLOGUE, batchRequest, deadline);
+        Duration deadline = Duration.ofSeconds(server.monologueCapabilityConfig().requestDeadlineSeconds());
+        String compactEnvelope = transport.renderEnvelope(InferenceCapability.MONOLOGUE, UUID.randomUUID(), batchRequest, deadline);
 
         // Wire body stays compact; only the on-disk fixture is pretty-printed for human inspection.
         String prettyJson = prettyPrint(compactEnvelope);
@@ -344,7 +344,9 @@ public class TestCommand {
     private static LiteralArgumentBuilder<CommandSourceStack> buildPersonaCommand() {
         return Commands.literal("persona")
                 // Dumps the byte-faithful PERSONA envelope for every loaded PENDING villager, without touching any state.
-                .then(Commands.literal("dump").executes(TestCommand::dumpPersonaBatch));
+                .then(Commands.literal("dump").executes(TestCommand::dumpPersonaBatch))
+                // Resets every loaded villager's persona to PENDING, so the next sweep asks SIS for a new one.
+                .then(Commands.literal("clear").executes(TestCommand::clearPersonas));
     }
 
     private static int dumpPersonaBatch(CommandContext<CommandSourceStack> context) {
@@ -362,15 +364,16 @@ public class TestCommand {
         PersonaRequestAssembler assembler = server.personaRequestAssembler();
         InferenceTransport transport = server.inferenceTransport();
 
-        PersonaBatchRequest.PersonaBatchRequestBuilder batchBuilder = PersonaBatchRequest.builder();
-        for (BaseVillager villager : pending) {
-            batchBuilder.villager(assembler.assemble(villager));
-        }
-        PersonaBatchRequest batchRequest = batchBuilder.build();
+        // One request holds at most as many villagers as SIS accepts, so a larger dump is cut to the first ones.
+        List<PersonaVillagerRequest> villagerRequests = pending.stream()
+                .limit(PersonaBatchRequest.MAX_VILLAGERS)
+                .map(assembler::assemble)
+                .toList();
+        PersonaBatchRequest batchRequest = new PersonaBatchRequest(villagerRequests);
 
         // Use the configured batch deadline as a representative budget — byte-faithful to what the real sweep would send.
-        Duration deadline = Duration.ofSeconds(server.personaConfig().batchDeadlineSeconds());
-        String compactEnvelope = transport.renderEnvelope(InferenceCapability.PERSONA, batchRequest, deadline);
+        Duration deadline = Duration.ofSeconds(server.personaCapabilityConfig().requestDeadlineSeconds());
+        String compactEnvelope = transport.renderEnvelope(InferenceCapability.PERSONA, UUID.randomUUID(), batchRequest, deadline);
         String prettyJson = prettyPrint(compactEnvelope);
 
         Path outputPath = buildPersonaOutputPath();
@@ -384,47 +387,18 @@ public class TestCommand {
 
         String filename = outputPath.getFileName().toString();
         source.sendSuccess(() -> Component.literal(
-                "[persona dump] pendingVillagers=" + pending.size() + " | file=" + filename), false);
+                "[persona dump] pendingVillagers=" + pending.size() + " | dumped=" + villagerRequests.size() + " | file=" + filename), false);
         return Command.SINGLE_SUCCESS;
     }
 
-    private static LiteralArgumentBuilder<CommandSourceStack> buildPlanCommand() {
-        return Commands.literal("plan")
-                // Force-enqueues an LLM day-plan overlay for every loaded villager's in-progress day,
-                // restoring the "trigger everyone now" button lost when the overnight sweep was removed.
-                .then(Commands.literal("overlay").executes(TestCommand::forcePlanOverlay));
-    }
-
-    private static int forcePlanOverlay(CommandContext<CommandSourceStack> context) {
+    private static int clearPersonas(CommandContext<CommandSourceStack> context) {
         CommandSourceStack source = context.getSource();
-        List<BaseVillager> villagers = collectLoadedVillagers(source.getServer()).stream()
-                .filter(villager -> !villager.isBaby())
-                .filter(villager -> villager.getDayPlan() != null)
-                .toList();
-
-        if (villagers.isEmpty()) {
-            source.sendSuccess(() -> Component.literal("[plan overlay] no eligible loaded villagers (adult with a current plan)"), false);
-            return Command.SINGLE_SUCCESS;
-        }
-
-        PlanRequestService planRequestService = SettlementsDagger.serverOrThrow().planRequestService();
-        long dayTime = source.getServer().overworld().getDayTime();
+        List<BaseVillager> villagers = collectLoadedVillagers(source.getServer());
         for (BaseVillager villager : villagers) {
-            DayPlan currentPlan = villager.getDayPlan();
-            if (currentPlan == null) {
-                continue;
-            }
-            // Target the current plan's own wake tick so the overlay is authored for the in-progress
-            // day and adopts at the next slot boundary — the same in-progress-day targeting the old
-            // catch-up sweep used, without needing the wake scheduler here. The configurable overlay
-            // cutoff still applies (via enqueueForOverlay): once the day is past it the request is
-            // skipped, so /time set to the morning to force one for the whole in-progress day.
-            planRequestService.enqueueForOverlay(villager, dayTime, currentPlan.getWakeAtAbsoluteTick());
+            VillagerPersonalityAttachment.write(villager, VillagerPersonality.pending());
         }
 
-        int count = villagers.size();
-        source.sendSuccess(() -> Component.literal(
-                "[plan overlay] requested overlay for " + count + " villager(s) — no-op unless plan_inference.mode=LLM; villagers past today's overlay cutoff or already in flight are skipped"), false);
+        source.sendSuccess(() -> Component.literal("[persona clear] reset " + villagers.size() + " loaded villager(s) to PENDING"), true);
         return Command.SINGLE_SUCCESS;
     }
 

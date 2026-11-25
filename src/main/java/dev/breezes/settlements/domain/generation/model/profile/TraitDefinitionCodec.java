@@ -19,6 +19,9 @@ public final class TraitDefinitionCodec {
                     TraitIdCodec.CODEC.fieldOf("id").forGetter(TraitDefinition::id),
                     DisplayInfoCodec.CODEC.optionalFieldOf("display_info").forGetter(
                             definition -> Optional.ofNullable(definition.displayInfo()))
-            ).apply(instance, (id, displayInfo) -> new TraitDefinition(id, displayInfo.orElse(null))));
+            ).apply(instance, (id, displayInfo) -> TraitDefinition.builder()
+                    .id(id)
+                    .displayInfo(displayInfo.orElse(null))
+                    .build()));
 
 }

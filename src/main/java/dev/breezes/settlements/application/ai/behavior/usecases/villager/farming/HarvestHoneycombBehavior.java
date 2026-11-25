@@ -78,8 +78,7 @@ public class HarvestHoneycombBehavior extends VillagerStateMachineBehavior {
     public HarvestHoneycombBehavior(@Nonnull HarvestHoneycombConfig config,
                                     @Nonnull BehaviorSupport support,
                                     @Nonnull HarvestHoneycombYieldDataManager yieldData) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
         this.config = config;
         this.yieldData = yieldData;
         this.targetResolver = support.getBlockMemoryTargetResolver();

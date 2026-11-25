@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -30,6 +31,8 @@ import java.util.stream.Collectors;
 @AllArgsConstructor(access = AccessLevel.PACKAGE, onConstructor_ = @Inject)
 public final class HttpMonologueGateway implements MonologueGateway {
 
+    // TODO: move to the strict wire, as PERSONA and PLAN do, once MONOLOGUE has a contract: this parses with lenient
+    //  Gson and has no failure-line handling, so a failure line is delivered as an empty result instead of rejected
     private static final Gson GSON = new Gson();
 
     private final InferenceTransport transport;
@@ -38,7 +41,7 @@ public final class HttpMonologueGateway implements MonologueGateway {
     public InferenceStreamHandle generate(@Nonnull MonologueBatchRequest request,
                                           @Nonnull Duration deadline,
                                           @Nonnull Consumer<VillagerMonologueResult> onVillager) {
-        return this.transport.postStreaming(InferenceCapability.MONOLOGUE, request, deadline,
+        return this.transport.postStreaming(InferenceCapability.MONOLOGUE, UUID.randomUUID(), request, deadline,
                 line -> this.parseLine(line, onVillager));
     }
 

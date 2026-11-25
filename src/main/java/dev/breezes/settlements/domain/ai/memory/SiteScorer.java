@@ -5,7 +5,7 @@ package dev.breezes.settlements.domain.ai.memory;
  * <p>
  * Lower score = higher priority (treated as a comparator key). The default implementation
  * scores by squared distance from the querying origin. Future implementations can blend
- * recency, profession-specific value, or LLM confidence without touching any reader.
+ * recency, profession-specific value, or SIS confidence without touching any reader.
  */
 @FunctionalInterface
 public interface SiteScorer {

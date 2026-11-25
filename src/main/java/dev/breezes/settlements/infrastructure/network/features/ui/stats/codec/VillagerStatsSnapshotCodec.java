@@ -4,22 +4,19 @@ import dev.breezes.settlements.application.ui.shared.model.SchedulePhase;
 import dev.breezes.settlements.application.ui.stats.model.VillagerStatsSnapshot;
 import dev.breezes.settlements.domain.genetics.GeneType;
 import dev.breezes.settlements.domain.personality.OriginType;
+import dev.breezes.settlements.domain.personality.VillagerPersonality;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import java.util.ArrayList;
-import java.util.List;
 
 public final class VillagerStatsSnapshotCodec {
 
     private static final int MAX_TEXT_LENGTH = 256;
-    // The persona's characterSketch is a short paragraph (SIS caps it around ~1000 chars), well
-    // beyond the short-label MAX_TEXT_LENGTH used by every other string field in this snapshot.
-    private static final int MAX_SKETCH_LENGTH = 1024;
-    // Spec targets 3-6 adjectives; this is a sanity ceiling against a malformed/hostile payload, not a design limit.
-    private static final int MAX_ADJECTIVES = 8;
+    // A character sketch is a paragraph, beyond the short-label MAX_TEXT_LENGTH of every other string in this snapshot.
+    // The limit counts UTF-16 chars, and a code point takes up to two.
+    private static final int MAX_SKETCH_LENGTH = VillagerPersonality.CHARACTER_SKETCH_MAX_CODE_POINTS * 2;
     private static final int GENE_COUNT = GeneType.VALUES.length;
 
     public static VillagerStatsSnapshot read(@Nonnull FriendlyByteBuf buffer) {
@@ -36,7 +33,6 @@ public final class VillagerStatsSnapshotCodec {
             geneValues[i] = buffer.readDouble();
         }
 
-        List<String> adjectives = readAdjectives(buffer);
         String characterSketch = readNullableSketch(buffer);
         OriginType origin = readNullableOrigin(buffer);
 
@@ -60,7 +56,6 @@ public final class VillagerStatsSnapshotCodec {
                 .currentHealth(currentHealth)
                 .maxHealth(maxHealth)
                 .geneValues(geneValues)
-                .adjectives(adjectives)
                 .characterSketch(characterSketch)
                 .origin(origin)
                 .homePos(homePos)
@@ -87,7 +82,6 @@ public final class VillagerStatsSnapshotCodec {
             buffer.writeDouble(snapshot.geneValues()[i]);
         }
 
-        writeAdjectives(buffer, snapshot.adjectives());
         writeNullableSketch(buffer, snapshot.characterSketch());
         writeNullableOrigin(buffer, snapshot.origin());
 
@@ -126,30 +120,6 @@ public final class VillagerStatsSnapshotCodec {
         buffer.writeBoolean(pos != null);
         if (pos != null) {
             buffer.writeBlockPos(pos);
-        }
-    }
-
-    private static List<String> readAdjectives(@Nonnull FriendlyByteBuf buffer) {
-        int size = buffer.readVarInt();
-        if (size < 0 || size > MAX_ADJECTIVES) {
-            throw new IllegalArgumentException("Invalid adjective count: " + size);
-        }
-
-        List<String> adjectives = new ArrayList<>(size);
-        for (int i = 0; i < size; i++) {
-            adjectives.add(buffer.readUtf(MAX_TEXT_LENGTH));
-        }
-        return adjectives;
-    }
-
-    private static void writeAdjectives(@Nonnull FriendlyByteBuf buffer, @Nonnull List<String> adjectives) {
-        if (adjectives.size() > MAX_ADJECTIVES) {
-            throw new IllegalArgumentException("Invalid adjective count: " + adjectives.size());
-        }
-
-        buffer.writeVarInt(adjectives.size());
-        for (String adjective : adjectives) {
-            buffer.writeUtf(adjective, MAX_TEXT_LENGTH);
         }
     }
 

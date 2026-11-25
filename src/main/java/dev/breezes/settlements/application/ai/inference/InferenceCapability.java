@@ -10,6 +10,8 @@ import lombok.Getter;
 @Getter
 public enum InferenceCapability {
 
+    // TODO: SIS does not serve this route and the shared contract has no MONOLOGUE folder; drop or reserve it once the
+    //  contract decides whether MONOLOGUE exists
     MONOLOGUE("/v1/monologue"),
     PERSONA("/v1/persona"),
     PLAN("/v1/plan"),

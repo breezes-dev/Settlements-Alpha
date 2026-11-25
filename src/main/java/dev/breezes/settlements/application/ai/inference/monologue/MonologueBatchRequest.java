@@ -13,8 +13,6 @@ import java.util.List;
 @Getter
 public final class MonologueBatchRequest {
 
-    private final String locale;
-
     @Singular
     private final List<VillagerMonologueRequest> villagers;
 

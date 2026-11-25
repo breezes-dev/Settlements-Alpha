@@ -92,8 +92,7 @@ public class ShearSheepBehavior extends VillagerStateMachineBehavior {
 
     public ShearSheepBehavior(@Nonnull ShearSheepConfig config,
                               @Nonnull BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
 
         this.config = config;
         this.shearCount = new AtomicInteger(0);

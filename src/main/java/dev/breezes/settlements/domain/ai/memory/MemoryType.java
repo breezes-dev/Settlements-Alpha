@@ -14,41 +14,28 @@ import java.util.function.Supplier;
 
 /**
  * Descriptor for a named agent memory slot.
- * <p>
- * Sealed to exactly two implementations:
- * <ul>
- *   <li>{@link VanillaMemoryType} — wired into the vanilla {@code Brain}; required for memories
- *       that vanilla GateBehavior/MemoryStatus machinery reads (e.g. PLAN_BEHAVIOR_ACTIVE).</li>
- *   <li>{@link DecayingSpatialMemoryType} — backed by {@code SettlementsMemoryStore} with per-entry
- *       TTL decay; payload is pinned to {@code List<GlobalPos>} at the type level, which is what
- *       eliminates the cast that previously existed in VillagerBrain.</li>
- * </ul>
- * Read/write/clear behavior lives ON the type (not in a dispatcher) so the type parameter {@code T}
- * is structurally carried through to the backing call without any runtime cast.
- * <p>
- * Capping is a decaying-only concept. Vanilla-backed memories are uncapped; the decaying type
- * carries a {@code maxEntries} site cap enforced in two complementary places: a bounded
- * nearest-K selection at the index query, and stalest-first eviction inside the store.
  */
 public sealed interface MemoryType<T> permits MemoryType.VanillaMemoryType, MemoryType.DecayingSpatialMemoryType {
 
     String identifier();
 
     /**
-     * Reads this memory from the given access. Returns empty when no value is present
-     * (or when on the client for decaying types, since GlobalPos requires a dimension key).
+     * Returns this memory's value from the given access, or empty when no value is available.
      */
     Optional<T> read(@Nonnull MemoryAccess access);
 
     /**
-     * Writes a value to this memory. For decaying memories, calling this throws
-     * {@link UnsupportedOperationException} — they are written via the site update path.
+     * Writes a value to this memory.
+     *
+     * @throws UnsupportedOperationException if this is a decaying spatial memory
      */
     void write(@Nonnull MemoryAccess access, @Nonnull T value);
 
     /**
-     * Writes a value with an expiration. For decaying memories, calling this throws
-     * {@link UnsupportedOperationException}.
+     * Writes a value that expires after the given duration.
+     *
+     * @param expirationTicks duration in simulation ticks, not an absolute timestamp
+     * @throws UnsupportedOperationException if this is a decaying spatial memory
      */
     void write(@Nonnull MemoryAccess access, @Nonnull T value, long expirationTicks);
 
@@ -58,8 +45,9 @@ public sealed interface MemoryType<T> permits MemoryType.VanillaMemoryType, Memo
     void clear(@Nonnull MemoryAccess access);
 
     /**
-     * Creates an uncapped vanilla-backed memory for scalar/entity/flag/list memories wired into
-     * the vanilla {@code Brain}. Block-resource site lists use {@link #decaying} instead.
+     * Creates a memory descriptor backed by a vanilla memory module.
+     *
+     * @param moduleTypeSupplier resolves the module on demand; retained without being evaluated during construction
      */
     static <T> VanillaMemoryType<T> vanillaBacked(@Nonnull String identifier,
                                                   @Nonnull Supplier<MemoryModuleType<T>> moduleTypeSupplier) {
@@ -67,13 +55,11 @@ public sealed interface MemoryType<T> permits MemoryType.VanillaMemoryType, Memo
     }
 
     /**
-     * Creates a decaying memory backed by {@code SettlementsMemoryStore}.
-     * No vanilla MemoryModuleType is required; the vanilla Brain is not consulted.
-     * Payload is pinned to {@code List<GlobalPos>} at the type level.
+     * Creates a descriptor for decaying spatial observations.
      *
-     * @param retention  how long an entry is remembered after its last observed tick; measured
-     *                   against the monotonic world game-time, hence {@link ClockTicks}
-     * @param maxEntries maximum entries before stalest-first eviction
+     * @param retention  maximum age since a site's last observation, measured in world game ticks
+     * @param maxEntries maximum remembered sites; must be at least 1
+     * @throws IllegalArgumentException if maxEntries is less than 1
      */
     static DecayingSpatialMemoryType decaying(@Nonnull String identifier,
                                               @Nonnull ClockTicks retention,
@@ -85,18 +71,13 @@ public sealed interface MemoryType<T> permits MemoryType.VanillaMemoryType, Memo
     }
 
     /**
-     * Vanilla-backed memory: all I/O routes through {@code MemoryAccess.vanillaGet/Set/Erase}.
-     * {@code T} is the exact vanilla payload type — no cast is required at the call site because
-     * the {@code MemoryModuleType<T>} and the accessor generic parameter line up structurally.
+     * Memory slot backed by a vanilla memory module.
      */
     record VanillaMemoryType<T>(String identifier,
                                 Supplier<MemoryModuleType<T>> moduleTypeSupplier) implements MemoryType<T> {
 
         /**
-         * Returns the underlying vanilla MemoryModuleType.
-         * Only accessible on VanillaMemoryType — the concrete type exposes this,
-         * the sealed supertype does not, so callers that need it must hold a VanillaMemoryType
-         * reference (registry fields are declared as the concrete type for exactly this reason).
+         * Resolves and returns the backing vanilla memory module.
          */
         public MemoryModuleType<T> getModuleType() {
             return this.moduleTypeSupplier.get();
@@ -125,22 +106,18 @@ public sealed interface MemoryType<T> permits MemoryType.VanillaMemoryType, Memo
     }
 
     /**
-     * Decaying spatial memory: payload is pinned to {@code List<GlobalPos>} at the type level.
-     * This is the structural guarantee that eliminates the footgun cast: the impl knows its own T,
-     * so the store methods accept it without any runtime inspection.
-     * <p>
-     * Writing a value directly is not supported because the decaying store uses a site-update
-     * (upsert + confirmed-absence) protocol rather than wholesale overwrite. Any attempt to call
-     * {@link #write} here is a programming error — the caller must use {@link IBrain#updateSites}.
+     * Memory of spatial observations that expire individually.
      */
     record DecayingSpatialMemoryType(String identifier,
                                      long retentionTicks,
                                      int maxEntries) implements MemoryType<List<GlobalPos>> {
 
+        /**
+         * Returns non-expired sites in no specified order, or empty if none remain or no server dimension is available.
+         */
         @Override
         public Optional<List<GlobalPos>> read(@Nonnull MemoryAccess access) {
-            // Decaying memories need the server dimension key to wrap BlockPos in GlobalPos.
-            // On the client (or when the level isn't a ServerLevel) this is null, so return empty.
+            // Spatial positions need a dimension before they can be exposed as GlobalPos.
             @Nullable
             ResourceKey<Level> dimension = access.serverDimensionOrNull();
             if (dimension == null) {
@@ -152,8 +129,7 @@ public sealed interface MemoryType<T> permits MemoryType.VanillaMemoryType, Memo
 
         @Override
         public void write(@Nonnull MemoryAccess access, @Nonnull List<GlobalPos> value) {
-            // Decaying memories are written via the site update path, not wholesale overwrite.
-            // Reaching here from a vanilla-style setMemory call is a caller bug.
+            // Replacing the list would discard remembered sites whose absence has not been confirmed.
             throw new UnsupportedOperationException(
                     "Decaying memory '" + this.identifier + "' must be written via IBrain.updateSites, not setMemory");
         }

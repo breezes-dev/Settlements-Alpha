@@ -80,9 +80,8 @@ public class ManageChestsBehavior extends VillagerStateMachineBehavior {
     private int takenTotal;
     private int storedTotal;
 
-    public ManageChestsBehavior(@Nonnull ManageChestsConfig config,
-                                @Nonnull BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support);
+    public ManageChestsBehavior(@Nonnull BehaviorSupport support) {
+        super(log, support);
 
         this.demandEvaluator = support.getDemandEvaluator();
         this.supplyEvaluator = support.getSupplyEvaluator();

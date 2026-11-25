@@ -54,7 +54,7 @@ public class WashWolfBehavior extends VillagerStateMachineBehavior {
     private SettlementsWolf targetWolf;
 
     public WashWolfBehavior(@Nonnull WashWolfConfig config, @Nonnull BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support);
+        super(log, support);
         this.config = config;
         this.ownedDirtyWolfExistsCondition = new OwnedDirtyWolfExistsCondition(config.scanRangeHorizontal(), config.scanRangeVertical());
         this.targetWolf = null;

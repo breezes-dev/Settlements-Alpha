@@ -60,8 +60,8 @@ public class RetrieveProjectilesBehavior extends VillagerStateMachineBehavior {
     @Nullable
     private AbstractArrow target;
 
-    public RetrieveProjectilesBehavior(@Nonnull RetrieveProjectilesConfig config, @Nonnull BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support);
+    public RetrieveProjectilesBehavior(@Nonnull BehaviorSupport support) {
+        super(log, support);
 
         this.preconditions.add(ICondition.named("RetrievableProjectilesRemembered", villager -> villager != null
                 && villager.getSettlementsBrain().getMemory(MemoryTypeRegistry.RETRIEVABLE_PROJECTILES).isPresent()));

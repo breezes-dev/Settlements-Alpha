@@ -7,7 +7,6 @@ import lombok.Builder;
 import net.minecraft.core.BlockPos;
 
 import javax.annotation.Nullable;
-import java.util.List;
 
 @Builder
 public record VillagerStatsSnapshot(
@@ -27,7 +26,6 @@ public record VillagerStatsSnapshot(
         int reputation,
         float hunger,
         int walletBalance,
-        List<String> adjectives,
         @Nullable String characterSketch,
         @Nullable OriginType origin
 ) {
@@ -37,9 +35,6 @@ public record VillagerStatsSnapshot(
             throw new IllegalArgumentException("geneValues must have exactly " + GeneType.VALUES.length + " entries");
         }
         geneValues = geneValues.clone();
-        // Lombok's @Builder leaves unset fields null rather than applying record defaults,
-        // so an un-set adjectives list would otherwise NPE the codec's varint-length write.
-        adjectives = adjectives == null ? List.of() : List.copyOf(adjectives);
     }
 
     @Override

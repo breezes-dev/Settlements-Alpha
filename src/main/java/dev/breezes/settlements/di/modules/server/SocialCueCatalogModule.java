@@ -10,6 +10,7 @@ import dev.breezes.settlements.application.ai.dialogue.DialogueLine;
 import dev.breezes.settlements.application.ai.dialogue.DialogueProvider;
 import dev.breezes.settlements.application.ai.dialogue.Occasion;
 import dev.breezes.settlements.application.ai.gossip.GossipSessionRegistry;
+import dev.breezes.settlements.application.ai.inference.InferenceCapability;
 import dev.breezes.settlements.application.ai.inference.InferenceGate;
 import dev.breezes.settlements.application.ai.socialcue.CueStep;
 import dev.breezes.settlements.application.ai.socialcue.SocialCueCatalogEntry;
@@ -20,14 +21,14 @@ import dev.breezes.settlements.di.BaseLane;
 import dev.breezes.settlements.di.CognitionScoped;
 import dev.breezes.settlements.di.ServerScope;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorChannel;
-import dev.breezes.settlements.domain.ai.eventlane.EventLaneConfig;
 import dev.breezes.settlements.domain.ai.memory.MemoryTypeRegistry;
 import dev.breezes.settlements.domain.ai.perception.PerceivedEntities;
-import dev.breezes.settlements.domain.ai.planning.DayPlan;
+import dev.breezes.settlements.domain.ai.schedule.IWeekCycleProvider;
 import dev.breezes.settlements.domain.ai.schedule.PlanDayType;
 import dev.breezes.settlements.domain.animation.AnimationArchetype;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.time.TimeOfDay;
+import dev.breezes.settlements.domain.world.WorldCalendar;
 import dev.breezes.settlements.domain.world.location.Location;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.PlayerGreetCooldownAttachment;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
@@ -81,14 +82,14 @@ public abstract class SocialCueCatalogModule {
             Set.of(BehaviorChannel.SOCIAL, BehaviorChannel.COGNITION, BehaviorChannel.INTERACTION);
 
     /**
-     * Cues that fire regardless of the SIS kill-switch.
+     * Cues that fire whether the MONOLOGUE capability is on.
      */
     @Multibinds
     @BaseLane
     abstract Set<SocialCueCatalogEntry> baseSocialCueCatalogEntries();
 
     /**
-     * Cues that only make sense with the SIS cognition lane on.
+     * Cues that only make sense while the MONOLOGUE capability is on.
      */
     @Multibinds
     @CognitionScoped
@@ -96,19 +97,18 @@ public abstract class SocialCueCatalogModule {
 
     /**
      * The effective cue catalog {@link dev.breezes.settlements.application.ai.socialcue.SocialCueArbiter}
-     * iterates — always the base lane, plus the cognition lane only when {@link InferenceGate} is on.
+     * iterates — always the base lane, plus the cognition lane only when {@link InferenceGate} has MONOLOGUE on.
      * This is the sole unqualified {@code Set<SocialCueCatalogEntry>} binding; the arbiter injects it
      * directly and never sees the {@link BaseLane}/{@link CognitionScoped} split.
      * <p>
-     * The gate is a load-time snapshot (restart-only application), so this merge is computed once per
-     * server session.
+     * The gate is fixed for the server session, so this merge is computed once.
      */
     @Provides
     @ServerScope
     static Set<SocialCueCatalogEntry> socialCueCatalogEntries(@BaseLane Set<SocialCueCatalogEntry> baseCues,
                                                               @CognitionScoped Set<SocialCueCatalogEntry> cognitionCues,
                                                               InferenceGate inferenceGate) {
-        if (!inferenceGate.isEnabled()) {
+        if (!inferenceGate.isEnabled(InferenceCapability.MONOLOGUE)) {
             return baseCues;
         }
 
@@ -255,9 +255,10 @@ public abstract class SocialCueCatalogModule {
     @IntoSet
     @BaseLane
     static SocialCueCatalogEntry restDayDialogue(DialogueProvider dialogueProvider,
-                                                 AmbientDialogueContextAssembler contextAssembler) {
+                                                 AmbientDialogueContextAssembler contextAssembler,
+                                                 IWeekCycleProvider weekCycle) {
         return fixedOccasionCue("rest_day", Occasion.REST_DAY,
-                villager -> dialogueProvider.isEnabled() && isRestDay(villager)
+                villager -> dialogueProvider.isEnabled() && isRestDay(villager, weekCycle)
                         && isCurrentDayTickInWindowJittered(villager, TimeOfDay.AT_10_00.getMinecraftTick(), WINDOW_JITTER.getTicksAsInt()),
                 dialogueProvider, contextAssembler, SITUATIONAL_DIALOGUE_FIRE_CHANCE);
     }
@@ -278,13 +279,13 @@ public abstract class SocialCueCatalogModule {
     @IntoSet
     @BaseLane
     static SocialCueCatalogEntry gossipInitiate(GossipSessionRegistry gossipSessionRegistry,
-                                                EventLaneConfig eventLaneConfig) {
-        int gossipMaxDistanceSquared = eventLaneConfig.gossipMaxDistanceSquared();
+                                                SocialCueConfig socialCueConfig) {
+        int gossipMaxDistanceSquared = socialCueConfig.gossipMaxDistanceSquared();
         return SocialCueCatalogEntry.builder()
                 .key("gossip_initiate")
                 .channels(GESTURE_CUE_CHANNELS)
-                .cooldown(ClockTicks.seconds(eventLaneConfig.gossipInitiateCooldownSeconds()))
-                .perTargetCooldown(ClockTicks.seconds(eventLaneConfig.gossipTargetCooldownSeconds()))
+                .cooldown(ClockTicks.seconds(socialCueConfig.gossipInitiateCooldownSeconds()))
+                .perTargetCooldown(ClockTicks.seconds(socialCueConfig.gossipTargetCooldownSeconds()))
                 .trigger(initiator -> {
                     // Pure predicate: determine whether this cue should fire and who the receiver
                     // is, without touching the registry.
@@ -344,11 +345,11 @@ public abstract class SocialCueCatalogModule {
     @IntoSet
     @BaseLane
     static SocialCueCatalogEntry gossipAccept(GossipSessionRegistry gossipSessionRegistry,
-                                              EventLaneConfig eventLaneConfig) {
+                                              SocialCueConfig socialCueConfig) {
         return SocialCueCatalogEntry.builder()
                 .key("gossip_accept")
                 .channels(GESTURE_CUE_CHANNELS)
-                .cooldown(ClockTicks.seconds(eventLaneConfig.gossipAcceptCooldownSeconds()))
+                .cooldown(ClockTicks.seconds(socialCueConfig.gossipAcceptCooldownSeconds()))
                 // Per-target cooldown is zero: the context key is a unique session UUID, so a
                 // per-target rate limit keyed on it can never match across sessions and would
                 // misleadingly imply a limit that does not actually fire.
@@ -480,9 +481,9 @@ public abstract class SocialCueCatalogModule {
         return elapsed < CLOCK_WINDOW_TICKS;
     }
 
-    private static boolean isRestDay(BaseVillager villager) {
-        DayPlan dayPlan = villager.getDayPlan();
-        return dayPlan != null && dayPlan.getDayType() == PlanDayType.REST_DAY;
+    private static boolean isRestDay(BaseVillager villager, IWeekCycleProvider weekCycle) {
+        long calendarDay = WorldCalendar.calendarDayOf(villager.level().getDayTime());
+        return weekCycle.getDayType(calendarDay) == PlanDayType.REST_DAY;
     }
 
 }

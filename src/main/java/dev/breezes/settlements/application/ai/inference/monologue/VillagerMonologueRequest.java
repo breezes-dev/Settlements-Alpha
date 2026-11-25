@@ -1,5 +1,7 @@
 package dev.breezes.settlements.application.ai.inference.monologue;
 
+import dev.breezes.settlements.application.ai.inference.grounding.PersonaBundle;
+import dev.breezes.settlements.application.ai.inference.grounding.Snapshot;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;

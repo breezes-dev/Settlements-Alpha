@@ -21,8 +21,27 @@ Keep same-type bindings qualified so a mis-wire fails at compile time rather tha
 
 ## C2 — Builders for caller-constructed values
 
-Prefer a Lombok builder for wide values a caller assembles: DTOs, records, configuration objects, test fixtures. At 4 or
-more arguments, positional calls stop being readable and a transposed pair of same-typed arguments compiles cleanly.
+A call site must show which value fills which component. Give a value a caller assembles — a DTO, record, configuration
+object, or test fixture — a Lombok builder when any of these holds:
+
+- **A transposed pair would compile.** Two components share a type, or one type converts to the other implicitly, such
+  as `int` to `long`.
+- **Callers pass bare literals.** A `""`, `null`, `true`, or plain number does not say which component it fills.
+- **Components are optional.** Callers leave out what they do not set instead of passing null or a placeholder.
+- **The value has 4 or more components.** Positional calls stop being readable at that width.
+
+**These triggers set the default; judge the edge cases in either direction.** A builder can be right without a
+trigger, such as when callers' variables are not named after the components they fill. A constructor can be right
+despite a trigger, when the argument order is a convention every reader already knows, such as x before z in
+`ChunkPosition`.
+
+Weigh what a builder gives up. With the canonical constructor, the compiler rejects a call that omits a component and
+flags every call site when a required component is added. A Lombok builder compiles both, so the omission surfaces only
+at runtime when the compact constructor's validation throws, or never if nothing validates that component. On a hot
+path, each build also allocates a builder, which escape analysis does not always remove.
+
+**One construction path per type.** A record keeps its public canonical constructor beside a builder, so once a type
+has a builder, callers build it through the builder. Codec constructor references such as `Foo::new` are the exception.
 
 Do **not** add a builder to a Dagger-owned service because it has many dependencies. Dagger owns that construction path;
 see **C3**.
@@ -138,3 +157,15 @@ Preserve accepted inputs and exception types when converting existing guards. `n
 
 Keep explicit branches when failure requires a domain-specific exception, recovery, or multiple actions. Expected
 gameplay outcomes, such as being unable to afford a craft, remain ordinary control flow rather than precondition errors.
+
+## C11 — Generate plain field getters
+
+**A method that only returns a field is a Lombok `@Getter` on that field.** A hand-written one repeats the field's name,
+type, and nullability in a second place that a later edit can miss. Use `@Getter(AccessLevel.PACKAGE)` when only the
+package reads it, and state the field's contract, such as when it is null, in the field's Javadoc.
+
+Lombok copies `@Nullable` from the field to the generated getter by default, so **C4**'s marking holds with no
+`lombok.config` entry. The project does not set `lombok.accessors.fluent`, so the getter is named `getX()`.
+
+Hand-write the accessor when it does more than return the field: it derives a value, takes an argument, or implements
+an interface method whose name the generated getter would not match.

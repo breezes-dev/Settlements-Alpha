@@ -18,7 +18,15 @@ public final class DemandSignalCodec {
                     Codec.LONG.fieldOf("createdGameTime").forGetter(DemandSignal::createdGameTime),
                     Codec.LONG.fieldOf("lastTouchedGameTime").forGetter(DemandSignal::lastTouchedGameTime)
             ).apply(instance, (match, desiredCount, priorityBoost, pricePerUnitOverride, source, createdGameTime, lastTouchedGameTime) ->
-                    new DemandSignal(match, desiredCount, priorityBoost, pricePerUnitOverride.orElse(null), source, createdGameTime, lastTouchedGameTime)));
+                    DemandSignal.builder()
+                            .match(match)
+                            .desiredCount(desiredCount)
+                            .priorityBoost(priorityBoost)
+                            .pricePerUnitOverride(pricePerUnitOverride.orElse(null))
+                            .source(source)
+                            .createdGameTime(createdGameTime)
+                            .lastTouchedGameTime(lastTouchedGameTime)
+                            .build()));
 
     public static final Codec<DemandSignalSet> CODEC = DEMAND_SIGNAL_CODEC.listOf()
             .xmap(DemandSignalSet::new, DemandSignalSet::entries);

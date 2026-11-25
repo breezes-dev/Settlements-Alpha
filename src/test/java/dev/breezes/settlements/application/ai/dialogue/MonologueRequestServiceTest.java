@@ -43,8 +43,8 @@ class MonologueRequestServiceTest {
     void setUp() {
         OccasionSetResolver occasionSetResolver = new OccasionSetResolver();
         DialogueConfig config = new DialogueConfig(true, 120);
-        RehearsedDialogueConfig rehearsedConfig = new RehearsedDialogueConfig("REHEARSED", 12, 30);
-        this.service = new MonologueRequestService(assembler, gateway, occasionSetResolver, config, rehearsedConfig);
+        MonologueCapabilityConfig monologueConfig = new MonologueCapabilityConfig(true, 30, 12);
+        this.service = new MonologueRequestService(assembler, gateway, occasionSetResolver, config, monologueConfig);
     }
 
     @Test

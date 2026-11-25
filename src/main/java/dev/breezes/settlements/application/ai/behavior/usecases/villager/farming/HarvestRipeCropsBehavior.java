@@ -73,11 +73,7 @@ public class HarvestRipeCropsBehavior extends VillagerStateMachineBehavior {
 
     public HarvestRipeCropsBehavior(@Nonnull HarvestRipeCropsConfig config,
                                     @Nonnull BehaviorSupport support) {
-        super(log,
-                config.createPreconditionCheckCooldownTickable(),
-                config.createBehaviorCooldownTickable(),
-                support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
         this.config = config;
         this.targetResolver = support.getBlockMemoryTargetResolver();
         this.ripeCropMatcher = BlockMatchers.RIPE_CROP;

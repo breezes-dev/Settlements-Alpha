@@ -1,0 +1,136 @@
+{
+  "villagers": [
+    {
+      "villagerId": "00000000-0000-4000-8000-000000000001",
+      "spawnType": "BRED",
+      "isNitwit": false,
+      "geneSignals": [
+        {
+          "dimension": "STRENGTH",
+          "value": 0.62
+        },
+        {
+          "dimension": "CONSTITUTION",
+          "value": 0.48
+        },
+        {
+          "dimension": "AGILITY",
+          "value": 0.71
+        },
+        {
+          "dimension": "INTELLIGENCE",
+          "value": 0.35
+        },
+        {
+          "dimension": "WILL",
+          "value": 0.55
+        },
+        {
+          "dimension": "CHARISMA",
+          "value": 0.4
+        }
+      ],
+      "lineage": {
+        "parentA": {
+          "characterSketch": "Mara has spent her whole life tending the terraced wheat fields on the eastern slope, rising before the roosters to check the irrigation channels and mend the low stone walls. She is patient with children and short with traders who haggle too long, and she keeps a small, well-worn notebook of every harvest since her first."
+        },
+        "parentB": {
+          "characterSketch": "Tomas wanders the village edge at dusk, trading rumors for apples."
+        }
+      }
+    },
+    {
+      "villagerId": "00000000-0000-4000-8000-000000000002",
+      "spawnType": "WORLDGEN",
+      "isNitwit": false,
+      "geneSignals": [
+        {
+          "dimension": "STRENGTH",
+          "value": 0.12
+        },
+        {
+          "dimension": "CONSTITUTION",
+          "value": 0.88
+        },
+        {
+          "dimension": "AGILITY",
+          "value": 0.45
+        },
+        {
+          "dimension": "INTELLIGENCE",
+          "value": 0.67
+        },
+        {
+          "dimension": "WILL",
+          "value": 0.23
+        },
+        {
+          "dimension": "CHARISMA",
+          "value": 0.51
+        }
+      ]
+    },
+    {
+      "villagerId": "00000000-0000-4000-8000-000000000003",
+      "spawnType": "ZOMBIE_CONVERTED",
+      "isNitwit": false,
+      "geneSignals": [
+        {
+          "dimension": "STRENGTH",
+          "value": 0.39
+        },
+        {
+          "dimension": "CONSTITUTION",
+          "value": 0.27
+        },
+        {
+          "dimension": "AGILITY",
+          "value": 0.93
+        },
+        {
+          "dimension": "INTELLIGENCE",
+          "value": 0.08
+        },
+        {
+          "dimension": "WILL",
+          "value": 0.76
+        },
+        {
+          "dimension": "CHARISMA",
+          "value": 0.64
+        }
+      ]
+    },
+    {
+      "villagerId": "00000000-0000-4000-8000-000000000004",
+      "spawnType": "UNKNOWN",
+      "isNitwit": false,
+      "geneSignals": [
+        {
+          "dimension": "STRENGTH",
+          "value": 0.5
+        },
+        {
+          "dimension": "CONSTITUTION",
+          "value": 0.5
+        },
+        {
+          "dimension": "AGILITY",
+          "value": 0.5
+        },
+        {
+          "dimension": "INTELLIGENCE",
+          "value": 0.5
+        },
+        {
+          "dimension": "WILL",
+          "value": 0.5
+        },
+        {
+          "dimension": "CHARISMA",
+          "value": 0.5
+        }
+      ]
+    }
+  ]
+}

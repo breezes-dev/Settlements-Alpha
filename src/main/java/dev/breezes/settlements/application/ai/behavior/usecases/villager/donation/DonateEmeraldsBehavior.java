@@ -31,15 +31,13 @@ import javax.annotation.Nullable;
 import java.util.Map;
 
 /**
- * A solvent villager, gated by a genetics-flavored generosity roll, walks up to a nearby
- * destitute neighbor and gifts a few emeralds through the abstract wallet ledger. No real
- * emerald {@code ItemEntity} is ever spawned — the held item, bubbles, and particles are cosmetic.
+ * A solvent villager walks up to the destitute neighbor and gifts a few emeralds.
+ * TODO: reuse the trading animation for gifting emeralds
  */
 @CustomLog(topic = "behavior")
 public final class DonateEmeraldsBehavior extends VillagerStateMachineBehavior {
 
     public enum Stage implements StageKey {
-        SELECT_RECIPIENT,
         APPROACH,
         GIFT,
         WALK_AWAY,
@@ -56,20 +54,26 @@ public final class DonateEmeraldsBehavior extends VillagerStateMachineBehavior {
     private final VillagerWallet wallet;
 
     @Nullable
-    private BaseVillager pendingRecipient;
+    private final BaseVillager recipient;
 
+    /**
+     * @param recipient the villager a rule selected to receive the gift
+     */
     public DonateEmeraldsBehavior(@Nonnull DonationConfig config,
                                   @Nonnull BehaviorSupport support,
                                   @Nonnull DonationScanner scanner,
                                   @Nonnull DonationPresenter presenter,
-                                  @Nonnull VillagerWallet wallet) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support);
+                                  @Nonnull VillagerWallet wallet,
+                                  @Nullable BaseVillager recipient) {
+        super(log, support);
         this.config = config;
         this.scanner = scanner;
         this.presenter = presenter;
         this.wallet = wallet;
+        this.recipient = recipient;
 
-        this.preconditions.add(ICondition.named("can donate", this::canDonate));
+        this.preconditions.add(ICondition.named("recipient is eligible",
+                donor -> donor != null && this.recipient != null && this.scanner.isEligibleRecipient(donor, this.recipient)));
         this.preconditions.add(ICondition.named("generosity roll", this::rollGenerosity));
 
         this.initializeStateMachine(this.createControlStep(), Stage.CLOSED);
@@ -81,19 +85,22 @@ public final class DonateEmeraldsBehavior extends VillagerStateMachineBehavior {
                                    @Nonnull BehaviorContext<BaseVillager> context) {
         // Stay silent unless the GIFT stage actually transfers and declares the real deed
         context.declarePrimaryDeed(BehaviorOutcome.silent());
-        this.pendingRecipient = null;
+
+        BaseVillager selectedRecipient = this.recipient;
+        if (selectedRecipient == null) {
+            context.reportAttemptFailed();
+            this.requestStop("No recipient was selected");
+            return;
+        }
+
+        context.setState(BehaviorStateType.TARGET, TargetState.of(Targetable.fromEntity(selectedRecipient)));
+        villager.setHeldItem(new ItemStack(Items.EMERALD));
     }
 
     @Override
     protected void onBehaviorStop(@Nonnull Level world, @Nonnull BaseVillager villager) {
         villager.getNavigationManager().stop();
         villager.clearHeldItem();
-        this.pendingRecipient = null;
-    }
-
-    private boolean canDonate(@Nonnull BaseVillager donor) {
-        int comfort = this.computeComfort(donor);
-        return this.scanner.findNeediest(donor, this.config.floor(), this.config.minDonation(), comfort).isPresent();
     }
 
     private boolean rollGenerosity(@Nonnull BaseVillager donor) {
@@ -102,27 +109,19 @@ public final class DonateEmeraldsBehavior extends VillagerStateMachineBehavior {
         return RandomUtil.chance(chance);
     }
 
-    private int computeComfort(@Nonnull BaseVillager donor) {
-        double charisma = donor.getGenetics().getGeneValue(GeneType.CHARISMA);
-        return DonationAmountCalculator.comfort(charisma, this.config.baseComfort(), this.config.comfortImpact(), this.config.floor());
-    }
-
     private StagedStep<BaseVillager> createControlStep() {
         return StagedStep.<BaseVillager>builder()
                 .name("DonateEmeraldsBehavior")
-                .initialStage(Stage.SELECT_RECIPIENT)
+                .initialStage(Stage.APPROACH)
                 .stageStepMap(Map.of(
-                        Stage.SELECT_RECIPIENT, this::selectRecipient,
                         Stage.APPROACH, StayCloseStep.<BaseVillager>builder()
                                 .closeEnoughDistance(CLOSE_ENOUGH_DISTANCE)
                                 .navigateStep(NavigateToTargetStep.<BaseVillager>builder()
                                         .navigationType(NavigationType.WALK)
                                         .completionDistance(NAVIGATION_COMPLETION_DISTANCE)
-                                        .unreachableTransition(Stage.WALK_AWAY)
                                         .build())
                                 .actionStep(this::onArrivedAtRecipient)
                                 .timeoutTicks(APPROACH_TIMEOUT_TICKS)
-                                .timeoutTransition(Stage.WALK_AWAY)
                                 .build(),
                         Stage.GIFT, this::gift,
                         Stage.WALK_AWAY, this::walkAway
@@ -131,53 +130,27 @@ public final class DonateEmeraldsBehavior extends VillagerStateMachineBehavior {
                 .build();
     }
 
-    private StepResult selectRecipient(@Nonnull BehaviorContext<BaseVillager> context) {
-        BaseVillager donor = context.getInitiator().getMinecraftEntity();
-        int comfort = this.computeComfort(donor);
-
-        BaseVillager recipient = this.scanner.findNeediest(donor, this.config.floor(), this.config.minDonation(), comfort)
-                .orElse(null);
-        if (recipient == null) {
-            return StepResult.complete();
-        }
-
-        this.pendingRecipient = recipient;
-        context.setState(BehaviorStateType.TARGET, TargetState.of(Targetable.fromEntity(recipient)));
-        donor.setHeldItem(new ItemStack(Items.EMERALD));
-
-        return StepResult.transition(Stage.APPROACH);
-    }
-
     private StepResult onArrivedAtRecipient(@Nonnull BehaviorContext<BaseVillager> context) {
         return StepResult.transition(Stage.GIFT);
     }
 
     private StepResult gift(@Nonnull BehaviorContext<BaseVillager> context) {
         BaseVillager donor = context.getInitiator().getMinecraftEntity();
-        BaseVillager recipient = this.pendingRecipient;
-        if (recipient == null || !recipient.isAlive() || recipient.isRemoved()) {
-            return StepResult.transition(Stage.WALK_AWAY);
+        BaseVillager selectedRecipient = this.recipient;
+        // Someone may have lifted the recipient above the floor, or the donor may have spent its reserve, since the approach began
+        if (selectedRecipient == null || !this.scanner.isEligibleRecipient(donor, selectedRecipient)) {
+            return StepResult.fail("recipient_ineligible");
         }
 
-        int recipientBalance = this.wallet.getBalance(recipient);
-        if (recipientBalance >= this.config.floor()) {
-            // Someone beat us to the floor between approach and arrival
-            return StepResult.transition(Stage.WALK_AWAY);
-        }
-
-        int comfort = this.computeComfort(donor);
-        int donorBalance = this.wallet.getBalance(donor);
-        int cap = DonationAmountCalculator.cap(this.config.floor(), recipientBalance, donorBalance, comfort);
-        if (cap < this.config.minDonation()) {
-            return StepResult.transition(Stage.WALK_AWAY);
-        }
-
+        int cap = DonationAmountCalculator.cap(this.config.floor(), this.wallet.getBalance(selectedRecipient),
+                this.wallet.getBalance(donor), this.scanner.comfortOf(donor));
         int amount = DonationAmountCalculator.pick(cap, this.config.minDonation());
-        this.wallet.transfer(donor, recipient, amount);
-        this.presenter.presentGift(donor, recipient, amount, donor.level().getGameTime());
+        this.wallet.transfer(donor, selectedRecipient, amount);
+        context.reportEffectCommitted();
+        this.presenter.presentGift(donor, selectedRecipient, amount, donor.level().getGameTime());
 
         BehaviorOutcome outcome = BehaviorOutcome.forDeed(WorldEventType.EMERALDS_DONATED, null);
-        outcome.recordSocialOutcome(recipient.getUUID(), null, EventOutcome.SUCCESS, amount + " emeralds", null);
+        outcome.recordSocialOutcome(selectedRecipient.getUUID(), null, EventOutcome.SUCCESS, amount + " emeralds", null);
         outcome.putDetailField("count", String.valueOf(amount));
         context.declarePrimaryDeed(outcome);
 
@@ -187,7 +160,6 @@ public final class DonateEmeraldsBehavior extends VillagerStateMachineBehavior {
     private StepResult walkAway(@Nonnull BehaviorContext<BaseVillager> context) {
         BaseVillager donor = context.getInitiator().getMinecraftEntity();
         donor.clearHeldItem();
-        this.pendingRecipient = null;
         return StepResult.complete();
     }
 

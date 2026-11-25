@@ -5,6 +5,7 @@ import dagger.Provides;
 import dagger.multibindings.IntoSet;
 import dagger.multibindings.Multibinds;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.trading.PartnerScanner;
+import dev.breezes.settlements.application.ai.inference.InferenceCapability;
 import dev.breezes.settlements.application.ai.inference.InferenceGate;
 import dev.breezes.settlements.application.ai.sensors.BlockResource;
 import dev.breezes.settlements.application.ai.sensors.BlockResourceSensor;
@@ -34,14 +35,14 @@ import java.util.Set;
 public abstract class SensorCatalogModule {
 
     /**
-     * Sensors that run regardless of the SIS kill-switch.
+     * Sensors that run whether the MONOLOGUE capability is on.
      */
     @Multibinds
     @BaseLane
     abstract Set<VillagerSensorFactory> baseVillagerSensorFactories();
 
     /**
-     * Sensors that only make sense with the SIS cognition lane on. The set is empty, and the
+     * Sensors that only make sense while the MONOLOGUE capability is on. The set is empty, and the
      * declaration is kept so the lane stays a wiring seam rather than something a future
      * cognition sensor has to re-introduce.
      */
@@ -98,19 +99,19 @@ public abstract class SensorCatalogModule {
 
     /**
      * The effective sensor set {@link dev.breezes.settlements.application.ai.brain.VillagerBrain}
-     * consumes — always the base lane, plus the cognition lane only when {@link InferenceGate} is
-     * on. This is the sole unqualified {@code Set<VillagerSensorFactory>} binding; every consumer
+     * consumes — always the base lane, plus the cognition lane only when {@link InferenceGate} has
+     * MONOLOGUE on. This is the sole unqualified {@code Set<VillagerSensorFactory>} binding; every consumer
      * injects it directly and never sees the {@link BaseLane}/{@link CognitionScoped} split.
      * <p>
-     * The gate is a load-time snapshot (restart-only application), so this merge is effectively
-     * computed once per server session despite running on every villager's brain initialization.
+     * The gate is fixed for the server session, so the merge result is the same for every villager's brain
+     * initialization.
      */
     @Provides
     @ServerScope
     static Set<VillagerSensorFactory> villagerSensorFactories(@BaseLane Set<VillagerSensorFactory> baseFactories,
                                                               @CognitionScoped Set<VillagerSensorFactory> cognitionFactories,
                                                               InferenceGate inferenceGate) {
-        if (!inferenceGate.isEnabled()) {
+        if (!inferenceGate.isEnabled(InferenceCapability.MONOLOGUE)) {
             return baseFactories;
         }
 

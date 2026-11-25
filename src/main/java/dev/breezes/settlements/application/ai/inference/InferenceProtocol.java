@@ -9,6 +9,6 @@ import lombok.AllArgsConstructor;
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public final class InferenceProtocol {
 
-    public static final int VERSION = 1;
+    public static final int VERSION = 4;
 
 }

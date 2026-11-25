@@ -53,7 +53,7 @@ public class RingBellBehavior extends VillagerStateMachineBehavior {
 
     public RingBellBehavior(@Nonnull RingBellConfig config,
                             @Nonnull BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support);
+        super(log, support);
 
         this.nearbyBellExistsCondition = new NearbyBlockExistsCondition<>(config.scanRangeHorizontal(), config.scanRangeVertical(),
                 Blocks.BELL, null, 1);

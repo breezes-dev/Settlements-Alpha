@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * is independent of the context's root level and appenders, and nothing it captures reaches them.
  * At most one capture may be open for a logger name at a time.
  */
-final class CapturedLog4jEvents implements AutoCloseable {
+public final class CapturedLog4jEvents implements AutoCloseable {
 
     private final LoggerContext context;
     private final String loggerName;
@@ -38,7 +38,7 @@ final class CapturedLog4jEvents implements AutoCloseable {
     /**
      * Starts recording the events of the named logger.
      */
-    static CapturedLog4jEvents forLogger(String loggerName) {
+    public static CapturedLog4jEvents forLogger(String loggerName) {
         LoggerContext context = LoggerContext.getContext(false);
         Configuration configuration = context.getConfiguration();
 
@@ -64,7 +64,7 @@ final class CapturedLog4jEvents implements AutoCloseable {
     /**
      * Returns the one event recorded so far, failing the test unless exactly one was.
      */
-    LogEvent single() {
+    public LogEvent single() {
         assertEquals(1, this.appender.events.size(), "recorded events");
         return this.appender.events.getFirst();
     }

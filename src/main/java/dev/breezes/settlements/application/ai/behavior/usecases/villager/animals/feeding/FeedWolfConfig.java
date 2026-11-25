@@ -1,8 +1,5 @@
 package dev.breezes.settlements.application.ai.behavior.usecases.villager.animals.feeding;
 
-import dev.breezes.settlements.application.ai.behavior.runtime.timing.BehaviorTimingConfig;
-import dev.breezes.settlements.application.config.constants.BehaviorConfigConstants;
-import dev.breezes.settlements.application.config.validation.BehaviorCooldownValidator;
 import dev.breezes.settlements.infrastructure.config.annotations.BehaviorConfig;
 import dev.breezes.settlements.infrastructure.config.annotations.ConfigurationType;
 import dev.breezes.settlements.infrastructure.config.annotations.floats.FloatConfig;
@@ -10,38 +7,6 @@ import dev.breezes.settlements.infrastructure.config.annotations.integers.Intege
 
 @BehaviorConfig(name = "feed_wolf", type = ConfigurationType.BEHAVIOR)
 public record FeedWolfConfig(
-        @IntegerConfig(
-                type = ConfigurationType.BEHAVIOR,
-                identifier = BehaviorConfigConstants.PRECONDITION_CHECK_COOLDOWN_MIN_IDENTIFIER,
-                description = BehaviorConfigConstants.PRECONDITION_CHECK_COOLDOWN_MIN_DESCRIPTION,
-                defaultValue = 10,
-                min = 1)
-        int preconditionCheckCooldownMin,
-
-        @IntegerConfig(
-                type = ConfigurationType.BEHAVIOR,
-                identifier = BehaviorConfigConstants.PRECONDITION_CHECK_COOLDOWN_MAX_IDENTIFIER,
-                description = BehaviorConfigConstants.PRECONDITION_CHECK_COOLDOWN_MAX_DESCRIPTION,
-                defaultValue = 20,
-                min = 1)
-        int preconditionCheckCooldownMax,
-
-        @IntegerConfig(
-                type = ConfigurationType.BEHAVIOR,
-                identifier = BehaviorConfigConstants.BEHAVIOR_COOLDOWN_MIN_IDENTIFIER,
-                description = BehaviorConfigConstants.BEHAVIOR_COOLDOWN_MIN_DESCRIPTION,
-                defaultValue = 30,
-                min = 1)
-        int behaviorCooldownMin,
-
-        @IntegerConfig(
-                type = ConfigurationType.BEHAVIOR,
-                identifier = BehaviorConfigConstants.BEHAVIOR_COOLDOWN_MAX_IDENTIFIER,
-                description = BehaviorConfigConstants.BEHAVIOR_COOLDOWN_MAX_DESCRIPTION,
-                defaultValue = 120,
-                min = 1)
-        int behaviorCooldownMax,
-
         @IntegerConfig(
                 type = ConfigurationType.BEHAVIOR,
                 identifier = "scan_range_horizontal",
@@ -68,11 +33,6 @@ public record FeedWolfConfig(
                 min = 0.5f,
                 max = 20.0f)
         float healAmount
-) implements BehaviorTimingConfig {
-
-    public FeedWolfConfig {
-        BehaviorCooldownValidator.validateRanges(preconditionCheckCooldownMin, preconditionCheckCooldownMax,
-                behaviorCooldownMin, behaviorCooldownMax);
-    }
+) {
 
 }

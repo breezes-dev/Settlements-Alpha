@@ -75,10 +75,7 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
                                      @Nonnull CourtshipChoreographyLibrary choreographyLibrary,
                                      @Nonnull CourtshipSelfMemoryRecorder selfMemoryRecorder,
                                      @Nonnull SettlementMembershipService membershipService) {
-        super(log,
-                config.createPreconditionCheckCooldownTickable(),
-                config.createBehaviorCooldownTickable(),
-                support);
+        super(log, support);
         this.config = config;
         this.sessionRegistry = sessionRegistry;
         this.bedReservationService = bedReservationService;

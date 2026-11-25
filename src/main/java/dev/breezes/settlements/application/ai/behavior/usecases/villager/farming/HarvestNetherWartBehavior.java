@@ -73,11 +73,7 @@ public class HarvestNetherWartBehavior extends VillagerStateMachineBehavior {
 
     public HarvestNetherWartBehavior(@Nonnull HarvestNetherWartConfig config,
                                      @Nonnull BehaviorSupport support) {
-        super(log,
-                config.createPreconditionCheckCooldownTickable(),
-                config.createBehaviorCooldownTickable(),
-                support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
         this.config = config;
         this.targetResolver = support.getBlockMemoryTargetResolver();
         this.netherWartMatcher = BlockMatchers.HARVESTABLE_NETHER_WART;

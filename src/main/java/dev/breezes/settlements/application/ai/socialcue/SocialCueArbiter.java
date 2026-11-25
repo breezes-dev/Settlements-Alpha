@@ -3,10 +3,11 @@ package dev.breezes.settlements.application.ai.socialcue;
 import dev.breezes.settlements.application.ai.dialogue.Occasion;
 import dev.breezes.settlements.di.ServerScope;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorChannel;
-import dev.breezes.settlements.domain.ai.planning.DayPlan;
+import dev.breezes.settlements.domain.ai.schedule.IWeekCycleProvider;
 import dev.breezes.settlements.domain.ai.schedule.PlanDayType;
 import dev.breezes.settlements.domain.genetics.GeneType;
 import dev.breezes.settlements.domain.time.ClockTicks;
+import dev.breezes.settlements.domain.world.WorldCalendar;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import jakarta.inject.Inject;
 import lombok.AccessLevel;
@@ -49,6 +50,7 @@ public final class SocialCueArbiter {
     private final Set<SocialCueCatalogEntry> catalog;
     private final SocialCuePresenter presenter;
     private final SocialCueConfig socialCueConfig;
+    private final IWeekCycleProvider weekCycle;
 
     /**
      * Advances an active cue or attempts admission when an idle scan is due.
@@ -127,7 +129,7 @@ public final class SocialCueArbiter {
      * Attempts to admit the first eligible cue in catalog iteration order.
      */
     private void tryAdmit(BaseVillager villager, SocialCueRuntimeState runtimeState, long gameTime) {
-        Set<BehaviorChannel> occupiedChannels = villager.occupiedChannels();
+        Set<BehaviorChannel> occupiedChannels = villager.getSettlementsBrain().foregroundExecution().occupiedChannels();
 
         for (SocialCueCatalogEntry entry : this.catalog) {
             // Skip if this cue key is on per-key cooldown
@@ -186,8 +188,8 @@ public final class SocialCueArbiter {
     }
 
     private Occasion resolveCooldownOccasion(BaseVillager villager) {
-        DayPlan dayPlan = villager.getDayPlan();
-        if (dayPlan != null && dayPlan.getDayType() == PlanDayType.REST_DAY) {
+        long calendarDay = WorldCalendar.calendarDayOf(villager.level().getDayTime());
+        if (this.weekCycle.getDayType(calendarDay) == PlanDayType.REST_DAY) {
             return Occasion.REST_DAY;
         }
 

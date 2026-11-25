@@ -67,7 +67,7 @@ public class EatFoodBehavior extends VillagerStateMachineBehavior {
     private Tickable chewSoundTimer;
 
     public EatFoodBehavior(@Nonnull BehaviorSupport support, @Nonnull MealPresenter presenter) {
-        super(log, ClockTicks.seconds(10).asTickable(), ClockTicks.seconds(20).asTickable(), support);
+        super(log, support);
 
         this.presenter = presenter;
         this.selectedFood = null;
@@ -92,7 +92,7 @@ public class EatFoodBehavior extends VillagerStateMachineBehavior {
                 .withTickable(EATING_DURATION.asTickable())
                 .onStart(context -> {
                     BaseVillager villager = context.getInitiator().getMinecraftEntity();
-                    this.selectedFood = this.selectMeal(villager).orElse(null);
+                    this.selectedFood = selectMeal(villager.getSettlementsInventory()).orElse(null);
                     this.shouldConsume = this.selectedFood != null && this.eatingWouldHelp(villager);
 
                     if (this.selectedFood != null) {
@@ -186,17 +186,16 @@ public class EatFoodBehavior extends VillagerStateMachineBehavior {
         villagerHead.displayParticles(ParticleTypes.HAPPY_VILLAGER, 6, 0.2, 0.2, 0.2, 0.01);
     }
 
-    private Optional<ItemStack> selectMeal(@Nonnull BaseVillager villager) {
-        VillagerInventory inventory = villager.getSettlementsInventory();
-        Optional<ItemStack> owned = this.findFirstFoodRepresentative(inventory);
-        if (owned.isPresent() || !inventory.requirementsBypassed()) {
-            return owned;
+    /**
+     * Selects one serving of the first food in the inventory. If none is held, returns fallback food when
+     * inventory requirements are bypassed, or empty otherwise.
+     */
+    public static Optional<ItemStack> selectMeal(@Nonnull VillagerInventory inventory) {
+        Optional<ItemStack> ownedFood = inventory.findFirst(stack -> stack.has(DataComponents.FOOD));
+        if (ownedFood.isPresent() || !inventory.requirementsBypassed()) {
+            return ownedFood;
         }
         return Optional.of(new ItemStack(CANONICAL_BYPASS_FOOD));
-    }
-
-    private Optional<ItemStack> findFirstFoodRepresentative(@Nonnull VillagerInventory inventory) {
-        return inventory.findFirst(stack -> stack.has(DataComponents.FOOD));
     }
 
 }

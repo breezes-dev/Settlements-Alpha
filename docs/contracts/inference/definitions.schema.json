@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://settlements.example/contracts/inference/definitions.schema.json",
+  "title": "Shared inference definitions",
+  "description": "Value shapes that more than one inference schema uses.",
+  "$defs": {
+    "int32": {
+      "type": "integer",
+      "minimum": -2147483648,
+      "maximum": 2147483647
+    },
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "registryId": {
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+    },
+    "position": {
+      "type": "array",
+      "prefixItems": [
+        {"$ref": "#/$defs/int32"},
+        {"$ref": "#/$defs/int32"},
+        {"$ref": "#/$defs/int32"}
+      ],
+      "items": false,
+      "minItems": 3
+    }
+  }
+}

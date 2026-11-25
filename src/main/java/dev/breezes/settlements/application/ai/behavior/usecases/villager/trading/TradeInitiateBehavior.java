@@ -29,11 +29,7 @@ import dev.breezes.settlements.domain.ai.navigation.NavigationType;
 import dev.breezes.settlements.domain.ai.worldevent.EventOutcome;
 import dev.breezes.settlements.domain.ai.worldevent.WorldEventType;
 import dev.breezes.settlements.domain.economy.catalog.TradeCatalogRegistry;
-import dev.breezes.settlements.domain.time.ClockTicks;
-import dev.breezes.settlements.domain.time.RandomRangeTickable;
-import dev.breezes.settlements.domain.time.Tickable;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
-import dev.breezes.settlements.shared.util.RandomUtil;
 import lombok.CustomLog;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
@@ -98,12 +94,7 @@ public final class TradeInitiateBehavior extends VillagerStateMachineBehavior {
                                  @Nonnull TradeSessionPresenter tradeSessionPresenter,
                                  @Nonnull PartnerScanner partnerScanner,
                                  @Nonnull NegotiationEngine negotiationEngine) {
-        super(log,
-                Tickable.staggered(ClockTicks.seconds(config.partnerScanIntervalSeconds())),
-                RandomRangeTickable.of(
-                        ClockTicks.seconds(config.initiateBehaviorCooldownSecondsMax()),
-                        ClockTicks.seconds(config.initiateBehaviorCooldownSecondsMin())),
-                support);
+        super(log, support);
         this.config = config;
 
         this.sessionRegistry = sessionRegistry;
@@ -147,11 +138,6 @@ public final class TradeInitiateBehavior extends VillagerStateMachineBehavior {
                 this.sessionRegistry.closeSession(session.getSessionId(), CloseReason.EXTERNAL_CANCEL);
             }
         });
-
-        // Store the cooldown in memory so it survives replacement of this behavior and applies after failed attempts.
-        ClockTicks cooldown = ClockTicks.seconds(RandomUtil.randomInt(this.config.initiateBehaviorCooldownSecondsMin(),
-                this.config.initiateBehaviorCooldownSecondsMax(), true));
-        villager.getSettlementsBrain().setMemory(MemoryTypeRegistry.TRADE_INITIATE_COOLDOWN, true, cooldown);
 
         this.pendingCandidate = null;
         this.activeDemand = null;

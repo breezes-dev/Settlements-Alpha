@@ -17,6 +17,7 @@ import dev.breezes.settlements.application.ai.behavior.workflow.steps.concrete.S
 import dev.breezes.settlements.bootstrap.registry.particles.ParticleRegistry;
 import dev.breezes.settlements.domain.ai.navigation.NavigationType;
 import dev.breezes.settlements.domain.time.ClockTicks;
+import dev.breezes.settlements.domain.time.ClockTicksRange;
 import dev.breezes.settlements.domain.time.RandomRangeTickable;
 import dev.breezes.settlements.domain.world.blocks.PhysicalBlock;
 import dev.breezes.settlements.domain.world.location.Location;
@@ -62,7 +63,7 @@ public class WolfWalkBehavior extends StateMachineBehavior<SettlementsWolf> {
     private int elapsedTicks;
 
     public WolfWalkBehavior(@Nonnull WolfWalkConfig config) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable());
+        super(log);
         this.config = config;
         this.elapsedTicks = 0;
 
@@ -128,9 +129,9 @@ public class WolfWalkBehavior extends StateMachineBehavior<SettlementsWolf> {
 
     private BehaviorStep<SettlementsWolf> createSniffStep() {
         return TimeBasedStep.<SettlementsWolf>builder()
-                .withTickable(RandomRangeTickable.of(
+                .withTickable(RandomRangeTickable.of(ClockTicksRange.between(
                         ClockTicks.seconds(this.config.sniffDurationMinSeconds()),
-                        ClockTicks.seconds(this.config.sniffDurationMaxSeconds())))
+                        ClockTicks.seconds(this.config.sniffDurationMaxSeconds()))))
                 .everyTick(this::lookAtTarget)
                 .everyTick(this::followMovingEntityTarget)
                 .onEnd(context -> this.shouldDig(context)
@@ -141,9 +142,9 @@ public class WolfWalkBehavior extends StateMachineBehavior<SettlementsWolf> {
 
     private BehaviorStep<SettlementsWolf> createDigStep() {
         return TimeBasedStep.<SettlementsWolf>builder()
-                .withTickable(RandomRangeTickable.of(
+                .withTickable(RandomRangeTickable.of(ClockTicksRange.between(
                         ClockTicks.seconds(this.config.digDurationMinSeconds()),
-                        ClockTicks.seconds(this.config.digDurationMaxSeconds())))
+                        ClockTicks.seconds(this.config.digDurationMaxSeconds()))))
                 .addPeriodicStep(DIG_EFFECT_INTERVAL_TICKS, this::playDigEffects)
                 .onEnd(ctx -> StepResult.transition(WolfWalkStage.PICK_TARGET))
                 .build();

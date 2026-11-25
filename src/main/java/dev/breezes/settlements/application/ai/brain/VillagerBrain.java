@@ -1,9 +1,17 @@
 package dev.breezes.settlements.application.ai.brain;
 
+import dev.breezes.settlements.application.ai.agenda.AgendaExecutionState;
+import dev.breezes.settlements.application.ai.execution.BehaviorCadenceFacts;
+import dev.breezes.settlements.application.ai.execution.ForegroundActionExecutionState;
+import dev.breezes.settlements.application.ai.planning.DailyPlanningState;
+import dev.breezes.settlements.application.ai.situational.SituationalIntentionState;
+import dev.breezes.settlements.application.ai.situational.SituationalProbeClocks;
 import dev.breezes.settlements.application.ai.threat.IThreatResponse;
 import dev.breezes.settlements.application.ai.threat.ThreatAssessmentState;
 import dev.breezes.settlements.bootstrap.registry.attachments.AttachmentRegistry;
+import dev.breezes.settlements.di.ServerComponent;
 import dev.breezes.settlements.di.SettlementsDagger;
+import dev.breezes.settlements.domain.ai.execution.ExecutionFeedbackLog;
 import dev.breezes.settlements.domain.ai.memory.MemoryAccess;
 import dev.breezes.settlements.domain.ai.memory.MemoryType;
 import dev.breezes.settlements.domain.ai.memory.SensedSiteReport;
@@ -12,6 +20,7 @@ import dev.breezes.settlements.domain.ai.sensors.ISensor;
 import dev.breezes.settlements.domain.ai.threat.ThreatVerdict;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
+import dev.breezes.settlements.shared.util.RandomUtil;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
@@ -28,6 +37,13 @@ public class VillagerBrain implements IVillagerBrain {
     private final BaseVillager villager;
     private final MemoryAccess access;
     private final ThreatAssessmentState threats;
+    private final BehaviorCadenceFacts cadenceFacts;
+    private final ForegroundActionExecutionState foregroundExecution;
+    private final AgendaExecutionState agendaExecution;
+    private final DailyPlanningState dailyPlanning;
+    private final SituationalIntentionState situationalIntentions;
+    private final SituationalProbeClocks situationalProbeClocks;
+    private final ExecutionFeedbackLog executionFeedback;
     private final ActivityArbiter activityArbiter;
 
     private List<ISensor<BaseVillager>> sensors;
@@ -36,6 +52,13 @@ public class VillagerBrain implements IVillagerBrain {
         this.villager = villager;
         this.access = new VillagerMemoryAccess(villager);
         this.threats = new ThreatAssessmentState();
+        this.cadenceFacts = new BehaviorCadenceFacts(RandomUtil.RANDOM);
+        this.foregroundExecution = new ForegroundActionExecutionState(this.cadenceFacts);
+        this.agendaExecution = new AgendaExecutionState(RandomUtil.RANDOM);
+        this.dailyPlanning = new DailyPlanningState();
+        this.situationalIntentions = new SituationalIntentionState();
+        this.situationalProbeClocks = new SituationalProbeClocks(RandomUtil.RANDOM);
+        this.executionFeedback = new ExecutionFeedbackLog();
         this.activityArbiter = new ActivityArbiter(villager);
         this.sensors = List.of();
     }
@@ -56,7 +79,13 @@ public class VillagerBrain implements IVillagerBrain {
 
     @Override
     public void preVanillaAiStep() {
-        SettlementsDagger.serverOrThrow().threatAssessor().tick(this.villager, this.threats);
+        ServerComponent server = SettlementsDagger.serverOrThrow();
+        server.threatAssessor().tick(this.villager, this.threats);
+        if (!this.villager.isBaby()) {
+            // Before the activity is derived, so it reads the bundle adopted this tick
+            Level level = this.villager.level();
+            server.dailyPlanningLifecycle().tick(this.villager, level.getGameTime(), level.getDayTime());
+        }
         // After the assessment, so the activity answers this tick's verdict
         this.activityArbiter.tick(Objects.requireNonNullElse(this.threats.verdict(), ThreatVerdict.HOLD));
     }
@@ -76,14 +105,47 @@ public class VillagerBrain implements IVillagerBrain {
     }
 
     @Override
+    public ForegroundActionExecutionState foregroundExecution() {
+        return this.foregroundExecution;
+    }
+
+    @Override
+    public AgendaExecutionState agendaExecution() {
+        return this.agendaExecution;
+    }
+
+    @Override
+    public DailyPlanningState dailyPlanning() {
+        return this.dailyPlanning;
+    }
+
+    @Override
+    public BehaviorCadenceFacts cadenceFacts() {
+        return this.cadenceFacts;
+    }
+
+    @Override
+    public SituationalIntentionState situationalIntentions() {
+        return this.situationalIntentions;
+    }
+
+    @Override
+    public SituationalProbeClocks situationalProbeClocks() {
+        return this.situationalProbeClocks;
+    }
+
+    @Override
+    public ExecutionFeedbackLog executionFeedback() {
+        return this.executionFeedback;
+    }
+
+    @Override
     public <T> Optional<T> getMemory(@Nonnull MemoryType<T> type) {
-        // No isDecaying() branch — the type itself knows where to read from.
         return type.read(this.access);
     }
 
     @Override
     public <T> void setMemory(@Nonnull MemoryType<T> type, @Nonnull T value) {
-        // DecayingSpatialMemoryType.write throws UnsupportedOperationException — correct by design.
         type.write(this.access, value);
     }
 
@@ -94,7 +156,6 @@ public class VillagerBrain implements IVillagerBrain {
 
     @Override
     public void clearMemory(@Nonnull MemoryType<?> type) {
-        // No isDecaying() branch, no cast — each impl clears from its own backing.
         type.clear(this.access);
     }
 
@@ -106,10 +167,8 @@ public class VillagerBrain implements IVillagerBrain {
     }
 
     /**
-     * Adapts {@link BaseVillager} to the {@link MemoryAccess} port.
-     * Vanilla operations delegate to {@code villager.getBrain()}; decaying operations
-     * read the {@code SETTLEMENTS_MEMORY_STORE} attachment. Dimension and tick are
-     * computed on demand so the adapter can be constructed once per brain.
+     * Exposes a villager's memory stores and current world context through {@link MemoryAccess}.
+     * World context queries reflect the villager's current level.
      */
     private static final class VillagerMemoryAccess implements MemoryAccess {
 
@@ -141,8 +200,6 @@ public class VillagerBrain implements IVillagerBrain {
 
         @Override
         public SettlementsMemoryStore decayingStore() {
-            // The attachment is transient (no serialization), so the store is always live
-            // during the server session.
             return this.villager.getData(AttachmentRegistry.SETTLEMENTS_MEMORY_STORE);
         }
 

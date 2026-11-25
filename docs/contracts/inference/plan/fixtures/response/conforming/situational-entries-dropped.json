@@ -1,0 +1,17 @@
+{
+  "villagerId": "00000000-0000-0000-0000-000000000001",
+  "plan": {
+    "sleep": {"bedtime": "21:00", "wakeTomorrow": "07:00"},
+    "agenda": [],
+    "situational": [
+      {"id": "ambient", "args": {"minutes": 30}},
+      {"id": "unknown_behavior"},
+      {"id": "fishing"},
+      {"id": "pet_animal", "args": {"targetTypes": {"include": ["example:horse"]}}},
+      {"id": "donate_emeralds", "args": {"targetTypes": {"include": ["example:cat"]}}},
+      {"id": "pet_animal", "args": {"targetTypes": {"include": ["cat"]}}},
+      {"id": "pet_animal", "reason": "Not today.", "args": {"targetTypes": {"include": []}}},
+      {"id": "pet_animal", "args": {"targetTypes": {"exclude": ["example:dog"]}}}
+    ]
+  }
+}

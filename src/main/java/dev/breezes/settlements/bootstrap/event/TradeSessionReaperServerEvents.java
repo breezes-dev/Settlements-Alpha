@@ -14,8 +14,8 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * <p>
  * Without this reaper a trade session orphaned by its initiator (the initiator panics, unloads, or
  * is interrupted before driving the session to a terminal phase) would never close. The responder's
- * TradeAcceptBehavior override mirrors that session forever, holding the PLAN_BEHAVIOR_ACTIVE lock
- * and freezing the villager until something force-stops the override.
+ * TradeAcceptBehavior run mirrors that session until its run ceiling, holding the FOREGROUND_ACTION_ACTIVE lock
+ * and freezing the villager until something stops the run.
  */
 @ServerScope
 @AllArgsConstructor(access = AccessLevel.PACKAGE, onConstructor_ = @Inject)

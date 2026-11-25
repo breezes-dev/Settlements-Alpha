@@ -55,7 +55,7 @@ public class WalkDogBehavior extends VillagerStateMachineBehavior {
     private boolean wolfFollowLockAcquired;
 
     public WalkDogBehavior(@Nonnull WalkDogConfig config, @Nonnull BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support);
+        super(log, support);
         this.config = config;
 
         this.preconditions.add(ICondition.named("HasValidWolfToWalk", this::hasValidWolfToWalk));

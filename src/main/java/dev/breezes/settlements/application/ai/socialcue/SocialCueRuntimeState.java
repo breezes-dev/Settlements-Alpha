@@ -11,89 +11,72 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Per-villager mutable state for the SocialCue lane. Mirrors {@code PlanRuntimeState}
- * but is intentionally much smaller: there is no planner, no futures, no queued arrivals.
- * <p>
- * Stores:
- * - The currently executing {@link SocialCue} and its progress counters.
- * - A global per-cue-key cooldown to prevent the same cue from firing back-to-back.
- * - A per-target cooldown so a lingering player is not waved at every cycle.
- * - A gaze slot consulted by {@code LookQueries} as the middle tier in the resolution order.
- * - The perception lane's per-villager {@code WorldEventBus} read position and observation buffer.
+ * Per-villager runtime state for social-cue arbitration and perception.
  */
 @Getter
 public final class SocialCueRuntimeState {
 
     @Nullable
     private SocialCue activeCue;
-    /**
-     * The catalog entry that produced {@link #activeCue}.
-     * Retained so the arbiter can invoke {@link SocialCueCatalogEntry#fireOnComplete}
-     * when the cue finishes without re-scanning the catalog.
-     */
     @Nullable
     private SocialCueCatalogEntry activeCueEntry;
     private int nextStepIndex;
     private long cueStartGameTime;
 
     /**
-     * Gaze target set by the active cue's {@link CueStep.Gaze} step.
-     * Null when no cue is active or the cue has not yet reached a gaze step.
+     * Target requested by the active cue's gaze step, or null when no target is set.
      */
     @Nullable
     private Location gazeLookTarget;
 
     /**
-     * Absolute game-tick at which each cue key may next be admitted.
-     * Key = cue key string; value = earliest admissible game-tick.
+     * Game tick at which each cue key's cooldown ends.
      */
     private final Map<String, Long> cueCooldowns;
 
     /**
-     * Absolute game-tick at which each entity target (by UUID) may next be greeted.
-     * Prevents wave-spam at a player standing still next to a villager.
+     * Game tick at which each target's cooldown ends, keyed by UUID.
      */
     private final Map<UUID, Long> targetCooldowns;
 
     /**
-     * Absolute game-tick at which this villager may next run a catalog admission scan.
-     * The arbiter throttles the scan because evaluating every cue's trigger each tick is wasted work
-     * while idle. Active-cue dispatch is never gated by this — only the admission scan. Zero means
-     * "scan on the next tick".
+     * Game tick at which the next catalog admission scan becomes due.
      */
     private long nextAdmissionScanTick;
 
     /**
-     * Absolute game-tick before which non-bypass cues are suppressed lane-wide, regardless of
-     * their own per-key cooldown so a villager cannot chain cues back-to-back.
-     * Only cues marked {@code bypassLaneRefractory} may still be admitted during this window.
+     * Game tick at which the lane-wide quiet period ends.
      */
     private long laneQuietUntil;
 
     /**
-     * WorldEventBus cursor. Stores the seq of the last event processed by this villager;
-     * a consumer drains only events with {@code seq > lastSeenSeq}.
-     * Initialized to 0; {@link #seedCursor} skips pre-load history from {@code WorldEventBus.currentSeq()}.
+     * Sequence cursor for the event log; initialized and reset to zero.
      */
     private long lastSeenSeq;
 
     /**
-     * Whether the per-villager random scan-phase offset has been seeded on the first idle tick.
-     * False until the arbiter calls {@link #markAdmissionScanInitialized()} so the one-time
-     * phase jitter is applied exactly once per villager lifetime (reset on {@link #reset()}).
+     * Whether the admission scan's initial phase is set.
      */
     private boolean admissionScanInitialized;
 
     /**
-     * Per-villager ring buffer holding the observations of one perception pass, between the
-     * gate that admits them and the promotion that consumes them.
+     * Buffer for observations collected during this villager's perception pass.
      */
     private final ObservationBuffer observationBuffer;
 
+    /**
+     * Creates state with the default observation buffer capacity.
+     */
     public SocialCueRuntimeState() {
         this(ObservationBuffer.DEFAULT_CAPACITY);
     }
 
+    /**
+     * Creates state with the supplied observation buffer capacity.
+     *
+     * @param observationBufferCapacity maximum observations held during a perception pass
+     * @throws IllegalArgumentException if observationBufferCapacity is not positive
+     */
     public SocialCueRuntimeState(int observationBufferCapacity) {
         this.cueCooldowns = new HashMap<>();
         this.targetCooldowns = new HashMap<>();
@@ -101,11 +84,20 @@ public final class SocialCueRuntimeState {
         this.reset();
     }
 
-
+    /**
+     * Returns whether a cue is active.
+     */
     public boolean isCueActive() {
         return this.activeCue != null;
     }
 
+    /**
+     * Starts a cue at the supplied simulation time, resetting its progress and gaze target.
+     *
+     * @param cue      cue to activate
+     * @param entry    catalog entry associated with the cue, or null when none applies
+     * @param gameTime simulation time when the cue starts, in ticks
+     */
     public void start(@Nonnull SocialCue cue, @Nullable SocialCueCatalogEntry entry, long gameTime) {
         this.activeCue = cue;
         this.activeCueEntry = entry;
@@ -114,16 +106,24 @@ public final class SocialCueRuntimeState {
         this.gazeLookTarget = null;
     }
 
+    /**
+     * Increments the index of the next cue step.
+     */
     public void advance() {
         this.nextStepIndex++;
     }
 
+    /**
+     * Sets or clears the gaze target.
+     *
+     * @param location target to store, or null to clear it
+     */
     public void setGazeLookTarget(@Nullable Location location) {
         this.gazeLookTarget = location;
     }
 
     /**
-     * Returns the catalog entry that produced the active cue, if any.
+     * Returns the active cue's catalog entry, or null when no catalog entry is associated with it.
      */
     @Nullable
     public SocialCueCatalogEntry getActiveCueEntry() {
@@ -131,22 +131,17 @@ public final class SocialCueRuntimeState {
     }
 
     /**
-     * Marks the admission-scan phase as initialized so the arbiter applies the one-time
-     * random phase offset exactly once per villager lifetime.
+     * Marks the admission scan's initial phase as set.
      */
     public void markAdmissionScanInitialized() {
         this.admissionScanInitialized = true;
     }
 
     /**
-     * Cancels the active cue without recording a per-key cooldown.
-     * <p>
-     * Used when external state makes the villager transiently unavailable for social cues (e.g.
-     * sleep). Recording a cooldown here would penalise the villager on wake-up — the cue was
-     * interrupted, not completed, so the social lane should be fully available immediately after
-     * the suppression condition lifts.
+     * Cancels the active cue without changing its per-key or per-target cooldowns.
      */
     public void cancelActiveCue() {
+        // Cancellation is an interruption, so it must not apply the cooldown reserved for completion
         this.activeCue = null;
         this.activeCueEntry = null;
         this.nextStepIndex = 0;
@@ -154,9 +149,10 @@ public final class SocialCueRuntimeState {
     }
 
     /**
-     * Finishes the active cue, records the per-key cooldown, and clears transient state.
-     * Uses the cue's own base cooldown; call {@link #finish(long, long)} to supply a
-     * jittered cooldown instead.
+     * Finishes the active cue using its base cooldown. Use {@link #finish(long, long)} to
+     * supply a different cooldown duration.
+     *
+     * @param gameTime current simulation time, in ticks
      */
     public void finish(long gameTime) {
         long baseCooldownTicks = this.activeCue != null ? this.activeCue.getCooldown().getTicks() : 0L;
@@ -164,11 +160,10 @@ public final class SocialCueRuntimeState {
     }
 
     /**
-     * Finishes the active cue with an explicit (e.g. CHA-weighted and jittered) cooldown
-     * rather than the cue's own base cooldown value, then clears the transient state.
+     * Finishes the active cue using the supplied cooldown duration. Records a cue cooldown only when a cue is active.
      *
-     * @param gameTime      the current game tick
-     * @param cooldownTicks the desynchronized cooldown to record for this cue key
+     * @param gameTime      current simulation time, in ticks
+     * @param cooldownTicks cooldown duration to record for the active cue, in ticks
      */
     public void finish(long gameTime, long cooldownTicks) {
         if (this.activeCue != null) {
@@ -183,66 +178,96 @@ public final class SocialCueRuntimeState {
         this.targetCooldowns.entrySet().removeIf(e -> e.getValue() <= gameTime);
     }
 
-
+    /**
+     * Returns whether the cue key is on cooldown at the given game time.
+     *
+     * @param cueKey   cue key to check
+     * @param gameTime current simulation time, in ticks
+     */
     public boolean isCueOnCooldown(String cueKey, long gameTime) {
         Long expiry = this.cueCooldowns.get(cueKey);
         return expiry != null && gameTime < expiry;
     }
 
+    /**
+     * Returns whether the target is on cooldown at the given game time.
+     *
+     * @param targetId target UUID to check
+     * @param gameTime current simulation time, in ticks
+     */
     public boolean isTargetOnCooldown(UUID targetId, long gameTime) {
         Long expiry = this.targetCooldowns.get(targetId);
         return expiry != null && gameTime < expiry;
     }
 
+    /**
+     * Starts a cooldown for the target at the given game time.
+     *
+     * @param targetId      target UUID
+     * @param gameTime      current simulation time, in ticks
+     * @param cooldownTicks cooldown duration, in ticks
+     */
     public void recordTargetGreeted(UUID targetId, long gameTime, long cooldownTicks) {
         this.targetCooldowns.put(targetId, gameTime + cooldownTicks);
     }
 
     /**
-     * Marks this villager's lane as quiet until the given absolute game-tick
+     * Sets the end of the lane-wide quiet period.
+     *
+     * @param tick exclusive end of the quiet period, in simulation ticks
      */
     public void markLaneQuietUntil(long tick) {
         this.laneQuietUntil = tick;
     }
 
+    /**
+     * Returns whether the given game time is before the end of the lane-wide quiet period.
+     */
     public boolean isLaneQuiet(long gameTime) {
         return gameTime < this.laneQuietUntil;
     }
 
     /**
-     * Starts the per-key cooldown for a cue that did not fire, without an active cue.
+     * Starts a per-key cooldown for a cue that did not fire, without changing the active cue.
+     *
+     * @param cueKey        cue key
+     * @param gameTime      current simulation time, in ticks
+     * @param cooldownTicks cooldown duration, in ticks
      */
     public void recordCueDeclined(String cueKey, long gameTime, long cooldownTicks) {
         this.cueCooldowns.put(cueKey, gameTime + cooldownTicks);
     }
 
     /**
-     * Records the absolute game-tick at which the next catalog admission scan becomes due.
-     * Called by the arbiter immediately before it runs a scan.
+     * Sets the game tick at which the next catalog admission scan becomes due.
+     *
+     * @param gameTick due game tick
      */
     public void scheduleNextAdmissionScan(long gameTick) {
         this.nextAdmissionScanTick = gameTick;
     }
 
-
     /**
-     * Seeds the cursor to the bus's current high-water mark.
-     * Call this when a villager first loads so it does not replay the entire
-     * pre-existing event history once the cursor gains a consumer.
+     * Sets the event sequence cursor. Events at or below this sequence are treated as already processed.
+     *
+     * @param currentBusSeq sequence cursor to store
      */
     public void seedCursor(long currentBusSeq) {
         this.lastSeenSeq = currentBusSeq;
     }
 
     /**
-     * Advances the cursor to {@code newSeq} after the perception pipeline has
-     * processed its delta. Always called with the highest seq observed in the
-     * current delta so the next tick's delta starts cleanly after it.
+     * Sets the event sequence cursor to the last sequence processed.
+     *
+     * @param newSeq last processed event sequence
      */
     public void advanceCursor(long newSeq) {
         this.lastSeenSeq = newSeq;
     }
 
+    /**
+     * Resets cue execution, cooldowns, admission timing, and the event cursor.
+     */
     public void reset() {
         this.activeCue = null;
         this.activeCueEntry = null;

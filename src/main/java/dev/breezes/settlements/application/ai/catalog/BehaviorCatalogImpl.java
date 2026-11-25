@@ -3,22 +3,25 @@ package dev.breezes.settlements.application.ai.catalog;
 import dev.breezes.settlements.di.ServerScope;
 import dev.breezes.settlements.di.catalog.BehaviorCatalogEntry;
 import dev.breezes.settlements.domain.ai.behavior.contracts.IBehavior;
+import dev.breezes.settlements.domain.ai.catalog.BehaviorCreationRequest;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorDisplayMetadata;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorKey;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorPlanningMetadata;
 import dev.breezes.settlements.domain.ai.catalog.IBehaviorCatalog;
+import dev.breezes.settlements.domain.ai.planning.invocation.AmbientInvocation;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.time.GameTicks;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import jakarta.inject.Inject;
 import lombok.CustomLog;
+import org.apache.commons.lang3.Validate;
 
 import javax.annotation.Nonnull;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @ServerScope
@@ -26,17 +29,14 @@ import java.util.stream.Collectors;
 public class BehaviorCatalogImpl implements IBehaviorCatalog {
 
     /**
-     * Safety margin applied to {@link BehaviorPlanningMetadata#getEstimatedDuration()} (in-game
-     * {@link GameTicks}) once converted to wall-clock {@link ClockTicks}, before comparing against
-     * {@link BehaviorPlanningMetadata#getMaxRunDuration()} (already wall-clock). See
-     * {@link #validateRunDurationCeiling} for why this is a loose sanity check rather than a hard
-     * invariant.
+     * Safety margin for the run-duration warning, applied to the estimated duration after conversion from
+     * {@link GameTicks} to {@link ClockTicks}.
      */
     private static final int MAX_RUN_DURATION_SAFETY_FACTOR = 2;
 
     private final Map<BehaviorKey, BehaviorPlanningMetadata> descriptors;
     private final Map<BehaviorKey, BehaviorDisplayMetadata> displayInfos;
-    private final Map<BehaviorKey, Supplier<IBehavior<BaseVillager>>> factories;
+    private final Map<BehaviorKey, Function<BehaviorCreationRequest, IBehavior<BaseVillager>>> factories;
 
     @Inject
     BehaviorCatalogImpl(Set<BehaviorCatalogEntry> entries) {
@@ -47,26 +47,23 @@ public class BehaviorCatalogImpl implements IBehaviorCatalog {
         this.factories = entries.stream()
                 .collect(Collectors.toUnmodifiableMap(e -> e.descriptor().getKey(), BehaviorCatalogEntry::factory));
 
+        // Ambient time and catalog behaviors share the invocation id namespace, so their ids must not collide.
+        Validate.isTrue(!this.descriptors.containsKey(BehaviorKey.of(AmbientInvocation.ID)),
+                "Behavior key '%s' is reserved for ambient invocations and cannot name a catalog behavior",
+                AmbientInvocation.ID);
         this.descriptors.values().forEach(BehaviorCatalogImpl::validateRunDurationCeiling);
     }
 
     /**
-     * Warns when a behavior's {@code maxRunDuration} looks implausibly short next to its
-     * {@code estimatedDuration}. The two fields live on different clocks — {@link GameTicks} tracks
-     * the Minecraft day cycle, {@link ClockTicks} tracks real elapsed time — so estimatedDuration is
-     * converted to ClockTicks via {@link GameTicks#asClockTicks()} before comparing; comparing the
-     * raw values directly would silently compare the wrong units.
-     * <p>
-     * This is a non-fatal sanity check, not an enforced invariant: estimatedDuration is a coarse
-     * prompt-line hint rather than a per-behavior calibrated worst-case figure, so an occasional
-     * warning on a behavior whose real-world worst case is already known to be safely under its
-     * ceiling is expected and should be triaged case by case rather than silenced generically.
+     * Warns when a behavior's maximum run duration is below its estimated duration in clock ticks multiplied by
+     * {@link #MAX_RUN_DURATION_SAFETY_FACTOR}. Does not reject the descriptor.
      */
     private static void validateRunDurationCeiling(@Nonnull BehaviorPlanningMetadata descriptor) {
         int estimatedAsWallClockTicks = descriptor.getEstimatedDuration().asClockTicks().getTicksAsInt();
         int maxRunDurationTicks = descriptor.getMaxRunDuration().getTicksAsInt();
         int minimumPlausibleTicks = estimatedAsWallClockTicks * MAX_RUN_DURATION_SAFETY_FACTOR;
 
+        // Estimates are planning hints, not worst-case bounds, so warnings need case-by-case investigation.
         if (maxRunDurationTicks < minimumPlausibleTicks) {
             log.warn("Behavior '{}' has maxRunDuration ({} ticks) shorter than {}x its wall-clock-converted "
                             + "estimatedDuration ({} ticks) — it may be force-stopped mid-run on a typical execution",
@@ -85,12 +82,13 @@ public class BehaviorCatalogImpl implements IBehaviorCatalog {
     }
 
     @Override
-    public Optional<IBehavior<BaseVillager>> createBehavior(BehaviorKey key) {
-        Supplier<IBehavior<BaseVillager>> factory = this.factories.get(key);
+    public Optional<IBehavior<BaseVillager>> createBehavior(BehaviorCreationRequest request) {
+        Function<BehaviorCreationRequest, IBehavior<BaseVillager>> factory =
+                this.factories.get(request.invocation().behaviorKey());
         if (factory == null) {
             return Optional.empty();
         }
-        return Optional.of(factory.get());
+        return Optional.of(factory.apply(request));
     }
 
     @Override

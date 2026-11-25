@@ -1,5 +1,7 @@
 package dev.breezes.settlements.domain.ai.schedule;
 
+import dev.breezes.settlements.domain.ai.catalog.BehaviorCategory;
+import dev.breezes.settlements.domain.ai.catalog.WorkIntensity;
 import dev.breezes.settlements.domain.entities.VillagerProfessionKey;
 import lombok.Builder;
 
@@ -20,7 +22,6 @@ public record RestDayPolicy(
         float heavyWorkMultiplier,
         float lightWorkMultiplier,
         float socialMultiplier,
-        float selfCareMultiplier,
         float leisureMultiplier
 ) {
 
@@ -30,7 +31,6 @@ public record RestDayPolicy(
                     .heavyWorkMultiplier(0.0F)
                     .lightWorkMultiplier(0.0F)
                     .socialMultiplier(1.3F)
-                    .selfCareMultiplier(1.5F)
                     .leisureMultiplier(2.0F)
                     .build()),
             Map.entry(VillagerProfessionKey.NONE, RestDayPolicy.builder()
@@ -38,7 +38,6 @@ public record RestDayPolicy(
                     .heavyWorkMultiplier(0.0F)
                     .lightWorkMultiplier(0.0F)
                     .socialMultiplier(2.0F)
-                    .selfCareMultiplier(1.3F)
                     .leisureMultiplier(1.5F)
                     .build())
     );
@@ -51,9 +50,25 @@ public record RestDayPolicy(
                 .heavyWorkMultiplier(0.1F)
                 .lightWorkMultiplier(0.3F)
                 .socialMultiplier(1.5F)
-                .selfCareMultiplier(1.3F)
                 .leisureMultiplier(1.8F)
                 .build());
+    }
+
+    /**
+     * Returns the multiplier this policy applies to a behavior of the category and intensity. Work scales by its
+     * intensity, and work with no intensity and combat are suppressed.
+     */
+    public double multiplierFor(BehaviorCategory category, WorkIntensity intensity) {
+        return switch (category) {
+            case WORK -> switch (intensity) {
+                case HEAVY -> this.heavyWorkMultiplier;
+                case LIGHT -> this.lightWorkMultiplier;
+                case NONE -> 0.0D;
+            };
+            case SOCIAL -> this.socialMultiplier;
+            case LEISURE -> this.leisureMultiplier;
+            case COMBAT -> 0.0D;
+        };
     }
 
     public static List<RestDayPolicy> defaultPolicies() {

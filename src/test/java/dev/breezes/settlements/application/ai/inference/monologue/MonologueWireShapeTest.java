@@ -9,6 +9,9 @@ import dev.breezes.settlements.application.ai.dialogue.Occasion;
 import dev.breezes.settlements.application.ai.inference.HttpInferenceTransport;
 import dev.breezes.settlements.application.ai.inference.InferenceCapability;
 import dev.breezes.settlements.application.ai.inference.InferenceConfig;
+import dev.breezes.settlements.application.ai.inference.grounding.Anchors;
+import dev.breezes.settlements.application.ai.inference.grounding.PersonaBundle;
+import dev.breezes.settlements.application.ai.inference.grounding.Snapshot;
 import dev.breezes.settlements.domain.genetics.GeneSignal;
 import dev.breezes.settlements.domain.genetics.GeneType;
 import org.junit.jupiter.api.AfterEach;
@@ -33,6 +36,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MonologueWireShapeTest {
 
     private static final Gson GSON = new Gson();
+    private static final UUID REQUEST_ID = new UUID(0L, 1L);
+    private static final String LOCALE = "fr_fr";
     private HttpInferenceTransport transport;
 
     @AfterEach
@@ -49,19 +54,23 @@ class MonologueWireShapeTest {
         MonologueBatchRequest payload = minimalBatchRequest(UUID.randomUUID());
 
         // Act
-        String json = this.transport.renderEnvelope(InferenceCapability.MONOLOGUE, payload, Duration.ofSeconds(30));
+        String json = this.transport.renderEnvelope(InferenceCapability.MONOLOGUE, REQUEST_ID, payload, Duration.ofSeconds(30));
         JsonObject envelope = JsonParser.parseString(json).getAsJsonObject();
 
-        // Assert — SIS RequestEnvelope only allows these five keys (extra="forbid")
+        // Assert — SIS RequestEnvelope only allows these six keys (extra="forbid")
         Set<String> actualKeys = envelope.keySet();
         assertTrue(actualKeys.contains("protocolVersion"), "protocolVersion must be present");
         assertTrue(actualKeys.contains("requestId"), "requestId must be present");
         assertTrue(actualKeys.contains("capability"), "capability must be present");
         assertTrue(actualKeys.contains("deadlineMillis"), "deadlineMillis must be present");
+        assertTrue(actualKeys.contains("locale"), "locale must be present");
         assertTrue(actualKeys.contains("payload"), "payload must be present");
         assertFalse(actualKeys.contains("deadlineSlackMillis"),
                 "deadlineSlackMillis must be absent — SIS extra=forbid rejects it");
-        assertEquals(5, actualKeys.size(), "Envelope must have exactly 5 keys");
+        assertEquals(6, actualKeys.size(), "Envelope must have exactly 6 keys");
+        assertEquals(REQUEST_ID.toString(), envelope.get("requestId").getAsString());
+        assertEquals(LOCALE, envelope.get("locale").getAsString());
+        assertFalse(envelope.getAsJsonObject("payload").has("locale"), "locale lives on the envelope, not the payload");
     }
 
     @Test
@@ -71,7 +80,7 @@ class MonologueWireShapeTest {
         MonologueBatchRequest payload = minimalBatchRequest(UUID.randomUUID());
 
         // Act
-        String json = this.transport.renderEnvelope(InferenceCapability.MONOLOGUE, payload, Duration.ofSeconds(30));
+        String json = this.transport.renderEnvelope(InferenceCapability.MONOLOGUE, REQUEST_ID, payload, Duration.ofSeconds(30));
         JsonObject envelope = JsonParser.parseString(json).getAsJsonObject();
 
         // Assert — Gson serializes enum by .name(); SIS expects the string "MONOLOGUE"
@@ -121,13 +130,16 @@ class MonologueWireShapeTest {
 
     @Test
     void persona_geneSignalsSerializeAsRawDimensionValuePairs() {
-        // Arrange — the mod ships raw gene signals, not pre-rendered adjectives; SIS owns phrasing.
+        // Arrange — the mod ships raw gene signals, SIS owns phrasing.
         this.transport = newTransport();
         UUID villagerId = UUID.randomUUID();
         PersonaBundle persona = PersonaBundle.builder()
                 .name("Aldric")
                 .profession("minecraft:farmer")
-                .geneSignal(new GeneSignal(GeneType.STRENGTH, 0.84))
+                .geneSignal(GeneSignal.builder()
+                        .dimension(GeneType.STRENGTH)
+                        .value(0.84)
+                        .build())
                 .anchors(Anchors.builder()
                         .body(new int[]{0, 64, 0})
                         .build())
@@ -207,7 +219,6 @@ class MonologueWireShapeTest {
                 .site("RIPE_MELON", List.of(new int[]{20, 60, 22}))
                 .build();
         MonologueBatchRequest payload = MonologueBatchRequest.builder()
-                .locale("en_us")
                 .villager(VillagerMonologueRequest.builder()
                         .villagerId(villagerId)
                         .persona(persona)
@@ -236,7 +247,7 @@ class MonologueWireShapeTest {
     }
 
     @Test
-    void persona_characterSketchAndSpeechStyleArePresentWhenSet() {
+    void persona_characterSketchIsPresentWhenSet() {
         // Arrange
         this.transport = newTransport();
         UUID villagerId = UUID.randomUUID();
@@ -244,7 +255,6 @@ class MonologueWireShapeTest {
                 .name("Aldric")
                 .profession("minecraft:farmer")
                 .characterSketch("A gruff blacksmith who keeps to himself.")
-                .speechStyle("gruff and terse")
                 .anchors(Anchors.builder()
                         .body(new int[]{0, 64, 0})
                         .build())
@@ -254,16 +264,14 @@ class MonologueWireShapeTest {
         // Act
         JsonObject personaJson = firstVillager(payload).getAsJsonObject("persona");
 
-        // Assert — wire keys must be exactly "characterSketch" and "speechStyle" (SIS camelCase aliases)
+        // Assert — wire key must be exactly "characterSketch" (SIS camelCase alias)
         assertTrue(personaJson.has("characterSketch"), "characterSketch must be present when set");
         assertEquals("A gruff blacksmith who keeps to himself.", personaJson.get("characterSketch").getAsString());
-        assertTrue(personaJson.has("speechStyle"), "speechStyle must be present when set");
-        assertEquals("gruff and terse", personaJson.get("speechStyle").getAsString());
     }
 
     @Test
-    void persona_characterSketchAndSpeechStyleAreOmittedWhenUnset() {
-        // Arrange — minimalBatchRequest's persona never sets characterSketch/speechStyle
+    void persona_characterSketchIsOmittedWhenUnset() {
+        // Arrange — minimalBatchRequest's persona never sets characterSketch
         this.transport = newTransport();
         UUID villagerId = UUID.randomUUID();
         MonologueBatchRequest payload = minimalBatchRequest(villagerId);
@@ -273,7 +281,6 @@ class MonologueWireShapeTest {
 
         // Assert — Gson omits null fields; SIS's "str | None" expects absence, not null
         assertFalse(personaJson.has("characterSketch"), "characterSketch must be omitted when unset");
-        assertFalse(personaJson.has("speechStyle"), "speechStyle must be omitted when unset");
     }
 
     @Test
@@ -292,7 +299,7 @@ class MonologueWireShapeTest {
     }
 
     private JsonObject firstVillager(MonologueBatchRequest payload) {
-        String json = this.transport.renderEnvelope(InferenceCapability.MONOLOGUE, payload, Duration.ofSeconds(30));
+        String json = this.transport.renderEnvelope(InferenceCapability.MONOLOGUE, REQUEST_ID, payload, Duration.ofSeconds(30));
         JsonObject envelope = JsonParser.parseString(json).getAsJsonObject();
         JsonArray villagers = envelope.getAsJsonObject("payload").getAsJsonArray("villagers");
         return villagers.get(0).getAsJsonObject();
@@ -314,7 +321,6 @@ class MonologueWireShapeTest {
 
     private static MonologueBatchRequest batchRequestWithPersona(UUID villagerId, PersonaBundle persona) {
         return MonologueBatchRequest.builder()
-                .locale("en_us")
                 .villager(VillagerMonologueRequest.builder()
                         .villagerId(villagerId)
                         .persona(persona)
@@ -328,7 +334,7 @@ class MonologueWireShapeTest {
     }
 
     private static HttpInferenceTransport newTransport() {
-        InferenceConfig config = new InferenceConfig(true, "http://localhost:9999", "", "en_us", 50);
+        InferenceConfig config = new InferenceConfig(true, "http://localhost:9999", "", LOCALE);
         return new HttpInferenceTransport(config);
     }
 

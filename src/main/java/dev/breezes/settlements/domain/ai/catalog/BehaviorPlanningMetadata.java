@@ -1,28 +1,24 @@
 package dev.breezes.settlements.domain.ai.catalog;
 
-import dev.breezes.settlements.domain.ai.planning.OpportunityRequirement;
+import dev.breezes.settlements.domain.ai.planning.invocation.InvocationUse;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.time.GameTicks;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Singular;
+import net.minecraft.tags.TagKey;
 
+import javax.annotation.Nullable;
 import java.util.Collections;
 import java.util.Set;
 
 /**
- * Metadata that describes a behavior to the planning system.
+ * Describes a catalog behavior: what it is, what it costs, and where a plan may use it.
  * <p>
- * Paired with a factory in the behavior catalog: the planning system queries descriptors
- * to filter and rank behaviors for inclusion in a {@link dev.breezes.settlements.domain.ai.planning.DayPlan};
- * the LLM planner serializes them via {@link #toPromptLine()} for the prompt's available-actions section.
+ * Which professions can use a behavior is declared in {@link ProfessionBehaviorPool}, not here.
  * <p>
- * This class is profession-agnostic. Which professions can use a behavior is declared in
- * {@link ProfessionBehaviorPool}, not here. The catalog is a library of capabilities;
- * the pool is the job description that references them.
- * <p>
- * Behavior {@link #key}s must be stable — they are persisted inside serialized plans and
- * renaming a key will silently break existing saved plans.
+ * Behavior {@link #key}s must be stable: they are persisted inside serialized plans, and renaming a key breaks saved
+ * plans.
  */
 @Builder
 @Getter
@@ -43,20 +39,25 @@ public class BehaviorPlanningMetadata {
     @Singular
     private final Set<String> producedObservationHints;
 
-    /**
-     * Plan-time opportunity signals this behavior declares.
-     * Empty means "never down-weight" — most of the catalog carries no requirements.
-     * Evaluated before each plan generation by {@link dev.breezes.settlements.application.ai.planning.OpportunityForecaster}.
-     */
-    @Singular
-    private final Set<OpportunityRequirement> opportunities;
-
     private final GameTicks estimatedDuration;
 
     /**
-     * Per-behavior ceiling on real elapsed run time. When the plan runner's behavior-wide
-     * safety net reaches this duration the behavior is force-stopped and the slot skipped,
-     * so the villager's remaining day can continue. Expressed in {@link ClockTicks} (real
+     * Where a plan may name this behavior; empty means no plan names it. Uses say nothing about whether the mod also
+     * starts the behavior on its own.
+     */
+    @Singular
+    private final Set<InvocationUse> planUses;
+
+    /**
+     * A tag whose members, in the tag's registry (entity types, blocks, or items), are the target types a plan
+     * may name in a target filter for this behavior. Null means the behavior accepts no target filter.
+     */
+    @Nullable
+    private final TagKey<?> targetEligibilityTag;
+
+    /**
+     * Per-behavior ceiling on real elapsed run time. When a run of the behavior reaches this duration
+     * the foreground executor force-stops it, so the villager's remaining day can continue. Expressed in {@link ClockTicks} (real
      * elapsed time) rather than {@link GameTicks} (in-game time) because the ceiling is
      * anchored to wall-clock feel, not to how fast the Minecraft day advances.
      * <p>
@@ -69,9 +70,6 @@ public class BehaviorPlanningMetadata {
     private final String preconditionSummary;
     private final boolean interruptible;
 
-    @Builder.Default
-    private final CooldownRange cooldown = CooldownRange.ofSeconds(1, 1);
-
     /**
      * Returns {@code true} if this behavior and {@code other} could run concurrently —
      * i.e. their required {@link BehaviorChannel} sets are disjoint.
@@ -82,7 +80,7 @@ public class BehaviorPlanningMetadata {
 
     /**
      * TODO: [agent] tune this
-     * Formats this descriptor as a single-line string for the LLM planner prompt's
+     * Formats this descriptor as a single-line string for the SIS planner's
      * available-actions section.
      * <p>
      * Format: {@code [INTENSITY_TAG] key — description (~N minutes)}

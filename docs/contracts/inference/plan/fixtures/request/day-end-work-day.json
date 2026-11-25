@@ -1,0 +1,215 @@
+{
+  "constraints": {
+    "maxAgendaBlocks": 12,
+    "maxRepeatSequenceLength": 6,
+    "maxWeightedChoices": 6,
+    "maxChoiceWeight": 50,
+    "maxSituationalIntentions": 12,
+    "maxReasonCodePoints": 200,
+    "longestLatenessMinutes": 90,
+    "shortestAmbientMinutes": 15,
+    "longestAmbientMinutes": 600,
+    "latestBedtime": "23:30",
+    "latestWakeTomorrow": "23:00",
+    "sleepOffsetRangeMinutes": 40,
+    "breakMinutes": 2
+  },
+  "villagers": [
+    {
+      "villagerId": "00000000-0000-0000-0000-000000000001",
+      "persona": {
+        "name": "Fixture Farmer",
+        "profession": "farmer",
+        "geneSignals": [
+          {"dimension": "STRENGTH", "value": 0.75},
+          {"dimension": "CONSTITUTION", "value": 0.5},
+          {"dimension": "AGILITY", "value": 0.25},
+          {"dimension": "INTELLIGENCE", "value": 0.125},
+          {"dimension": "WILL", "value": 0.625},
+          {"dimension": "CHARISMA", "value": 0.875}
+        ],
+        "characterSketch": "A patient farmer who likes animals.",
+        "facets": ["WAS_CURED"],
+        "anchors": {"body": [10, 64, -20], "jobSite": [12, 64, -18], "home": [8, 65, -25]}
+      },
+      "snapshot": {"sites": {"RIPE_MELON": [[14, 64, -16], [15, 64, -16]]}},
+      "dayType": "WORK_DAY",
+      "nominalWake": "07:00",
+      "observationCutoff": {"dayOffset": -1, "time": "21:10"},
+      "menu": [
+        {
+          "id": "chart_raiders",
+          "description": "Chart the raiders camped near the village.",
+          "category": "COMBAT",
+          "intensity": "HEAVY",
+          "estimatedMinutes": 30,
+          "uses": ["AGENDA"],
+          "parameters": {}
+        },
+        {
+          "id": "donate_emeralds",
+          "description": "Give emeralds to a neighbor in need.",
+          "category": "SOCIAL",
+          "intensity": "NONE",
+          "estimatedMinutes": 5,
+          "uses": ["SITUATIONAL"],
+          "parameters": {}
+        },
+        {
+          "id": "eat_food",
+          "description": "Eat a meal.",
+          "category": "LEISURE",
+          "intensity": "NONE",
+          "estimatedMinutes": 10,
+          "uses": ["AGENDA"],
+          "parameters": {}
+        },
+        {
+          "id": "fishing",
+          "description": "Fish at the nearest water.",
+          "category": "WORK",
+          "intensity": "LIGHT",
+          "estimatedMinutes": 45,
+          "uses": ["AGENDA"],
+          "parameters": {}
+        },
+        {
+          "id": "pet_animal",
+          "description": "Pet a nearby animal.",
+          "category": "LEISURE",
+          "intensity": "NONE",
+          "estimatedMinutes": 3,
+          "uses": ["SITUATIONAL"],
+          "parameters": {"targetTypes": {"vocabulary": ["example:cat", "example:dog", "example:parrot"]}}
+        }
+      ],
+      "recentOutcomes": [
+        {
+          "id": "fishing",
+          "origin": "PLANNED_BLOCK_ACTION",
+          "startedAt": {"dayOffset": -2, "time": "08:00"},
+          "endedAt": {"dayOffset": -2, "time": "09:45"},
+          "result": "COMPLETED"
+        },
+        {
+          "id": "smoke_meat",
+          "origin": "PLANNED_GAP_FILLING",
+          "endedAt": {"dayOffset": -2, "time": "10:00"},
+          "result": "UNRELATED_TO_PLAN"
+        },
+        {
+          "id": "pet_animal",
+          "origin": "SITUATIONAL",
+          "situationalTier": "OPPORTUNISTIC",
+          "endedAt": {"dayOffset": -2, "time": "10:20"},
+          "result": "NOT_FEASIBLE"
+        },
+        {
+          "id": "eat_food",
+          "origin": "PLANNED_BLOCK_ACTION",
+          "endedAt": {"dayOffset": -2, "time": "12:00"},
+          "result": "CROWDED_OUT"
+        },
+        {
+          "id": "fishing",
+          "origin": "PLANNED_GAP_FILLING",
+          "endedAt": {"dayOffset": -2, "time": "14:00"},
+          "result": "OVERRIDDEN"
+        },
+        {
+          "id": "chart_raiders",
+          "origin": "PLANNED_BLOCK_ACTION",
+          "endedAt": {"dayOffset": -2, "time": "17:00"},
+          "result": "OVERRIDDEN"
+        },
+        {
+          "id": "eat_food",
+          "origin": "PLANNED_BLOCK_ACTION",
+          "endedAt": {"dayOffset": -2, "time": "17:30"},
+          "result": "SCHEDULED_OUTSIDE_WAKING_HOURS"
+        },
+        {
+          "id": "fishing",
+          "origin": "PLANNED_BLOCK_ACTION",
+          "endedAt": {"dayOffset": -2, "time": "18:00"},
+          "result": "UNRELATED_TO_PLAN"
+        },
+        {
+          "id": "throw_potions",
+          "origin": "SITUATIONAL",
+          "situationalTier": "REACTIVE",
+          "endedAt": {"dayOffset": -2, "time": "18:30"},
+          "result": "UNRELATED_TO_PLAN"
+        },
+        {
+          "id": "repair_iron_golem",
+          "origin": "SITUATIONAL",
+          "situationalTier": "DUTY",
+          "startedAt": {"dayOffset": -2, "time": "19:00"},
+          "endedAt": {"dayOffset": -2, "time": "19:06"},
+          "result": "UNRELATED_TO_PLAN"
+        },
+        {
+          "id": "throw_potions",
+          "origin": "SITUATIONAL",
+          "situationalTier": "EMERGENCY",
+          "startedAt": {"dayOffset": -1, "time": "07:00"},
+          "endedAt": {"dayOffset": -1, "time": "07:30"},
+          "result": "UNRELATED_TO_PLAN"
+        },
+        {
+          "id": "fishing",
+          "origin": "PLANNED_BLOCK_ACTION",
+          "startedAt": {"dayOffset": -1, "time": "08:00"},
+          "endedAt": {"dayOffset": -1, "time": "12:30"},
+          "result": "CUT_SHORT"
+        },
+        {
+          "id": "fishing",
+          "origin": "PLANNED_GAP_FILLING",
+          "startedAt": {"dayOffset": -1, "time": "13:00"},
+          "endedAt": {"dayOffset": -1, "time": "13:12"},
+          "result": "OVERRIDDEN"
+        },
+        {
+          "id": "eat_food",
+          "origin": "PLANNED_BLOCK_ACTION",
+          "startedAt": {"dayOffset": -1, "time": "14:00"},
+          "endedAt": {"dayOffset": -1, "time": "14:03"},
+          "result": "OVERRIDDEN"
+        },
+        {
+          "id": "chart_raiders",
+          "origin": "PLANNED_BLOCK_ACTION",
+          "startedAt": {"dayOffset": -1, "time": "15:00"},
+          "endedAt": {"dayOffset": -1, "time": "15:24"},
+          "result": "OVERRIDDEN"
+        },
+        {
+          "id": "pet_animal",
+          "origin": "SITUATIONAL",
+          "situationalTier": "OPPORTUNISTIC",
+          "startedAt": {"dayOffset": -1, "time": "16:00"},
+          "endedAt": {"dayOffset": -1, "time": "15:00"},
+          "result": "UNRELATED_TO_PLAN"
+        },
+        {
+          "id": "fishing",
+          "origin": "PLANNED_GAP_FILLING",
+          "startedAt": {"dayOffset": -1, "time": "18:00"},
+          "endedAt": {"dayOffset": -1, "time": "18:54"},
+          "result": "UNRELATED_TO_PLAN"
+        }
+      ],
+      "demands": [
+        {"token": "c:foods", "shortfall": 4, "priority": 5},
+        {"token": "minecraft:bread", "shortfall": 2, "priority": 5},
+        {"token": "minecraft:wheat", "shortfall": 12, "priority": 2}
+      ],
+      "surplus": [
+        {"token": "minecraft:melon_slice", "sellable": 10, "dumpable": 3},
+        {"token": "minecraft:pumpkin", "sellable": 6, "dumpable": 0}
+      ]
+    }
+  ]
+}

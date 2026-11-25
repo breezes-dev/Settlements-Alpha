@@ -53,10 +53,18 @@ data
 available on the client; [P2](../standards/platform.md#p2--datapack-backed-registries-do-not-exist-on-the-client) owns
 that trap.
 
-**Live world and worker inputs.** Planning and resource-scanning workers consume snapshots captured on the server
-thread.
-Keep live-world access at that boundary; the [planning and sensing guide](behavior_system.md#opportunity-forecasting)
-explains the constraints. Moving work to a worker requires deciding what can be captured safely before dispatch.
+**Live world and worker inputs.** Heuristic day planning runs on the server thread. The server worker pools, defined
+in [ConcurrencyModule](../../src/main/java/dev/breezes/settlements/di/modules/server/ConcurrencyModule.java), run world
+scanning and settlement founding; they consume snapshots captured on the server thread. Keep live-world access at that
+boundary; the [sensing guide](behavior_system.md#sensors-the-read-side) shows the capture-then-match split. Moving work
+to a worker requires deciding what can be captured safely before dispatch.
+
+**SIS capabilities.** SIS use is switched in two layers in `inference.toml`: `[inference].enabled` is the master switch
+and needs `endpoint_base_url`, and each capability has its own `enabled` in its `capability_*` section.
+[InferenceGate](../../src/main/java/dev/breezes/settlements/application/ai/inference/InferenceGate.java) answers per
+capability, and every seam that depends on one asks it for that capability. The cognition systems (the perception
+pass, the event cursor, the world event bus reaper, and the cognition-scoped sensor and cue sets) follow MONOLOGUE, the
+only capability that reads what they produce, so PLAN or PERSONA alone wakes none of them.
 
 **Process, world, and connection lifetimes.** The [Dagger Guide](dagger_guide.md) owns graph construction, scope
 selection,
@@ -74,7 +82,7 @@ conventions.
 |---|---|
 | Dependency bindings, configs, packets, or graph lifecycle | [Dagger Guide](dagger_guide.md) |
 | Behavior registration, planning, sensors, or memory | [Behavior System](behavior_system.md) |
-| Day-plan execution, overrides, social cues, or vanilla activity arbitration | [Behavior Orchestration](behavior_orchestration.md) |
+| Planned and situational execution, social cues, or vanilla activity arbitration | [Behavior Orchestration](behavior_orchestration.md) |
 | Danger assessment, fighting, or fleeing | [Threat Response](threat_response.md) |
 | Datapack loaders and their validation boundaries | [Datapack System](datapack_system.md) |
 | Settlement records, founding, membership, or lifecycle | [Settlement Identity and Lifecycle](settlements.md) |

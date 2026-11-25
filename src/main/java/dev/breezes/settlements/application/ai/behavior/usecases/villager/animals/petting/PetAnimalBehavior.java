@@ -19,7 +19,9 @@ import dev.breezes.settlements.domain.ai.conditions.ICondition;
 import dev.breezes.settlements.domain.ai.navigation.NavigationType;
 import dev.breezes.settlements.domain.ai.worldevent.WorldEventType;
 import dev.breezes.settlements.domain.animation.AnimationArchetype;
+import dev.breezes.settlements.domain.tags.SettlementsEntityTypeTags;
 import dev.breezes.settlements.domain.time.ClockTicks;
+import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetReaction;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.Pettable;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import lombok.CustomLog;
@@ -47,21 +49,23 @@ public class PetAnimalBehavior extends VillagerStateMachineBehavior {
     }
 
     private final PetAnimalConfig config;
-    private final NearbyPettableExistsCondition nearbyPettableCondition;
 
     @Nullable
-    private LivingEntity cachedPet;
+    private final LivingEntity targetAnimal;
+    private boolean petLanded;
 
+    /**
+     * @param targetAnimal the animal the rule selected; the behavior never searches for another
+     */
     public PetAnimalBehavior(@Nonnull PetAnimalConfig config,
-                             @Nonnull BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support);
+                             @Nonnull BehaviorSupport support,
+                             @Nullable LivingEntity targetAnimal) {
+        super(log, support);
         this.config = config;
-        this.cachedPet = null;
+        this.targetAnimal = targetAnimal;
 
-        this.nearbyPettableCondition = new NearbyPettableExistsCondition(config.horizontalScanRange(), config.verticalScanRange());
-        this.preconditions.add(this.nearbyPettableCondition);
-        this.continueConditions.add(ICondition.named("CachedPetStillValid",
-                villager -> this.cachedPet != null && this.cachedPet.isAlive() && !this.cachedPet.isRemoved()));
+        this.preconditions.add(ICondition.named("Selected animal is pettable",
+                villager -> villager != null && this.targetAnimal != null && isPettable(this.targetAnimal, villager.level())));
 
         this.initializeStateMachine(this.createControlStep(), PetStage.END);
     }
@@ -84,11 +88,9 @@ public class PetAnimalBehavior extends VillagerStateMachineBehavior {
                 .navigateStep(NavigateToTargetStep.<BaseVillager>builder()
                         .navigationType(NavigationType.WALK)
                         .completionDistance(NAVIGATION_COMPLETION_DISTANCE)
-                        .unreachableTransition(PetStage.END)
                         .build())
                 .actionStep(ctx -> StepResult.transition(PetStage.PET))
                 .timeoutTicks(APPROACH_TIMEOUT.getTicksAsInt())
-                .timeoutTransition(PetStage.END)
                 .build();
     }
 
@@ -103,7 +105,9 @@ public class PetAnimalBehavior extends VillagerStateMachineBehavior {
                     this.performPet(ctx);
                     return StepResult.noOp();
                 })
-                .onEnd(ctx -> StepResult.transition(PetStage.END))
+                .onEnd(ctx -> this.petLanded
+                        ? StepResult.transition(PetStage.END)
+                        : StepResult.fail("no_pet_landed"))
                 .build();
     }
 
@@ -111,21 +115,32 @@ public class PetAnimalBehavior extends VillagerStateMachineBehavior {
     protected void onBehaviorStart(@Nonnull Level world,
                                    @Nonnull BaseVillager villager,
                                    @Nonnull BehaviorContext<BaseVillager> context) {
-        this.cachedPet = null;
+        this.petLanded = false;
 
-        if (!this.nearbyPettableCondition.test(villager)) {
-            this.requestStop("No pettable animals within range");
+        LivingEntity animal = this.targetAnimal;
+        if (animal == null) {
+            context.reportAttemptFailed();
+            this.requestStop("No animal was selected");
             return;
         }
 
-        this.cachedPet = this.nearbyPettableCondition.getTargets().stream().findFirst().orElse(null);
-        if (this.cachedPet == null) {
-            this.requestStop("Chosen pettable animal is null");
-            return;
+        context.setState(BehaviorStateType.TARGET, TargetState.of(Targetable.fromEntity(animal)));
+        context.setState(BehaviorStateType.LOOK_TARGET, LookState.ofEntity(animal));
+    }
+
+    @Override
+    protected boolean preTickGuard(int delta,
+                                   @Nonnull Level world,
+                                   @Nonnull BaseVillager villager,
+                                   @Nonnull BehaviorContext<BaseVillager> context) {
+        if (this.targetAnimal != null && isPettable(this.targetAnimal, world)) {
+            return true;
         }
 
-        context.setState(BehaviorStateType.TARGET, TargetState.of(Targetable.fromEntity(this.cachedPet)));
-        context.setState(BehaviorStateType.LOOK_TARGET, LookState.ofEntity(this.cachedPet));
+        if (!this.petLanded) {
+            context.reportAttemptFailed();
+        }
+        return false;
     }
 
     @Override
@@ -133,17 +148,31 @@ public class PetAnimalBehavior extends VillagerStateMachineBehavior {
         villager.setMotion(AnimationArchetype.NONE);
         villager.getNavigationManager().stop();
 
-        this.cachedPet = null;
+        this.petLanded = false;
+    }
+
+    /**
+     * Returns whether the animal is alive, in the level, and a member of the pettable tag.
+     */
+    public static boolean isPettable(@Nonnull LivingEntity animal, @Nonnull Level level) {
+        return animal.isAlive() && animal.level() == level && animal.getType().is(SettlementsEntityTypeTags.PETTABLE);
     }
 
     private void performPet(@Nonnull BehaviorContext<BaseVillager> context) {
-        if (this.cachedPet == null || !this.cachedPet.isAlive() || this.cachedPet.isRemoved()) {
+        LivingEntity animal = this.targetAnimal;
+        if (animal == null || !isPettable(animal, context.getLevel())) {
             return;
         }
 
-        // Every scanned target implements Pettable by construction of NearbyPettableExistsCondition.
-        ((Pettable) this.cachedPet).pet(context.getInitiator());
+        boolean landed = animal instanceof Pettable pettable
+                ? pettable.pet(context.getInitiator())
+                : PetReaction.triggerGeneric(animal);
+        if (!landed || this.petLanded) {
+            return;
+        }
 
+        this.petLanded = true;
+        context.reportEffectCommitted();
         BehaviorOutcome outcome = BehaviorOutcome.forDeed(WorldEventType.ANIMAL_PETTED, null);
         outcome.markSucceeded();
         context.declarePrimaryDeed(outcome);

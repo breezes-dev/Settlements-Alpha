@@ -27,8 +27,13 @@ public record EventPreconditions(
         SettlementFoundingKind founding
 ) {
 
-    public static final EventPreconditions NONE =
-            new EventPreconditions(Map.of(), Set.of(), Set.of(), 0, SettlementFoundingKind.ESTABLISHED);
+    public static final EventPreconditions NONE = builder()
+            .minTraitWeights(Map.of())
+            .requiredResourceTags(Set.of())
+            .requiredWaterFeatures(Set.of())
+            .minPopulation(0)
+            .founding(SettlementFoundingKind.ESTABLISHED)
+            .build();
 
     public EventPreconditions {
         minTraitWeights = minTraitWeights == null ? Map.of() : new LinkedHashMap<>(minTraitWeights);

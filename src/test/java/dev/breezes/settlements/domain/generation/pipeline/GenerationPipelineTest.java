@@ -2,10 +2,10 @@ package dev.breezes.settlements.domain.generation.pipeline;
 
 import dev.breezes.settlements.domain.common.BiomeId;
 import dev.breezes.settlements.domain.generation.building.BuildingRegistry;
+import dev.breezes.settlements.domain.generation.history.DrawnHistoryEvent;
 import dev.breezes.settlements.domain.generation.history.EventPreconditions;
 import dev.breezes.settlements.domain.generation.history.HistoryEventDefinition;
 import dev.breezes.settlements.domain.generation.history.HistoryEventRegistry;
-import dev.breezes.settlements.domain.generation.history.DrawnHistoryEvent;
 import dev.breezes.settlements.domain.generation.history.SettlementFoundingKind;
 import dev.breezes.settlements.domain.generation.model.GenerationResult;
 import dev.breezes.settlements.domain.generation.model.IntRange;
@@ -354,23 +354,26 @@ class GenerationPipelineTest {
                                                boolean roadFrontage,
                                                int width,
                                                int depth) {
-        return new BuildingDefinition(
-                id,
-                null,
-                affinities,
-                minimumRank,
-                priority,
-                IntRange.of(0, 4),
-                roadFrontage,
-                requiresResources,
-                Set.of(),
-                new BuildingFootprint(width, depth),
-                Set.of(),
-                List.of(),
-                List.of(),
-                null,
-                0
-        );
+        return BuildingDefinition.builder()
+                .id(id)
+                .displayInfo(null)
+                .traitAffinities(affinities)
+                .minimumRank(minimumRank)
+                .placementPriority(priority)
+                .zoneTierPreference(IntRange.of(0, 4))
+                .requiresRoadFrontage(roadFrontage)
+                .requiresResources(requiresResources)
+                .forbiddenResources(Set.of())
+                .footprint(BuildingFootprint.builder()
+                        .width(width)
+                        .depth(depth)
+                        .build())
+                .preferredTags(Set.of())
+                .proximityAffinities(List.of())
+                .globalAffinities(List.of())
+                .npcProfession(null)
+                .npcCount(0)
+                .build();
     }
 
     private static final class TestBuildingRegistry implements BuildingRegistry {

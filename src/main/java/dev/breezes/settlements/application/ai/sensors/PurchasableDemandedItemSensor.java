@@ -21,7 +21,7 @@ public final class PurchasableDemandedItemSensor extends AbstractSensor<BaseVill
     private final PartnerScanner partnerScanner;
 
     public PurchasableDemandedItemSensor(@Nonnull TradingConfig config, @Nonnull PartnerScanner partnerScanner) {
-        super(List.of(), Tickable.staggered(ClockTicks.seconds(config.partnerScanIntervalSeconds())));
+        super(List.of(), Tickable.staggered(ClockTicks.seconds(config.sellerScanIntervalSeconds())));
         this.partnerScanner = partnerScanner;
     }
 

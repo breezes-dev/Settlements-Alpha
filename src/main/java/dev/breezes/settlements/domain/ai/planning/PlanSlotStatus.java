@@ -3,10 +3,9 @@ package dev.breezes.settlements.domain.ai.planning;
 /**
  * Execution state of a single {@link PlanSlot}.
  * <p>
- * Normal transition: {@code PENDING → ACTIVE → COMPLETED}. A flexible slot may
- * move directly {@code PENDING → SKIPPED} when its behavior's preconditions fail.
- * A rigid slot (e.g. eating, sleeping) stays {@code PENDING} and is retried each tick
- * until preconditions pass — it is never automatically skipped.
+ * Normal transition: {@code PENDING → ACTIVE → COMPLETED}. A slot that fails to start moves
+ * directly {@code PENDING → SKIPPED}. Every ending finishes a slot; a finished slot is never
+ * attempted again.
  */
 public enum PlanSlotStatus {
 
@@ -26,12 +25,13 @@ public enum PlanSlotStatus {
     COMPLETED,
 
     /**
-     * The slot was bypassed because its behavior's preconditions failed.
+     * The slot was bypassed because its behavior could not start, or because its run threw or reached its
+     * ceiling.
      */
     SKIPPED,
 
     /**
-     * The behavior was stopped mid-execution by a reactive override.
+     * The behavior was stopped before it finished, such as by another action, a change of activity, or a clock jump.
      */
     INTERRUPTED,
     ;

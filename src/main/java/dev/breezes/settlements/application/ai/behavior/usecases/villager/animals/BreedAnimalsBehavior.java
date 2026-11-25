@@ -69,8 +69,7 @@ public class BreedAnimalsBehavior extends VillagerStateMachineBehavior {
     public BreedAnimalsBehavior(BreedAnimalsConfig config,
                                 BehaviorSupport support,
                                 BreedSpecies species) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
 
         this.species = species;
         this.nearbyBreedableAnimalPairExistsCondition = new NearbyBreedableAnimalPairExistsCondition<>(

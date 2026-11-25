@@ -1,39 +1,90 @@
 package dev.breezes.settlements.application.ai.inference;
 
+import dev.breezes.settlements.application.ai.dialogue.MonologueCapabilityConfig;
+import dev.breezes.settlements.application.ai.inference.plan.PlanCapabilityConfig;
+import dev.breezes.settlements.application.ai.persona.PersonaCapabilityConfig;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
-import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
+import lombok.Getter;
+
+import java.util.EnumSet;
+import java.util.Set;
 
 /**
- * Single source of truth for whether the Settlements Inference Service (SIS) cognition lane is
- * active this session.
+ * Decides, per capability, whether the Settlements Inference Service (SIS) is used this session.
  * <p>
- * {@link InferenceConfig} is an immutable snapshot materialized once at server start, so this
- * predicate never changes mid-session — every registration seam is meant to consult this class
- * exactly once, at wiring time, rather than re-deriving its own endpoint/enabled check.
+ * A capability is on only when the master switch is on, an endpoint is set, and the capability's own switch is on.
+ * The configuration is read once at server start, so each answer is fixed at construction and safe to read every
+ * tick. Registration seams consult this class rather than deriving their own check.
  */
 @Singleton
-@AllArgsConstructor(access = AccessLevel.PACKAGE, onConstructor_ = @Inject)
 public final class InferenceGate {
 
-    private final InferenceConfig config;
+    /**
+     * The state of the shared {@code [inference]} section, independent of any capability's own switch.
+     */
+    public enum MasterSwitchState {
+
+        /**
+         * The master switch is off.
+         */
+        DISABLED,
+
+        /**
+         * The master switch is on, but no endpoint is set.
+         */
+        MISSING_ENDPOINT,
+
+        /**
+         * The master switch is on, and an endpoint is set.
+         */
+        ENDPOINT_CONFIGURED
+
+    }
+
+    @Getter
+    private final MasterSwitchState masterSwitchState;
 
     /**
-     * The explicit switch wins in both directions: an endpoint configured with {@code enabled=false}
-     * stays off, and {@code enabled=true} with a blank endpoint also stays off (see
-     * {@link #isMisconfigured()} for surfacing that second case as a startup warning).
+     * Capabilities whose own switch is on, whatever the master switch state.
      */
-    public boolean isEnabled() {
-        return this.config.enabled() && this.config.hasEndpoint();
+    private final Set<InferenceCapability> switchedOnCapabilities = EnumSet.noneOf(InferenceCapability.class);
+
+    @Inject
+    InferenceGate(InferenceConfig inferenceConfig,
+                  MonologueCapabilityConfig monologueConfig,
+                  PlanCapabilityConfig planConfig,
+                  PersonaCapabilityConfig personaConfig) {
+        if (!inferenceConfig.enabled()) {
+            this.masterSwitchState = MasterSwitchState.DISABLED;
+        } else if (!inferenceConfig.hasEndpoint()) {
+            this.masterSwitchState = MasterSwitchState.MISSING_ENDPOINT;
+        } else {
+            this.masterSwitchState = MasterSwitchState.ENDPOINT_CONFIGURED;
+        }
+
+        if (monologueConfig.enabled()) {
+            this.switchedOnCapabilities.add(InferenceCapability.MONOLOGUE);
+        }
+        if (planConfig.enabled()) {
+            this.switchedOnCapabilities.add(InferenceCapability.PLAN);
+        }
+        if (personaConfig.enabled()) {
+            this.switchedOnCapabilities.add(InferenceCapability.PERSONA);
+        }
+    }
+
+    public boolean isEnabled(InferenceCapability capability) {
+        // Check the master switch on every read, so a capability's own switch can never turn SIS on alone
+        return this.masterSwitchState == MasterSwitchState.ENDPOINT_CONFIGURED
+                && this.switchedOnCapabilities.contains(capability);
     }
 
     /**
-     * True when the operator opted in but left the endpoint blank — a likely config mistake worth a
-     * startup warning, distinct from the ordinary "SIS turned off" case.
+     * True when at least one capability is on, so the shared transport is in use.
      */
-    public boolean isMisconfigured() {
-        return this.config.enabled() && !this.config.hasEndpoint();
+    public boolean isAnyCapabilityEnabled() {
+        return this.masterSwitchState == MasterSwitchState.ENDPOINT_CONFIGURED && !this.switchedOnCapabilities.isEmpty();
     }
 
 }

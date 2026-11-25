@@ -2,41 +2,51 @@ package dev.breezes.settlements.application.ai.inference.persona;
 
 import dev.breezes.settlements.domain.genetics.GeneSignal;
 import dev.breezes.settlements.domain.personality.OriginType;
+import dev.breezes.settlements.domain.personality.PersonaLineageSnapshot;
 import lombok.Builder;
-import lombok.Getter;
-import lombok.Singular;
+import org.apache.commons.lang3.Validate;
 
 import javax.annotation.Nullable;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * PERSONA request payload for one villager sent to SIS.
- * <p>
- * Ships the raw substrate a persona characterSketch is generated from — birth provenance, un-rendered gene
- * signals, and (for bred villagers only) parent lineage — never pre-rendered English. SIS owns
- * all phrasing.
- * <p>
- * {@code spawnType} reuses domain {@link OriginType} directly as the wire element (Gson serializes
- * it as its enum name) rather than duplicating a parallel wire enum. Likewise {@code geneSignals}
- * reuses domain {@link GeneSignal} directly.
+ * One villager's entry in a PERSONA request. Build it from domain values with {@link #fromDomain}.
+ *
+ * @param geneSignals one signal per gene dimension, in {@code GeneType} declaration order; stored as an immutable copy
+ * @param lineage     null, and so omitted from the wire, when no parent has a character sketch
  */
 @Builder
-@Getter
-public final class PersonaVillagerRequest {
+public record PersonaVillagerRequest(
+        UUID villagerId,
+        OriginType spawnType,
+        boolean isNitwit,
+        List<GeneSignal> geneSignals,
+        @Nullable PersonaLineage lineage
+) {
 
-    private final UUID villagerId;
-    private final OriginType spawnType;
-    private final boolean isNitwit;
-
-    @Singular
-    private final List<GeneSignal> geneSignals;
+    public PersonaVillagerRequest {
+        Validate.notNull(villagerId, "PERSONA villager request id must not be null");
+        Validate.notNull(spawnType, "PERSONA villager request %s needs a spawn type", villagerId);
+        Validate.notEmpty(geneSignals, "PERSONA villager request %s needs gene signals", villagerId);
+        geneSignals = List.copyOf(geneSignals);
+    }
 
     /**
-     * Present only for bred villagers; {@code null} (and thus omitted by Gson's default
-     * null-omission) for worldgen, zombie-converted, and unknown origins.
+     * Returns the request mapped from domain values. The lineage is present only when a parent has a character sketch.
      */
-    @Nullable
-    private final PersonaLineage lineage;
+    public static PersonaVillagerRequest fromDomain(UUID villagerId,
+                                                    OriginType spawnType,
+                                                    boolean isNitwit,
+                                                    List<GeneSignal> geneSignals,
+                                                    PersonaLineageSnapshot lineageSnapshot) {
+        return PersonaVillagerRequest.builder()
+                .villagerId(villagerId)
+                .spawnType(spawnType)
+                .isNitwit(isNitwit)
+                .geneSignals(geneSignals)
+                .lineage(PersonaLineage.fromDomain(lineageSnapshot))
+                .build();
+    }
 
 }

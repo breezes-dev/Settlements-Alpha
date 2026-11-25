@@ -14,24 +14,19 @@ import dev.breezes.settlements.application.ai.behavior.workflow.steps.StepResult
 import dev.breezes.settlements.application.ai.behavior.workflow.steps.concrete.NavigateToTargetStep;
 import dev.breezes.settlements.application.ai.behavior.workflow.steps.concrete.StayCloseStep;
 import dev.breezes.settlements.bootstrap.registry.sounds.SoundRegistry;
-import dev.breezes.settlements.domain.ai.conditions.NearbyFriendlyNeedsPotionCondition;
+import dev.breezes.settlements.domain.ai.conditions.ICondition;
+import dev.breezes.settlements.domain.ai.healing.HealingPotionTier;
 import dev.breezes.settlements.domain.ai.navigation.NavigationType;
 import dev.breezes.settlements.domain.ai.worldevent.WorldEventType;
 import dev.breezes.settlements.domain.world.location.Location;
 import dev.breezes.settlements.domain.world.location.Vector;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import lombok.CustomLog;
-import net.minecraft.core.Holder;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.Potion;
-import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.Level;
 
 import javax.annotation.Nonnull;
@@ -50,28 +45,29 @@ public class ThrowPotionsBehavior extends VillagerStateMachineBehavior {
         END;
     }
 
-    private final NearbyFriendlyNeedsPotionCondition<BaseVillager> nearbyFriendlyNeedsPotionCondition;
+    private final HealingScanner scanner;
 
     @Nullable
-    private LivingEntity targetToThrow;
+    private final LivingEntity target;
     @Nullable
-    private ItemStack potionToThrow;
-    @Nullable
-    private Holder<Potion> potionHolder;
+    private HealingPotionTier tier;
 
-    public ThrowPotionsBehavior(ThrowPotionsConfig config,
-                                BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+    /**
+     * @param target the recipient the rule selected; the behavior never searches for another
+     */
+    public ThrowPotionsBehavior(@Nonnull ThrowPotionsConfig config,
+                                @Nonnull BehaviorSupport support,
+                                @Nonnull HealingScanner scanner,
+                                @Nullable LivingEntity target) {
+        super(log, support, config.experienceReward());
+        this.scanner = scanner;
+        this.target = target;
 
-        // Preconditions to this behavior
-        this.nearbyFriendlyNeedsPotionCondition = new NearbyFriendlyNeedsPotionCondition<>(config.minimumPlayerReputation());
-        this.preconditions.add(this.nearbyFriendlyNeedsPotionCondition);
-
-        // Initialize variables
-        this.targetToThrow = null;
-        this.potionToThrow = null;
-        this.potionHolder = null;
+        this.preconditions.add(ICondition.named("Selected target is an eligible recipient and a potion can be supplied",
+                healer -> healer != null
+                        && this.target != null
+                        && this.scanner.isEligibleRecipient(healer, this.target)
+                        && this.scanner.chooseTier(healer, this.target) != null));
 
         this.initializeStateMachine(this.createControlStep(), ThrowStage.END);
     }
@@ -91,33 +87,37 @@ public class ThrowPotionsBehavior extends VillagerStateMachineBehavior {
                 .closeEnoughDistance(CLOSE_ENOUGH_DISTANCE)
                 .navigateStep(new NavigateToTargetStep<>(NavigationType.WALK, 3))
                 .actionStep(ctx -> {
-                    if (this.targetToThrow == null || this.potionToThrow == null) {
-                        return StepResult.fail("Target or potion is null");
+                    BaseVillager villager = ctx.getInitiator().getMinecraftEntity();
+                    if (this.target == null || this.tier == null) {
+                        return StepResult.fail("target_or_tier_missing");
                     }
 
-                    BaseVillager villager = ctx.getInitiator().getMinecraftEntity();
+                    // TODO: recheck the target's potion need before launch; another healer may have treated it during approach.
+                    ItemStack potion = this.takePotionToThrow(villager, this.tier);
+                    if (potion == null) {
+                        return StepResult.fail("potion_supply_gone");
+                    }
 
                     Location location = Location.fromEntity(villager, true);
                     SoundRegistry.THROW_POTION.playGlobally(location, SoundSource.NEUTRAL);
 
                     ThrownPotion potionEntity = new ThrownPotion(villager.level(), villager);
-                    potionEntity.setItem(this.potionToThrow);
+                    potionEntity.setItem(potion);
                     potionEntity.setXRot(potionEntity.getXRot() + 20.0F);
 
-                    Vector direction = villager.getLocation().getDirectionTo(Location.fromEntity(this.targetToThrow, true));
+                    Vector direction = villager.getLocation().getDirectionTo(Location.fromEntity(this.target, true));
                     potionEntity.shoot(direction.getX(), direction.getY(), direction.getZ(), 1, 4.0F);
 
                     villager.level().addFreshEntity(potionEntity);
-                    if (this.potionHolder != null) {
-                        consumeMatchingSplashPotion(villager, this.potionHolder);
-                    }
+                    // Launch is the effect; the splash is not tracked.
+                    ctx.reportEffectCommitted();
                     villager.clearHeldItem();
                     this.rewardExperience(villager);
 
                     BehaviorOutcome outcome = BehaviorOutcome.forDeed(WorldEventType.POTION_THROWN, null);
                     // Only record target UUID when the recipient is a villager; players get "someone" rendering
-                    if (this.targetToThrow instanceof BaseVillager || this.targetToThrow instanceof Villager) {
-                        outcome.recordTargetedDeed(this.targetToThrow.getUUID());
+                    if (this.target instanceof Villager) {
+                        outcome.recordTargetedDeed(this.target.getUUID());
                     } else {
                         outcome.markSucceeded();
                     }
@@ -132,41 +132,26 @@ public class ThrowPotionsBehavior extends VillagerStateMachineBehavior {
     protected void onBehaviorStart(@Nonnull Level world,
                                    @Nonnull BaseVillager villager,
                                    @Nonnull BehaviorContext<BaseVillager> context) {
-
-        double currentHpPercentage = Double.MAX_VALUE;
-        Map<Entity, NearbyFriendlyNeedsPotionCondition.PotionType> friendlyNeedsPotionMap =
-                this.nearbyFriendlyNeedsPotionCondition.findFriendlyNeedsPotionMap(villager);
-        for (Entity entity : friendlyNeedsPotionMap.keySet()) {
-            if (!(entity instanceof LivingEntity livingEntity)) {
-                continue;
-            }
-            double hp = livingEntity.getHealth() / livingEntity.getMaxHealth();
-            if (hp < currentHpPercentage) {
-                this.targetToThrow = livingEntity;
-                currentHpPercentage = hp;
-            }
-        }
-
-        if (this.targetToThrow == null) {
-            this.requestStop("No target found to throw potion at");
+        LivingEntity selectedTarget = this.target;
+        if (selectedTarget == null) {
+            context.reportAttemptFailed();
+            this.requestStop("No target was selected");
             return;
         }
 
-        Holder<Potion> potionNeeded = friendlyNeedsPotionMap.get(this.targetToThrow).getPotion();
-        Optional<ItemStack> foundPotion = findMatchingSplashPotionInInventory(villager, potionNeeded);
-        if (villager.getSettlementsInventory().requirementsBypassed()) {
-            this.potionToThrow = foundPotion.orElseGet(() -> PotionContents.createItemStack(Items.SPLASH_POTION, potionNeeded));
-        } else {
-            if (foundPotion.isEmpty()) {
-                this.requestStop("No matching splash potion in inventory");
-                return;
-            }
-            this.potionToThrow = foundPotion.get().copyWithCount(1);
+        HealingPotionTier chosenTier = this.scanner.chooseTier(villager, selectedTarget);
+        if (chosenTier == null) {
+            context.reportAttemptFailed();
+            this.requestStop("No potion can be supplied");
+            return;
         }
-        this.potionHolder = potionNeeded;
 
-        context.setState(BehaviorStateType.TARGET, TargetState.of(List.of(Targetable.fromEntity(this.targetToThrow))));
-        villager.setHeldItem(this.potionToThrow);
+        this.tier = chosenTier;
+        context.setState(BehaviorStateType.TARGET, TargetState.of(List.of(Targetable.fromEntity(selectedTarget))));
+        // The held stack is cosmetic; the potion thrown is committed at launch.
+        Optional<ItemStack> heldPotion = this.scanner.findHeldPotion(villager, chosenTier);
+        villager.setHeldItem(heldPotion.map(stack -> stack.copyWithCount(1))
+                .orElseGet(() -> HealingScanner.createPotion(chosenTier)));
     }
 
     @Override
@@ -174,37 +159,33 @@ public class ThrowPotionsBehavior extends VillagerStateMachineBehavior {
                                    @Nonnull Level world,
                                    @Nonnull BaseVillager villager,
                                    @Nonnull BehaviorContext<BaseVillager> context) {
-        return this.targetToThrow != null && this.targetToThrow.isAlive();
+        // A target that is gone ended the encounter, so nothing is reported and another hurt friendly may be chosen.
+        return this.target != null && this.target.isAlive() && this.target.level() == world;
     }
 
     @Override
     protected void onBehaviorStop(@Nonnull Level world, @Nonnull BaseVillager villager) {
         villager.getNavigationManager().stop();
         villager.clearHeldItem();
-        this.targetToThrow = null;
-        this.potionToThrow = null;
-        this.potionHolder = null;
+        this.tier = null;
     }
 
-    private static Optional<ItemStack> findMatchingSplashPotionInInventory(@Nonnull BaseVillager villager,
-                                                                           @Nonnull Holder<Potion> needed) {
-        return villager.getSettlementsInventory().findFirst(stack -> isMatchingSplashPotion(stack, needed));
-    }
-
-    private static void consumeMatchingSplashPotion(@Nonnull BaseVillager villager,
-                                                    @Nonnull Holder<Potion> needed) {
-        villager.getSettlementsInventory()
-                .findFirst(stack -> isMatchingSplashPotion(stack, needed))
-                .ifPresent(stack -> villager.getSettlementsInventory().consume(stack, 1));
-    }
-
-    private static boolean isMatchingSplashPotion(@Nonnull ItemStack stack,
-                                                  @Nonnull Holder<Potion> needed) {
-        if (!stack.is(Items.SPLASH_POTION)) {
-            return false;
+    /**
+     * Consumes one potion of the tier from the healer and returns a single copy to launch. With requirements
+     * bypassed and none held, returns a new one. Returns null when none is held and requirements are enforced.
+     */
+    @Nullable
+    private ItemStack takePotionToThrow(BaseVillager villager, HealingPotionTier tier) {
+        Optional<ItemStack> heldPotion = this.scanner.findHeldPotion(villager, tier);
+        if (heldPotion.isPresent()) {
+            ItemStack potion = heldPotion.get().copyWithCount(1);
+            villager.getSettlementsInventory().consume(heldPotion.get(), 1);
+            return potion;
         }
-        PotionContents contents = stack.get(DataComponents.POTION_CONTENTS);
-        return contents != null && contents.potion().filter(h -> h.value() == needed.value()).isPresent();
+        if (villager.getSettlementsInventory().requirementsBypassed()) {
+            return HealingScanner.createPotion(tier);
+        }
+        return null;
     }
 
 }

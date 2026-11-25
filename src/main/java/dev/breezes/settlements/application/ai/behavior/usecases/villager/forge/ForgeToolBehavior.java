@@ -87,8 +87,7 @@ public class ForgeToolBehavior extends VillagerStateMachineBehavior {
                              ForgeCatalogRegistry forgeCatalog,
                              TradeCatalogRegistry tradeCatalog,
                              VillagerWallet wallet) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
 
         this.batchCalculator = new CraftBatchCalculator(tradeCatalog, support.getSupplyEvaluator(), wallet);
         this.wallet = wallet;

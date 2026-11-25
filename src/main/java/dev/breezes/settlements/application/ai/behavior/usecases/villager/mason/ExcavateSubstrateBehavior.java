@@ -89,8 +89,7 @@ public class ExcavateSubstrateBehavior extends VillagerStateMachineBehavior {
     public ExcavateSubstrateBehavior(@Nonnull ExcavateSubstrateConfig config,
                                      @Nonnull BehaviorSupport support,
                                      @Nonnull ExcavateSubstrateYieldDataManager yieldData) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
         this.config = config;
         this.yieldData = yieldData;
         this.targetResolver = support.getBlockMemoryTargetResolver();

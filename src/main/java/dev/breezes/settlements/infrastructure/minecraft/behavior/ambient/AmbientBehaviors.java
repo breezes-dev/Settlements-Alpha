@@ -19,7 +19,7 @@ public final class AmbientBehaviors {
 
     public static <T extends LivingEntity> BehaviorControl<T> gated(@Nonnull BehaviorControl<? super T> behavior) {
         return new GateBehavior<>(
-                ImmutableMap.of(MemoryTypeRegistry.PLAN_BEHAVIOR_ACTIVE.getModuleType(), MemoryStatus.VALUE_ABSENT),
+                ImmutableMap.of(MemoryTypeRegistry.FOREGROUND_ACTION_ACTIVE.getModuleType(), MemoryStatus.VALUE_ABSENT),
                 ImmutableSet.of(),
                 GateBehavior.OrderPolicy.ORDERED,
                 GateBehavior.RunningPolicy.RUN_ONE,

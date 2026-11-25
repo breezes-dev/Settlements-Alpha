@@ -1,0 +1,191 @@
+{
+  "villagers": [
+    {
+      "villagerId": "00000000-0000-4000-8000-000000000005",
+      "spawnType": "BRED",
+      "isNitwit": false,
+      "geneSignals": [
+        {
+          "dimension": "STRENGTH",
+          "value": 0.44
+        },
+        {
+          "dimension": "CONSTITUTION",
+          "value": 0.58
+        },
+        {
+          "dimension": "AGILITY",
+          "value": 0.31
+        },
+        {
+          "dimension": "INTELLIGENCE",
+          "value": 0.72
+        },
+        {
+          "dimension": "WILL",
+          "value": 0.66
+        },
+        {
+          "dimension": "CHARISMA",
+          "value": 0.29
+        }
+      ],
+      "lineage": {
+        "parentA": {
+          "characterSketch": "Mara has spent her whole life tending the terraced wheat fields on the eastern slope, rising before the roosters to check the irrigation channels and mend the low stone walls. She is patient with children and short with traders who haggle too long, and she keeps a small, well-worn notebook of every harvest since her first."
+        },
+        "parentB": {
+          "characterSketch": "Tomas wanders the village edge at dusk, trading rumors for apples."
+        }
+      }
+    },
+    {
+      "villagerId": "00000000-0000-4000-8000-000000000006",
+      "spawnType": "BRED",
+      "isNitwit": false,
+      "geneSignals": [
+        {
+          "dimension": "STRENGTH",
+          "value": 0.52
+        },
+        {
+          "dimension": "CONSTITUTION",
+          "value": 0.41
+        },
+        {
+          "dimension": "AGILITY",
+          "value": 0.6
+        },
+        {
+          "dimension": "INTELLIGENCE",
+          "value": 0.37
+        },
+        {
+          "dimension": "WILL",
+          "value": 0.49
+        },
+        {
+          "dimension": "CHARISMA",
+          "value": 0.83
+        }
+      ],
+      "lineage": {
+        "parentA": {
+          "characterSketch": "Mara has spent her whole life tending the terraced wheat fields on the eastern slope, rising before the roosters to check the irrigation channels and mend the low stone walls. She is patient with children and short with traders who haggle too long, and she keeps a small, well-worn notebook of every harvest since her first."
+        },
+        "parentB": {
+          "characterSketch": ""
+        }
+      }
+    },
+    {
+      "villagerId": "00000000-0000-4000-8000-000000000007",
+      "spawnType": "BRED",
+      "isNitwit": true,
+      "geneSignals": [
+        {
+          "dimension": "STRENGTH",
+          "value": 0.21
+        },
+        {
+          "dimension": "CONSTITUTION",
+          "value": 0.34
+        },
+        {
+          "dimension": "AGILITY",
+          "value": 0.18
+        },
+        {
+          "dimension": "INTELLIGENCE",
+          "value": 0.09
+        },
+        {
+          "dimension": "WILL",
+          "value": 0.3
+        },
+        {
+          "dimension": "CHARISMA",
+          "value": 0.57
+        }
+      ],
+      "lineage": {
+        "parentA": {
+          "characterSketch": ""
+        },
+        "parentB": {
+          "characterSketch": "Tomas wanders the village edge at dusk, trading rumors for apples."
+        }
+      }
+    },
+    {
+      "villagerId": "00000000-0000-4000-8000-000000000008",
+      "spawnType": "BRED",
+      "isNitwit": false,
+      "geneSignals": [
+        {
+          "dimension": "STRENGTH",
+          "value": 0.73
+        },
+        {
+          "dimension": "CONSTITUTION",
+          "value": 0.65
+        },
+        {
+          "dimension": "AGILITY",
+          "value": 0.47
+        },
+        {
+          "dimension": "INTELLIGENCE",
+          "value": 0.54
+        },
+        {
+          "dimension": "WILL",
+          "value": 0.38
+        },
+        {
+          "dimension": "CHARISMA",
+          "value": 0.42
+        }
+      ],
+      "lineage": {
+        "parentA": {
+          "characterSketch": "\u200b\u00a0"
+        },
+        "parentB": {
+          "characterSketch": "  Old Wren\u00a0never left\nthe well.\u200b"
+        }
+      }
+    },
+    {
+      "villagerId": "00000000-0000-4000-8000-000000000009",
+      "spawnType": "BRED",
+      "isNitwit": false,
+      "geneSignals": [
+        {
+          "dimension": "STRENGTH",
+          "value": 0.6
+        },
+        {
+          "dimension": "CONSTITUTION",
+          "value": 0.6
+        },
+        {
+          "dimension": "AGILITY",
+          "value": 0.25
+        },
+        {
+          "dimension": "INTELLIGENCE",
+          "value": 0.8
+        },
+        {
+          "dimension": "WILL",
+          "value": 0.15
+        },
+        {
+          "dimension": "CHARISMA",
+          "value": 0.7
+        }
+      ]
+    }
+  ]
+}

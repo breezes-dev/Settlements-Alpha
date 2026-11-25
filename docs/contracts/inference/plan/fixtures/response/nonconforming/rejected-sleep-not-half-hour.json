@@ -1,0 +1,8 @@
+{
+  "villagerId": "00000000-0000-0000-0000-000000000001",
+  "plan": {
+    "sleep": {"bedtime": "21:15", "wakeTomorrow": "07:00"},
+    "agenda": [],
+    "situational": []
+  }
+}

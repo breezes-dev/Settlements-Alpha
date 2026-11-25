@@ -80,8 +80,7 @@ public class SmokeMeatBehavior extends VillagerStateMachineBehavior {
 
     public SmokeMeatBehavior(SmokeMeatConfig config,
                              BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
 
         // Create behavior preconditions
         this.jobSiteBlockExistsCondition = new JobSiteBlockExistsCondition<>(block -> block != null && block.is(Blocks.SMOKER), 1);

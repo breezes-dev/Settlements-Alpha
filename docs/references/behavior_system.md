@@ -20,13 +20,14 @@ execution:
 flowchart TD
     CAT["BehaviorCatalogModule<br/>capabilities and factories"] --> RES
     POOL["PoolModule<br/>profession availability"] --> RES
-    RES[BehaviorPoolResolver] --> CTX
-    CTX["PlanGenerationContextFactory<br/>server-thread snapshot"] --> GEN
-    GEN["DayPlanComposer<br/>plan construction"] -->|DayPlan| RUN
-    RUN["PlanRunner<br/>hosted by PlanRunnerBehavior"]
+    RES[BehaviorPoolResolver] --> GEN
+    MENU["PlanningMenuService<br/>what a villager may plan"] --> GEN
+    RES --> MENU
+    GEN["HeuristicDayPlanner<br/>plan construction"] --> RUN
+    RUN["DailyPlanningLifecycle<br/>called by VillagerBrain"]
 ```
 
-Sensors supply remembered world state to both behavior preconditions and planning.
+Sensors supply remembered world state to behavior preconditions.
 
 ## Stage 1 — Registration
 
@@ -66,18 +67,20 @@ mapping. Check the activation path when deciding whether an absent pool entry is
 
 ## Stage 3 — Planning
 
-[IPlanGenerator][plan-generator] is the plan-generation contract. [DayPlanComposer][plan-composer] owns schedule boundaries,
-anchors, and gap filling; [WindowPacker][window-packer] owns slot packing. The heuristic and LLM overlay paths share that
-composition, while [PlanIntent][plan-intent] selects different candidate-selection policies. An explicit overlay choice
-can bypass the heuristic's band and rest-day weighting, so shared composition does not imply identical selection rules.
+[HeuristicDayPlanner][heuristic-planner] builds the whole heuristic bundle for a day: sleep, the agenda, and the ordered
+situational-intention list. [DailyPlanningLifecycle][planning-lifecycle] calls it synchronously wherever a day needs a heuristic result, so
+every planning generation has a valid bundle at once and inference never gates a day. The agenda's work and free blocks
+follow the daily-rhythm rule (`BackgroundActivityRhythm`). [RestDayPolicy][rest-day-policy] weights options on rest days
+and for professions without work hours. An employed villager who wakes after work on a work day uses ordinary free-time
+weights for the rest of the day.
 
-Behavior cadence is scheduled between slots. Each run receives a fresh behavior instance, so instance cooldowns cannot
-enforce spacing between runs. Keep this boundary when changing either packing or execution; the startup rationale lives
-beside `PlanRunner.tryStartSlot` in [PlanRunner][plan-runner].
+Behaviors hold no cooldowns. Each run receives a fresh behavior instance, so spacing between runs belongs to whatever
+selects them: filler paces a failed start with the selection break, and a situational rule declares its own waits in its
+[cadence](behavior_orchestration.md#cadence). Keep this boundary when changing either planning or execution.
 
-Category and intensity shape heuristic candidate pools and rest-day weights. They are not runtime permission checks.
-Consult [PlannerPolicy][planner-policy] and [RestDayPolicy][rest-day-policy] when choosing them; a pastime intended for
-nitwits should be categorized as leisure rather than work.
+Category and intensity shape heuristic option weights. They are not runtime permission checks. Consult
+[RestDayPolicy][rest-day-policy] when choosing them; a pastime intended for nitwits should be categorized as leisure
+rather than work.
 
 ### Plan data structures (`domain/ai/planning/`)
 
@@ -88,55 +91,46 @@ distinction when relating a plan's calendar day to world time.
 Slot durations and elapsed runtime ceilings use different time domains. The conversion contracts belong to
 [GameTicks][game-ticks], [ClockTicks][clock-ticks], and [BehaviorPlanningMetadata][planning-metadata].
 
-### Opportunity forecasting
+### PLAN requests and storage
 
-[OpportunityForecaster][opportunity-forecaster] evaluates declared opportunities while
-[PlanGenerationContextFactory][context-factory] builds the planning snapshot. This is server-thread work: reading
-decaying spatial memory can expire entries. Planning receives captured values instead of accessing live villager or
-world state from its worker thread.
-
-Lacking an opportunity reduces heuristic selection weight instead of excluding the behavior, allowing plans to remain
-useful when better candidates are unavailable. Explicit overlay preferences use a different selection policy. In either
-path, the behavior checks live preconditions when execution starts because the world may have changed since forecasting.
-
-### Async path, the LLM overlay, and storage
-
-[HeuristicAsyncPlanGenerator][async-generator] supplies background heuristic generation.
-[PlanRequestService][plan-request-service] supplies the optional LLM overlay. Requests proceed independently; arrival
-order is not guaranteed. [PlanRunner][plan-runner] owns arrival arbitration, adoption, and fallback. See
+[PlanRequestService][plan-request-service] queues and batches PLAN requests to SIS. Requests proceed independently;
+arrival order is not guaranteed. [DailyPlanningLifecycle][planning-lifecycle] owns adoption and the immediate heuristic
+day, and `DailyPlanningState` owns arrival acceptance. The heuristic delivers nothing into a villager's mailbox, and the
+request service's answers are described under PLAN requests in the orchestration reference. See
 [Context-Aware Planning](behavior_orchestration.md#context-aware-planning-foreground-shaping) for the runtime handoff.
 
-The day plan is reload-transient state on [BaseVillager][base-villager]. Reloading regenerates a plan rather than restoring
-its cursor or commitments. Regeneration within the same loaded day can carry future pinned commitments; the retention
-rules and fallback limitations belong to `PlanRunner.collectCarriedPins` and `regeneratePlan`.
+Planning state is reload-transient, held on the villager's brain. Reloading rebuilds the day from the heuristic day
+rather than restoring a cursor or commitments.
 
 ## Stage 4 — Execution
 
-[PlanRunnerBehavior][runner-host] hosts the adult runtime in vanilla CORE so activity transitions do not destroy its
-coordination point. [PlanRunner][plan-runner] executes scheduled slots; [OverrideArbiter][override-arbiter] coordinates
-reactive execution. The host evaluates overrides before the plan's activity gate, allowing admitted reactive work to run
-even when scheduled work is suspended.
+[ForegroundActionHostBehavior][runner-host] hosts the adult runtime in vanilla CORE so activity transitions do not destroy
+its coordination point. [DailyPlanningLifecycle][planning-lifecycle] keeps each adult holding a bundle for the clock's
+day and installs its agenda and compiled situational intentions, [PlannedBehaviorSource][planned-source] offers the
+installed agenda's next action, and [SituationalBehaviorSource][situational-source] considers code-owned rules and the
+adopted intention rules.
+[ForegroundActionArbiter][foreground-arbiter] decides which proposal runs, and [ForegroundActionExecutor][foreground-executor]
+starts, ticks, and stops the one installed run. Admitted situational work runs even when planned work is not admitted.
 
 Activity selection belongs to [ActivityArbiter][activity-arbiter]. Its decision precedes the vanilla brain tick so the
-execution gate and vanilla packages use the current context. The precedence and preemption rules belong in
-[Activity Arbitration](behavior_orchestration.md#activity-arbitration) and the
-[Reactive Override Lane](behavior_orchestration.md#reactive-override-lane).
+execution gate and vanilla packages use the current context. The precedence and displacement rules belong in
+[Activity Arbitration](behavior_orchestration.md#activity-arbitration) and
+[Foreground Sources, Arbitration, and Execution](behavior_orchestration.md#foreground-sources-arbitration-and-execution).
 
-### The `PLAN_BEHAVIOR_ACTIVE` latch
+### The `FOREGROUND_ACTION_ACTIVE` latch
 
-`PLAN_BEHAVIOR_ACTIVE` is derived, never set by the lane that starts work. `PlanRunnerBehavior` recomputes it after
-every tick branch (and on `stop()`) from `BaseVillager.hasActiveExecution()` — present while a day-plan behavior runs
-or an override is installed, absent otherwise. Its consumer is
-`AmbientBehaviors.gated(...)`, which wraps a vanilla behavior in a `GateBehavior` requiring `PLAN_BEHAVIOR_ACTIVE` to
+`FOREGROUND_ACTION_ACTIVE` is derived, never set by the code that starts work. `ForegroundActionHostBehavior` recomputes
+it every tick (and on `stop()`) from whether the villager has an installed run — present while any planned or situational
+run is installed, absent otherwise. Its consumer is
+`AmbientBehaviors.gated(...)`, which wraps a vanilla behavior in a `GateBehavior` requiring `FOREGROUND_ACTION_ACTIVE` to
 be **absent**. It wraps most of vanilla ambient life and the raid packages' movement behaviors
 ([`behavior_orchestration.md`](behavior_orchestration.md#reactive-and-baby-activities)). So the memory is the
-mutual-exclusion latch: while a Settlements behavior or override runs, the vanilla behaviors it gates are suppressed.
+mutual-exclusion latch: while a Settlements behavior runs, the vanilla behaviors it gates are suppressed.
 
 **Bound navigation work.** A stalled behavior occupies execution and delays the remaining plan until the runtime ceiling
 ends it. Navigation steps need bounded completion and either target reselection or clean failure; use
-[NavigateToTargetStep][navigation-step] and [HarvestPumpkinBehavior][pumpkin-behavior] as source references. A reactive
-interruption stops the current instance and requeues its slot, which may be tried with a fresh instance while its window
-remains open. It does not resume the interrupted instance.
+[NavigateToTargetStep][navigation-step] and [HarvestPumpkinBehavior][pumpkin-behavior] as source references. A displacement or
+an activity change stops the current instance; a stopped instance is neither resumed nor retried.
 
 ## Vanilla brain integration that remains
 
@@ -188,10 +182,10 @@ A sense that needs block-entity data, such as cultivation-lily validity, needs i
 1. Implement a mod-native sensor and provide its `ConfigurationType.SENSOR` config through
    [Adding a config](dagger_guide.md#adding-a-config).
 2. Bind its `VillagerSensorFactory` in [SensorCatalogModule][sensor-module] with `@BaseLane`, or `@CognitionScoped` when
-   the sense is needed only with inference enabled. An unqualified binding conflicts with the module's merged-set
-   provider. Keep the qualifier so the inference gate controls the intended lane.
+   the sense is needed only with the MONOLOGUE capability on. An unqualified binding conflicts with the module's
+   merged-set provider. Keep the qualifier so the capability gate controls the intended lane.
 3. Register the memory it writes through [Adding a memory](#adding-a-memory).
-4. Verify that observations appear and clear under the expected world conditions, including with inference disabled for
+4. Verify that observations appear and clear under the expected world conditions, including with SIS disabled for
    a base-lane sensor. Dependency validation alone cannot establish that sensing and memory wiring agree.
 
 A vanilla sensor instead needs a type in [SensorTypeRegistry][sensor-registry] and inclusion in `BaseVillager.sensorTypes`.
@@ -254,28 +248,27 @@ Choose the activation path before wiring availability:
 | Activation | Wiring |
 |---|---|
 | Scheduled slot | Catalog entry plus profession or universal availability |
-| Reactive catalog behavior | Catalog entry plus an [override policy](behavior_orchestration.md#adding-a-reactive-override); omit pool membership for reactive-only work |
-| Combat action | A [combat option](threat_response.md#adding-a-combat-option) creates the action for the combat runner |
+| Reactive catalog behavior | Catalog entry plus a [situational rule](behavior_orchestration.md#adding-a-situational-rule); omit pool membership for reactive-only work |
+| Combat action | A [combat option](threat_response.md#adding-a-combat-option) creates the action for `CombatForegroundAction` |
 
 For a catalog behavior:
 
-1. Add its config and provide it through [Adding a config](dagger_guide.md#adding-a-config).
-   [HarvestPumpkinConfig][pumpkin-config] shows the behavior-specific pattern; [BehaviorTimingConfig][timing-config],
-   [BehaviorConfigConstants][config-constants], and [BehaviorCooldownValidator][cooldown-validator] own its timing,
-   shared identifiers, and validation contracts.
+1. If the behavior has settings worth exposing, add its config and provide it through
+   [Adding a config](dagger_guide.md#adding-a-config). [HarvestPumpkinConfig][pumpkin-config] shows the
+   behavior-specific pattern, and [BehaviorConfigConstants][config-constants] owns the shared identifiers.
 2. Implement the behavior with [VillagerStateMachineBehavior][villager-behavior] and [BehaviorSupport][behavior-support].
    [IBehavior][behavior-contract] owns the lifecycle contract; [HarvestPumpkinBehavior][pumpkin-behavior] is a representative
-   implementation. Follow [Bound navigation work](#the-plan_behavior_active-latch) when constructing its steps.
+   implementation. Follow [Bound navigation work](#the-foreground_action_active-latch) when constructing its steps.
 3. Add its identity in [BehaviorKey][behavior-key].
 4. Add its entry in [BehaviorCatalogModule][catalog-module], including planning and display metadata. Use the
-   [planning guidance](#stage-3--planning) when choosing category, intensity, cadence, and opportunity requirements.
-   For interruption semantics, consult the [Reactive Override Lane](behavior_orchestration.md#reactive-override-lane).
+   [planning guidance](#stage-3--planning) when choosing category and intensity.
+   For interruption semantics, consult [Foreground Sources, Arbitration, and Execution](behavior_orchestration.md#foreground-sources-arbitration-and-execution).
 5. Add the display-name key to the [language resources][language-resources]. Confirm that the screen shows a translated
    name and the intended icon.
 6. For scheduled work, add profession availability in [PoolModule][pool-module], or universal availability in
-   [BehaviorPoolResolver][pool-resolver]. For reactive-only work, wire its policy instead.
+   [BehaviorPoolResolver][pool-resolver]. For reactive-only work, wire its situational rule instead.
 7. Compile to validate dependency wiring, then exercise the activation path in-game. For scheduled work, confirm both
-   plan inclusion and successful execution; for reactive work, trigger its stimulus. Check unavailable opportunities,
+   plan inclusion and successful execution; for reactive work, trigger its stimulus. Check a missing work site or input,
    interruption, and unreachable targets so wiring success does not hide a behavior that cannot make progress.
 
 [catalog-module]: ../../src/main/java/dev/breezes/settlements/di/modules/server/BehaviorCatalogModule.java
@@ -288,25 +281,21 @@ For a catalog behavior:
 [profession-pool]: ../../src/main/java/dev/breezes/settlements/domain/ai/catalog/ProfessionBehaviorPool.java
 [pool-resolver]: ../../src/main/java/dev/breezes/settlements/application/ai/catalog/BehaviorPoolResolver.java
 [behavior-key]: ../../src/main/java/dev/breezes/settlements/domain/ai/catalog/BehaviorKey.java
-[plan-generator]: ../../src/main/java/dev/breezes/settlements/domain/ai/planning/IPlanGenerator.java
-[plan-composer]: ../../src/main/java/dev/breezes/settlements/application/ai/planning/DayPlanComposer.java
-[window-packer]: ../../src/main/java/dev/breezes/settlements/application/ai/planning/WindowPacker.java
-[plan-intent]: ../../src/main/java/dev/breezes/settlements/domain/ai/planning/PlanIntent.java
-[plan-runner]: ../../src/main/java/dev/breezes/settlements/application/ai/planning/PlanRunner.java
-[planner-policy]: ../../src/main/java/dev/breezes/settlements/application/ai/planning/PlannerPolicy.java
+[heuristic-planner]: ../../src/main/java/dev/breezes/settlements/application/ai/planning/HeuristicDayPlanner.java
+[planning-lifecycle]: ../../src/main/java/dev/breezes/settlements/application/ai/planning/DailyPlanningLifecycle.java
 [rest-day-policy]: ../../src/main/java/dev/breezes/settlements/domain/ai/schedule/RestDayPolicy.java
 [day-plan]: ../../src/main/java/dev/breezes/settlements/domain/ai/planning/DayPlan.java
 [plan-slot]: ../../src/main/java/dev/breezes/settlements/domain/ai/planning/PlanSlot.java
 [civil-time]: ../../src/main/java/dev/breezes/settlements/domain/time/CivilTime.java
 [game-ticks]: ../../src/main/java/dev/breezes/settlements/domain/time/GameTicks.java
 [clock-ticks]: ../../src/main/java/dev/breezes/settlements/domain/time/ClockTicks.java
-[opportunity-forecaster]: ../../src/main/java/dev/breezes/settlements/application/ai/planning/OpportunityForecaster.java
-[context-factory]: ../../src/main/java/dev/breezes/settlements/application/ai/planning/PlanGenerationContextFactory.java
-[async-generator]: ../../src/main/java/dev/breezes/settlements/application/ai/planning/HeuristicAsyncPlanGenerator.java
 [plan-request-service]: ../../src/main/java/dev/breezes/settlements/application/ai/planning/PlanRequestService.java
 [base-villager]: ../../src/main/java/dev/breezes/settlements/infrastructure/minecraft/entities/villager/BaseVillager.java
-[runner-host]: ../../src/main/java/dev/breezes/settlements/infrastructure/minecraft/behavior/planning/PlanRunnerBehavior.java
-[override-arbiter]: ../../src/main/java/dev/breezes/settlements/application/ai/override/OverrideArbiter.java
+[runner-host]: ../../src/main/java/dev/breezes/settlements/infrastructure/minecraft/behavior/foreground/ForegroundActionHostBehavior.java
+[planned-source]: ../../src/main/java/dev/breezes/settlements/application/ai/agenda/PlannedBehaviorSource.java
+[situational-source]: ../../src/main/java/dev/breezes/settlements/application/ai/situational/SituationalBehaviorSource.java
+[foreground-arbiter]: ../../src/main/java/dev/breezes/settlements/application/ai/execution/ForegroundActionArbiter.java
+[foreground-executor]: ../../src/main/java/dev/breezes/settlements/application/ai/execution/ForegroundActionExecutor.java
 [activity-arbiter]: ../../src/main/java/dev/breezes/settlements/application/ai/brain/ActivityArbiter.java
 [navigation-step]: ../../src/main/java/dev/breezes/settlements/application/ai/behavior/workflow/steps/concrete/NavigateToTargetStep.java
 [pumpkin-behavior]: ../../src/main/java/dev/breezes/settlements/application/ai/behavior/usecases/villager/farming/HarvestPumpkinBehavior.java
@@ -335,9 +324,7 @@ For a catalog behavior:
 [snapshot-publisher]: ../../src/main/java/dev/breezes/settlements/application/ui/dayplan/DayPlanSnapshotPublisher.java
 [day-plan-screen]: ../../src/main/java/dev/breezes/settlements/presentation/ui/dayplan/DayPlanScreen.java
 [pumpkin-config]: ../../src/main/java/dev/breezes/settlements/application/ai/behavior/usecases/villager/farming/HarvestPumpkinConfig.java
-[timing-config]: ../../src/main/java/dev/breezes/settlements/application/ai/behavior/runtime/timing/BehaviorTimingConfig.java
 [config-constants]: ../../src/main/java/dev/breezes/settlements/application/config/constants/BehaviorConfigConstants.java
-[cooldown-validator]: ../../src/main/java/dev/breezes/settlements/application/config/validation/BehaviorCooldownValidator.java
 [villager-behavior]: ../../src/main/java/dev/breezes/settlements/application/ai/behavior/runtime/VillagerStateMachineBehavior.java
 [behavior-support]: ../../src/main/java/dev/breezes/settlements/application/ai/behavior/runtime/BehaviorSupport.java
 [behavior-contract]: ../../src/main/java/dev/breezes/settlements/domain/ai/behavior/contracts/IBehavior.java

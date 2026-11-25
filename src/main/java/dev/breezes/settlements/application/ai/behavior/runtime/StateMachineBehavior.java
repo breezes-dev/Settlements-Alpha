@@ -2,6 +2,7 @@ package dev.breezes.settlements.application.ai.behavior.runtime;
 
 import dev.breezes.settlements.application.ai.behavior.teardown.ProvidesTeardownLedger;
 import dev.breezes.settlements.application.ai.behavior.workflow.staged.StagedStep;
+import dev.breezes.settlements.application.ai.behavior.workflow.state.BehaviorCadenceReports;
 import dev.breezes.settlements.application.ai.behavior.workflow.state.BehaviorContext;
 import dev.breezes.settlements.application.ai.behavior.workflow.state.BehaviorState;
 import dev.breezes.settlements.application.ai.behavior.workflow.state.registry.BehaviorStateType;
@@ -38,10 +39,13 @@ public abstract class StateMachineBehavior<T extends Entity & ISettlementsBrainE
 
     private final ITickable lookControlCooldown;
 
-    protected StateMachineBehavior(@Nonnull ILogger log,
-                                   @Nonnull ITickable preconditionCheckCooldown,
-                                   @Nonnull ITickable behaviorCoolDown) {
-        super(log, preconditionCheckCooldown, behaviorCoolDown);
+    /**
+     * Held here rather than in the context, which is discarded when the behavior stops.
+     */
+    private final BehaviorCadenceReports cadenceReports = new BehaviorCadenceReports();
+
+    protected StateMachineBehavior(@Nonnull ILogger log) {
+        super(log);
         this.lookControlCooldown = Tickable.staggered(ClockTicks.of(10));
         this.lastLifecycleResult = BehaviorLifecycleResult.clean();
     }
@@ -61,7 +65,7 @@ public abstract class StateMachineBehavior<T extends Entity & ISettlementsBrainE
                               @Nonnull T entity) {
         this.requireInitialized();
 
-        this.context = new BehaviorContext<>(entity);
+        this.context = new BehaviorContext<>(entity, this.cadenceReports);
         this.lastDeeds = null;
         this.lastLifecycleResult = BehaviorLifecycleResult.clean();
         if (entity instanceof ProvidesTeardownLedger p) {
@@ -138,6 +142,20 @@ public abstract class StateMachineBehavior<T extends Entity & ISettlementsBrainE
         return this.context.getState(type, castTo);
     }
 
+    /**
+     * Returns whether the behavior reported a committed effect since the previous call, and forgets the report.
+     */
+    public final boolean takeEffectCommittedReport() {
+        return this.cadenceReports.takeEffectCommitted();
+    }
+
+    /**
+     * Returns whether the behavior reported a failed attempt since the previous call, and forgets the report.
+     */
+    public final boolean takeFailedAttemptReport() {
+        return this.cadenceReports.takeAttemptFailed();
+    }
+
     @Override
     public Optional<BehaviorDeedLedger> getLastDeeds() {
         return Optional.ofNullable(this.lastDeeds);
@@ -186,6 +204,9 @@ public abstract class StateMachineBehavior<T extends Entity & ISettlementsBrainE
 
     /**
      * Standardized handling for staged-step result bubbling.
+     * <p>
+     * A {@link StepResult.Fail} reports a failed attempt before the run stops. A clean end, an abort, and a failed
+     * pre-tick guard report nothing on their own.
      */
     protected final void handleStepResult(@Nonnull StepResult result,
                                           @Nonnull StageKey endStage,
@@ -207,6 +228,7 @@ public abstract class StateMachineBehavior<T extends Entity & ISettlementsBrainE
                 throw new StopBehaviorException("Behavior '%s' unexpected transition '%s'".formatted(behaviorName, key.name()));
             }
             case StepResult.Fail fail -> {
+                this.requireContext().reportAttemptFailed();
                 this.lastLifecycleResult = BehaviorLifecycleResult.fail(fail.code());
                 // A Fail is an expected outcome and gets no line of its own: this message is the run's stop reason
                 String reason = fail.details().isEmpty()

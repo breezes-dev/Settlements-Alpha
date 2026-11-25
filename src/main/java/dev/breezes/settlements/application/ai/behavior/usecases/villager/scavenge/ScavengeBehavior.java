@@ -79,10 +79,7 @@ public class ScavengeBehavior extends VillagerStateMachineBehavior {
                             @Nonnull ScavengeYieldDataManager yieldData) {
         // XP is awarded through the AWARD stage's AwardExperienceStep, not the base reward path,
         // so the experience-reward constructor overload is deliberately not used here.
-        super(log,
-                config.createPreconditionCheckCooldownTickable(),
-                config.createBehaviorCooldownTickable(),
-                support);
+        super(log, support);
         this.config = config;
         this.yieldData = yieldData;
         this.targetResolver = support.getBlockMemoryTargetResolver();

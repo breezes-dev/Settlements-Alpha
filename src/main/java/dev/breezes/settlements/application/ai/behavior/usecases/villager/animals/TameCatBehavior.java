@@ -70,8 +70,7 @@ public class TameCatBehavior extends VillagerStateMachineBehavior {
 
     public TameCatBehavior(TameCatConfig config,
                            BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
 
         this.config = config;
 

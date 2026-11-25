@@ -72,7 +72,13 @@ public final class TradeSessionRegistry {
                 .build();
 
         long inviteExpireGameTime = currentGameTime + ClockTicks.seconds(this.tradingConfig.inviteTimeoutSeconds()).getTicks();
-        TradeInvite invite = new TradeInvite(sessionId, initiator.getUUID(), target.getUUID(), currentGameTime, inviteExpireGameTime);
+        TradeInvite invite = TradeInvite.builder()
+                .sessionId(sessionId)
+                .initiatorId(initiator.getUUID())
+                .targetId(target.getUUID())
+                .createdGameTime(currentGameTime)
+                .expireGameTime(inviteExpireGameTime)
+                .build();
 
         putSession(session);
         this.invitesByTarget.put(target.getUUID(), invite);

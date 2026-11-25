@@ -43,7 +43,10 @@ class LocalResourceScannerTest {
                 grid,
                 new BlockPosition(14, grid.getHeightAtWorld(14, 30), 30),
                 Direction.NORTH,
-                new BuildingFootprint(3, 3)
+                BuildingFootprint.builder()
+                        .width(3)
+                        .depth(3)
+                        .build()
         );
 
         assertTrue(LayoutSupport.isOnWater(grid, scanner, edgeTouchingFootprint, false));

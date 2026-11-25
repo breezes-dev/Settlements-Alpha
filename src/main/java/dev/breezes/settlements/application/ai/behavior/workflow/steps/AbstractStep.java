@@ -9,31 +9,12 @@ import javax.annotation.Nullable;
 import java.util.UUID;
 
 /**
- * Base class for behavior steps.
- * <p>
- * Subclasses override {@link #doTick(BehaviorContext)} for per-tick logic and (optionally)
- * {@link #doOnEnter()} / {@link #doReset()} for state cleanup. The base class handles:
- * <ul>
- *     <li>Counting ticks since the most recent {@link #onEnter()} — exposed implicitly through the
- *     timeout safety net.</li>
- *     <li>Enforcing an optional safety-net timeout: when {@code timeoutTicks > 0} and the elapsed-tick
- *     count exceeds it, the step short-circuits by returning either a transition to
- *     {@code timeoutTransition} (if set) or {@link StepResult#fail(String)} (clean failure that lets
- *     the plan runner advance the day). A bare timeout with no transition wired must fail rather than
- *     silently "complete" — a step that ran out of time did not succeed.
- *     Any non-positive {@code timeoutTicks} disables the check.</li>
- *     <li>Splitting reset semantics into per-entry ({@link #onEnter()}) and per-run ({@link #reset()})
- *     so that primitives like {@code LoopBackStep} can hold state that survives stage re-entries within
- *     a single behavior run but resets between runs.</li>
- * </ul>
- * Timeouts are a safety net, not a primary mechanism. Most steps drive completion through their own
- * primary logic (e.g. a tickable, a one-shot action) and leave the timeout disabled by using
- * {@link #AbstractStep(String)}.
+ * Base behavior step with an optional per-entry timeout and separate entry and run resets.
  */
 public abstract class AbstractStep<T extends ISettlementsBrainEntity> implements BehaviorStep<T> {
 
     /**
-     * Sentinel value disabling the timeout safety net. Any value {@code <= 0} disables the check.
+     * Sentinel value disabling the timeout.
      */
     public static final int NO_TIMEOUT = -1;
 
@@ -48,12 +29,22 @@ public abstract class AbstractStep<T extends ISettlementsBrainEntity> implements
     private int elapsedTicks;
 
     /**
-     * Convenience constructor for steps that do not opt in to the timeout safety net.
+     * Creates a step with no timeout.
+     *
+     * @param name step name
      */
     protected AbstractStep(@Nonnull String name) {
         this(name, NO_TIMEOUT, null);
     }
 
+    /**
+     * Creates a step with an optional per-entry timeout.
+     *
+     * @param name              step name
+     * @param timeoutTicks      maximum number of tick calls that may run step logic per entry;
+     *                          non-positive values disable the timeout
+     * @param timeoutTransition target stage on timeout, or null to fail; ignored when the timeout is disabled
+     */
     protected AbstractStep(@Nonnull String name,
                            int timeoutTicks,
                            @Nullable StageKey timeoutTransition) {
@@ -64,12 +55,17 @@ public abstract class AbstractStep<T extends ISettlementsBrainEntity> implements
         this.elapsedTicks = 0;
     }
 
+    /**
+     * Ticks this step, skipping {@link #doTick(BehaviorContext)} when the per-entry timeout is exceeded.
+     *
+     * @param context current behavior context
+     * @return the step logic's result, or on timeout, the configured transition or a failure with code "timed out"
+     */
     @Override
     public final StepResult tick(@Nonnull BehaviorContext<T> context) {
         this.elapsedTicks++;
         if (this.timeoutTicks > 0 && this.elapsedTicks > this.timeoutTicks) {
-            // When a transition target is wired, redirect (allows in-behavior reselection or recovery).
-            // Otherwise fail cleanly so the behavior stops and the plan runner can advance the day.
+            // Exhausting the timeout does not mean the step completed successfully.
             return this.timeoutTransition != null
                     ? StepResult.transition(this.timeoutTransition)
                     : StepResult.fail("timed out");
@@ -77,11 +73,13 @@ public abstract class AbstractStep<T extends ISettlementsBrainEntity> implements
         return this.doTick(context);
     }
 
+    /**
+     * Performs one tick of subclass-specific behavior.
+     */
     protected abstract StepResult doTick(@Nonnull BehaviorContext<T> context);
 
     /**
-     * Per-stage-entry reset. Clears the framework-managed elapsed-tick counter then delegates to
-     * {@link #doOnEnter()} for subclass per-entry state.
+     * Restores the timeout budget and subclass entry state, preserving state retained across entries in the same run.
      */
     @Override
     public final void onEnter() {
@@ -90,8 +88,7 @@ public abstract class AbstractStep<T extends ISettlementsBrainEntity> implements
     }
 
     /**
-     * Per-behavior-run reset. Invokes {@link #onEnter()} (so a full reset implies fresh entry state)
-     * then {@link #doReset()} for subclass per-run state — cross-entry state like loop counters.
+     * Restores entry state and state retained across entries for a fresh behavior run.
      */
     @Override
     public final void reset() {
@@ -100,19 +97,17 @@ public abstract class AbstractStep<T extends ISettlementsBrainEntity> implements
     }
 
     /**
-     * Subclasses override to clear per-stage-entry state (tickables, sequence indices, nested state
-     * machine pointers). The framework-managed elapsed-tick counter is already cleared before this runs.
+     * Resets subclass entry state without clearing state retained across entries in the same run.
+     * The timeout budget is already restored. The default implementation does nothing.
      */
     protected void doOnEnter() {
-        // no-op by default
     }
 
     /**
-     * Subclasses override to clear per-behavior-run state — counters that must persist across stage
-     * re-entries within a run but reset between runs (e.g. {@code LoopBackStep.remaining}).
+     * Resets subclass state retained across entries in a behavior run, after {@link #doOnEnter()} completes.
+     * The default implementation does nothing.
      */
     protected void doReset() {
-        // no-op by default
     }
 
 }

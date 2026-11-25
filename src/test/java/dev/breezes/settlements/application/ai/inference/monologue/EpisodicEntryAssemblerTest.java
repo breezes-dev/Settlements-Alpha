@@ -1,6 +1,5 @@
 package dev.breezes.settlements.application.ai.inference.monologue;
 
-import dev.breezes.settlements.application.ai.inference.InferenceConfig;
 import dev.breezes.settlements.domain.ai.knowledge.KnowledgeEntry;
 import dev.breezes.settlements.domain.ai.knowledge.VillagerKnowledgeStore;
 import dev.breezes.settlements.domain.ai.memory.PackedPos;
@@ -35,10 +34,7 @@ class EpisodicEntryAssemblerTest {
     private static final long CURRENT_TICK = 10_000L;
     private static final long ADMITTED_TICK = 9_000L;
 
-    /**
-     * Episodic cap used by the assembler under test; mirrors a server-configured ceiling.
-     */
-    private static final int MAX_EPISODIC_ENTRIES = 24;
+    private static final int MAX_EPISODIC_ENTRIES = EpisodicEntryAssembler.MAX_EPISODIC_ENTRIES;
 
     private VillagerNameDirectory nameDirectory;
     private EpisodicEntryAssembler assembler;
@@ -47,12 +43,8 @@ class EpisodicEntryAssemblerTest {
     @BeforeEach
     void setUp() {
         this.nameDirectory = mock(VillagerNameDirectory.class);
-        this.assembler = new EpisodicEntryAssembler(this.nameDirectory, inferenceConfigWithCap(MAX_EPISODIC_ENTRIES));
+        this.assembler = new EpisodicEntryAssembler(this.nameDirectory);
         this.store = new VillagerKnowledgeStore();
-    }
-
-    private static InferenceConfig inferenceConfigWithCap(int maxEpisodicEntries) {
-        return new InferenceConfig(true, "http://localhost:9999", "", "en_us", maxEpisodicEntries);
     }
 
     @Test

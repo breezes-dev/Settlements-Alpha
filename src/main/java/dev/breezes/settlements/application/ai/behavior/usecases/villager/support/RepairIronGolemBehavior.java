@@ -17,14 +17,11 @@ import dev.breezes.settlements.application.ai.behavior.workflow.steps.concrete.S
 import dev.breezes.settlements.bootstrap.registry.items.ItemRegistry;
 import dev.breezes.settlements.bootstrap.registry.particles.ParticleRegistry;
 import dev.breezes.settlements.bootstrap.registry.sounds.SoundRegistry;
-import dev.breezes.settlements.domain.ai.conditions.PerceivedEntityExistsCondition;
-import dev.breezes.settlements.domain.ai.memory.MemoryTypeRegistry;
+import dev.breezes.settlements.domain.ai.conditions.ICondition;
 import dev.breezes.settlements.domain.ai.navigation.NavigationType;
-import dev.breezes.settlements.domain.ai.perception.PerceivedEntities;
 import dev.breezes.settlements.domain.ai.worldevent.WorldEventType;
 import dev.breezes.settlements.domain.animation.AnimationArchetype;
 import dev.breezes.settlements.domain.animation.RepairIronGolemAnimations;
-import dev.breezes.settlements.domain.economy.catalog.ItemMatch;
 import dev.breezes.settlements.domain.entities.Expertise;
 import dev.breezes.settlements.domain.entities.VillagerProfessionKey;
 import dev.breezes.settlements.domain.inventory.VillagerInventory;
@@ -33,7 +30,6 @@ import dev.breezes.settlements.domain.world.location.Location;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import lombok.CustomLog;
 import net.minecraft.core.Holder;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -46,22 +42,14 @@ import net.minecraft.world.level.Level;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.Map;
-import java.util.Optional;
 
 @CustomLog(topic = "behavior")
 public class RepairIronGolemBehavior extends VillagerStateMachineBehavior {
 
-    private static final ResourceLocation IRON_INGOT_ID = ResourceLocation.withDefaultNamespace("iron_ingot");
     private static final double CLOSE_ENOUGH_DISTANCE = 2.0;
     private static final float HEAL_AMOUNT = 25.0f;
     private static final int DEFAULT_REPAIR_ATTEMPTS = 1;
     private static final int BUFF_DURATION_TICKS = ClockTicks.minutes(20).getTicksAsInt();
-
-    /**
-     * The wait after a start that found nothing to repair.
-     * Keeps a smith whose damaged golems are all out of reach from repeating its path search back to back.
-     */
-    private static final ClockTicks NOTHING_TO_REPAIR_RETRY = ClockTicks.seconds(10);
 
     private enum RepairStage implements StageKey {
         REPAIR_GOLEM,
@@ -71,28 +59,20 @@ public class RepairIronGolemBehavior extends VillagerStateMachineBehavior {
     private final RepairIronGolemConfig config;
 
     @Nullable
-    private IronGolem targetToRepair;
+    private final IronGolem targetGolem;
     private int remainingRepairAttempts;
-    private boolean shouldRewardExperience;
+    private boolean repairedGolem;
 
-    public RepairIronGolemBehavior(RepairIronGolemConfig config,
-                                   BehaviorSupport support) {
-        super(log, config.createPreconditionCheckCooldownTickable(), config.createBehaviorCooldownTickable(), support,
-                config.experienceReward());
+    public RepairIronGolemBehavior(@Nonnull RepairIronGolemConfig config,
+                                   @Nonnull BehaviorSupport support,
+                                   @Nullable IronGolem targetGolem) {
+        super(log, support, config.experienceReward());
 
         this.config = config;
+        this.targetGolem = targetGolem;
 
-        // Create behavior preconditions
-        this.preconditions.add(PerceivedEntityExistsCondition.<BaseVillager, IronGolem>builder()
-                .entityType(IronGolem.class)
-                .filter((villager, golem) -> needsRepair(golem, this.config))
-                .build());
-        this.preconditions.add(support.getDemandSignalService().requireItem(new ItemMatch.ItemRef(IRON_INGOT_ID), 1, 50, this.getClass().getSimpleName()));
-
-        // Initialize variables
-        this.targetToRepair = null;
-        this.remainingRepairAttempts = 0;
-        this.shouldRewardExperience = false;
+        this.preconditions.add(ICondition.named("Target iron golem needs repair",
+                villager -> villager != null && this.getTargetGolemNeedingRepair(villager.level()) != null));
 
         this.initializeStateMachine(this.createControlStep(), RepairStage.END);
     }
@@ -117,18 +97,21 @@ public class RepairIronGolemBehavior extends VillagerStateMachineBehavior {
                     return StepResult.noOp();
                 })
                 .addKeyFrame(ClockTicks.of(RepairIronGolemAnimations.REPAIR_PEAK_TICK), ctx -> {
-                    if (this.targetToRepair == null || !this.targetToRepair.isAlive()) {
+                    // Another smith may heal the same golem before this swing lands.
+                    IronGolem golem = this.getTargetGolemNeedingRepair(ctx.getLevel());
+                    if (golem == null) {
+                        this.reportAttemptIfNoRepairLanded(ctx);
                         return StepResult.complete();
                     }
 
                     if (!ctx.getInitiator().getSettlementsInventory().consumeOrBypassed(Items.IRON_INGOT, 1)) {
-                        // Ran out of ingots mid-task — stop gracefully
+                        this.reportAttemptIfNoRepairLanded(ctx);
                         return StepResult.complete();
                     }
 
-                    this.targetToRepair.heal(HEAL_AMOUNT);
-                    this.applyProfessionBuff(ctx.getInitiator());
-                    this.shouldRewardExperience = true;
+                    golem.heal(HEAL_AMOUNT);
+                    this.applyProfessionBuff(golem, ctx.getInitiator());
+                    this.repairedGolem = true;
 
                     if (ctx.primaryDeed().isEmpty()) {
                         BehaviorOutcome outcome = BehaviorOutcome.forDeed(WorldEventType.GOLEM_REPAIRED, null);
@@ -136,7 +119,7 @@ public class RepairIronGolemBehavior extends VillagerStateMachineBehavior {
                         ctx.declarePrimaryDeed(outcome);
                     }
 
-                    Location targetLocation = Location.fromEntity(this.targetToRepair, false);
+                    Location targetLocation = Location.fromEntity(golem, false);
                     SoundRegistry.REPAIR_IRON_GOLEM.playGlobally(targetLocation, SoundSource.NEUTRAL);
                     ParticleRegistry.repairIronGolem(targetLocation);
 
@@ -158,13 +141,16 @@ public class RepairIronGolemBehavior extends VillagerStateMachineBehavior {
     protected void onBehaviorStart(@Nonnull Level world,
                                    @Nonnull BaseVillager villager,
                                    @Nonnull BehaviorContext<BaseVillager> context) {
-        Optional<IronGolem> targetCandidate = this.findClosestReachableDamagedIronGolem(villager);
-        if (targetCandidate.isEmpty()) {
-            this.requestStopAndDelayRetry(villager, "No reachable damaged iron golem sensed");
+        IronGolem golem = this.getTargetGolemNeedingRepair(world);
+        if (golem == null) {
+            this.reportFailedAttemptAndRequestStop(context, "Target iron golem no longer needs repair or is unavailable");
+            return;
+        }
+        if (!villager.getNavigationManager().canReach(Location.fromEntity(golem, false), 1)) {
+            this.reportFailedAttemptAndRequestStop(context, "Target iron golem is unreachable");
             return;
         }
 
-        this.targetToRepair = targetCandidate.get();
         Expertise expertise = villager.getMinecraftEntity().getExpertise();
         int maxAttempts = this.config.expertiseRepairLimit().getOrDefault(expertise.getConfigName(), DEFAULT_REPAIR_ATTEMPTS);
         VillagerInventory inventory = villager.getSettlementsInventory();
@@ -172,11 +158,10 @@ public class RepairIronGolemBehavior extends VillagerStateMachineBehavior {
                 ? maxAttempts
                 : Math.min(maxAttempts, inventory.count(Items.IRON_INGOT));
         if (this.remainingRepairAttempts <= 0) {
-            this.requestStopAndDelayRetry(villager, "No iron ingots available at behavior start");
+            this.reportFailedAttemptAndRequestStop(context, "No iron ingots available at behavior start");
             return;
         }
-        this.shouldRewardExperience = false;
-        context.setState(BehaviorStateType.TARGET, TargetState.of(Targetable.fromEntity(this.targetToRepair)));
+        context.setState(BehaviorStateType.TARGET, TargetState.of(Targetable.fromEntity(golem)));
     }
 
     @Override
@@ -184,12 +169,17 @@ public class RepairIronGolemBehavior extends VillagerStateMachineBehavior {
                                    @Nonnull Level world,
                                    @Nonnull BaseVillager villager,
                                    @Nonnull BehaviorContext<BaseVillager> context) {
-        return this.targetToRepair != null && needsRepair(this.targetToRepair, this.config);
+        if (this.getTargetGolemNeedingRepair(world) != null) {
+            return true;
+        }
+
+        this.reportAttemptIfNoRepairLanded(context);
+        return false;
     }
 
     @Override
     protected void onBehaviorStop(@Nonnull Level world, @Nonnull BaseVillager villager) {
-        if (shouldRewardExperience) {
+        if (this.repairedGolem) {
             this.rewardExperience(villager);
         }
 
@@ -197,23 +187,22 @@ public class RepairIronGolemBehavior extends VillagerStateMachineBehavior {
         villager.clearHeldItem();
         villager.clearOffhandItem();
         villager.setMotion(AnimationArchetype.NONE);
-        this.targetToRepair = null;
         this.remainingRepairAttempts = 0;
-        this.shouldRewardExperience = false;
+        this.repairedGolem = false;
     }
 
     /**
      * Reward the repaired golem with a buff tied to the smith's trade, so a golem kept in service
      * visibly benefits from its caretaker's specialty. Potency scales with the smith's expertise.
      */
-    private void applyProfessionBuff(@Nonnull BaseVillager villager) {
+    private void applyProfessionBuff(@Nonnull IronGolem golem, @Nonnull BaseVillager villager) {
         Holder<MobEffect> effect = resolveBuffEffect(villager.getProfession());
         if (effect == null) {
             return;
         }
 
         int amplifier = resolveBuffAmplifier(villager.getMinecraftEntity().getExpertise().getLevel());
-        this.targetToRepair.addEffect(new MobEffectInstance(effect, BUFF_DURATION_TICKS, amplifier, false, true));
+        golem.addEffect(new MobEffectInstance(effect, BUFF_DURATION_TICKS, amplifier, false, true));
     }
 
     @Nullable
@@ -242,22 +231,21 @@ public class RepairIronGolemBehavior extends VillagerStateMachineBehavior {
         return 0;
     }
 
-    private Optional<IronGolem> findClosestReachableDamagedIronGolem(@Nonnull BaseVillager villager) {
-        return this.getPerceivedEntities(villager)
-                .closest(IronGolem.class, golem -> needsRepair(golem, this.config)
-                        && villager.getNavigationManager().canReach(Location.fromEntity(golem, false), 1), villager);
+    @Nullable
+    private IronGolem getTargetGolemNeedingRepair(@Nonnull Level level) {
+        IronGolem golem = this.targetGolem;
+        return golem != null && golem.level() == level && needsRepair(golem, this.config) ? golem : null;
     }
 
-    private PerceivedEntities getPerceivedEntities(@Nonnull BaseVillager villager) {
-        return villager.getSettlementsBrain()
-                .getMemory(MemoryTypeRegistry.NEARBY_SENSED_ENTITIES)
-                .orElse(PerceivedEntities.empty());
-    }
-
-    private void requestStopAndDelayRetry(@Nonnull BaseVillager villager, @Nonnull String reason) {
-        villager.getSettlementsBrain().setMemory(MemoryTypeRegistry.REPAIR_IRON_GOLEM_RETRY_COOLDOWN, true,
-                NOTHING_TO_REPAIR_RETRY);
+    private void reportFailedAttemptAndRequestStop(@Nonnull BehaviorContext<BaseVillager> context, @Nonnull String reason) {
+        context.reportAttemptFailed();
         this.requestStop(reason);
+    }
+
+    private void reportAttemptIfNoRepairLanded(BehaviorContext<BaseVillager> context) {
+        if (!this.repairedGolem) {
+            context.reportAttemptFailed();
+        }
     }
 
     /**

@@ -76,11 +76,7 @@ public class HarvestMelonBehavior extends VillagerStateMachineBehavior {
 
     public HarvestMelonBehavior(@Nonnull HarvestMelonConfig config,
                                 @Nonnull BehaviorSupport support) {
-        super(log,
-                config.createPreconditionCheckCooldownTickable(),
-                config.createBehaviorCooldownTickable(),
-                support,
-                config.experienceReward());
+        super(log, support, config.experienceReward());
         this.config = config;
         this.targetResolver = support.getBlockMemoryTargetResolver();
         this.ripeMelonMatcher = BlockMatchers.HARVESTABLE_MELON;

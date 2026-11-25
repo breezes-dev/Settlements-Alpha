@@ -7,10 +7,8 @@ import dev.breezes.settlements.application.ai.behavior.workflow.state.BehaviorCo
 import dev.breezes.settlements.application.ai.behavior.workflow.state.registry.outcomes.BehaviorOutcome;
 import dev.breezes.settlements.application.ai.behavior.workflow.steps.StageKey;
 import dev.breezes.settlements.application.ai.behavior.workflow.steps.StepResult;
-import dev.breezes.settlements.domain.ai.memory.MemoryTypeRegistry;
 import dev.breezes.settlements.domain.ai.worldevent.WorldEventType;
 import dev.breezes.settlements.domain.animation.AnimationArchetype;
-import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.location.Location;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import lombok.CustomLog;
@@ -35,12 +33,6 @@ import java.util.Optional;
 @CustomLog(topic = "behavior")
 public class ChartRaidersBehavior extends VillagerStateMachineBehavior {
 
-    /**
-     * The wait after a scan that charted nobody.
-     * Keeps a cartographer from sketching back to back while other cartographers have every raider lit.
-     */
-    private static final ClockTicks EMPTY_PULSE_RETRY = ClockTicks.seconds(15);
-
     private static final int DEFAULT_RAIDERS_PER_PULSE = 2;
 
     private enum ChartStage implements StageKey {
@@ -55,8 +47,7 @@ public class ChartRaidersBehavior extends VillagerStateMachineBehavior {
 
     public ChartRaidersBehavior(@Nonnull ChartRaidersConfig config,
                                 @Nonnull BehaviorSupport support) {
-        // The cadence is held in a brain memory, so the behavior's own cooldowns stay empty
-        super(log, ClockTicks.ZERO.asTickable(), ClockTicks.ZERO.asTickable(), support, config.experienceReward());
+        super(log, support, config.experienceReward());
         this.config = config;
         this.shouldRewardExperience = false;
         this.initializeStateMachine(StagedStep.<BaseVillager>builder()
@@ -89,7 +80,6 @@ public class ChartRaidersBehavior extends VillagerStateMachineBehavior {
         BaseVillager villager = context.getInitiator();
         ServerLevel level = context.getLevel();
 
-        // The wave can end during the sketch. No cooldown then, so the next wave is charted as soon as it spawns
         Optional<Raid> raid = RaidCharting.raidInWave(level, villager);
         if (raid.isEmpty()) {
             return StepResult.transition(ChartStage.END);
@@ -109,14 +99,12 @@ public class ChartRaidersBehavior extends VillagerStateMachineBehavior {
             }
         }
 
-        ClockTicks cadence = this.config.cadence();
         if (charted.isEmpty()) {
-            ClockTicks retry = ClockTicks.of(Math.min(EMPTY_PULSE_RETRY.getTicks(), cadence.getTicks()));
-            villager.getSettlementsBrain().setMemory(MemoryTypeRegistry.CHART_RAIDERS_COOLDOWN, true, retry);
+            context.reportAttemptFailed();
             return StepResult.transition(ChartStage.END);
         }
 
-        villager.getSettlementsBrain().setMemory(MemoryTypeRegistry.CHART_RAIDERS_COOLDOWN, true, cadence);
+        context.reportEffectCommitted();
         Location.fromEntity(villager, false).playSound(SoundEvents.BELL_RESONATE, 1.0F, 1.0F, SoundSource.NEUTRAL);
         ChartFlares.send(level, raid.get(), charted, villager.getExpertise(), villager.getRandom());
 

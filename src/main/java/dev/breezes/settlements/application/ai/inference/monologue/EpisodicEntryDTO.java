@@ -10,7 +10,7 @@ import java.util.Map;
  * Structured episodic memory entry sent to SIS in MONOLOGUE requests.
  * <p>
  * SIS owns all phrasing — this DTO ships raw semantic slots (who, what perspective, outcome)
- * so the language model can render them in first or third person as appropriate.
+ * so SIS can render them in first or third person as appropriate.
  * <p>
  * Null fields are omitted from the wire representation by Gson's default serializer behavior,
  * matching the SIS VillagerEpisodicEntryDTO (extra="forbid") contract. The primitive
@@ -62,7 +62,7 @@ public final class EpisodicEntryDTO {
     private final String reason;
 
     /**
-     * Structured detail map for LLM phrasing. Keys are camelCase slot names from the stable
+     * Structured detail map for SIS phrasing. Keys are camelCase slot names from the stable
      * vocabulary (e.g. {@code "item"}, {@code "count"}, {@code "price"}).
      * Null when no structured detail was recorded — Gson's default serializer omits null fields,
      * keeping the wire payload compact and matching the SIS {@code extra="forbid"} contract.

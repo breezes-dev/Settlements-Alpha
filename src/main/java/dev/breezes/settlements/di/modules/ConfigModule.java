@@ -2,6 +2,7 @@ package dev.breezes.settlements.di.modules;
 
 import dagger.Module;
 import dagger.Provides;
+import dev.breezes.settlements.application.ai.agenda.AgendaConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.animals.BreedAnimalsConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.animals.DyeSheepConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.animals.ShearSheepConfig;
@@ -38,23 +39,19 @@ import dev.breezes.settlements.application.ai.behavior.usecases.villager.idle.Wa
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.leatherworking.dyeleather.DyeLeatherConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.leatherworking.washleather.WashLeatherConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.librarian.BindVexesConfig;
-import dev.breezes.settlements.application.ai.behavior.usecases.villager.logistics.CollectDemandedItemConfig;
-import dev.breezes.settlements.application.ai.behavior.usecases.villager.logistics.ManageChestsConfig;
-import dev.breezes.settlements.application.ai.behavior.usecases.villager.logistics.RetrieveProjectilesConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.mason.ExcavateSubstrateConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.nitwit.ChaseChickensConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.nitwit.RingBellConfig;
-import dev.breezes.settlements.application.ai.behavior.usecases.villager.nitwit.ThrowEggsConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.scavenge.ScavengeConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.smelting.blastore.BlastOreConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.support.RepairIronGolemConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.support.ThrowPotionsConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.wolf.walkdog.WolfWalkConfig;
 import dev.breezes.settlements.application.ai.dialogue.DialogueConfig;
-import dev.breezes.settlements.application.ai.dialogue.RehearsedDialogueConfig;
+import dev.breezes.settlements.application.ai.dialogue.MonologueCapabilityConfig;
 import dev.breezes.settlements.application.ai.inference.InferenceConfig;
-import dev.breezes.settlements.application.ai.inference.plan.PlanInferenceConfig;
-import dev.breezes.settlements.application.ai.persona.PersonaConfig;
+import dev.breezes.settlements.application.ai.inference.plan.PlanCapabilityConfig;
+import dev.breezes.settlements.application.ai.persona.PersonaCapabilityConfig;
 import dev.breezes.settlements.application.ai.sensors.BlockResourceSensorConfig;
 import dev.breezes.settlements.application.ai.sensors.DemandedGroundItemSensorConfig;
 import dev.breezes.settlements.application.ai.sensors.EntityPerceptionSensorConfig;
@@ -67,7 +64,6 @@ import dev.breezes.settlements.application.settlement.founding.SettlementFoundin
 import dev.breezes.settlements.application.settlement.health.SettlementDecayConfig;
 import dev.breezes.settlements.bootstrap.event.VillageAnimalSpawnerConfig;
 import dev.breezes.settlements.bootstrap.event.WorldgenVillagerReplacementConfig;
-import dev.breezes.settlements.domain.ai.eventlane.EventLaneConfig;
 import dev.breezes.settlements.infrastructure.config.factory.ConfigFactory;
 import dev.breezes.settlements.presentation.ui.hud.SettlementTitleConfig;
 
@@ -348,14 +344,14 @@ public final class ConfigModule {
 
     @Provides
     @Singleton
-    static ThrowEggsConfig throwEggsConfig() {
-        return ConfigFactory.create(ThrowEggsConfig.class);
+    static ChaseChickensConfig chaseChickensConfig() {
+        return ConfigFactory.create(ChaseChickensConfig.class);
     }
 
     @Provides
     @Singleton
-    static ChaseChickensConfig chaseChickensConfig() {
-        return ConfigFactory.create(ChaseChickensConfig.class);
+    static AgendaConfig agendaConfig() {
+        return ConfigFactory.create(AgendaConfig.class);
     }
 
     @Provides
@@ -372,26 +368,8 @@ public final class ConfigModule {
 
     @Provides
     @Singleton
-    static ManageChestsConfig manageChestsConfig() {
-        return ConfigFactory.create(ManageChestsConfig.class);
-    }
-
-    @Provides
-    @Singleton
-    static CollectDemandedItemConfig collectDemandedItemConfig() {
-        return ConfigFactory.create(CollectDemandedItemConfig.class);
-    }
-
-    @Provides
-    @Singleton
     static DemandedGroundItemSensorConfig demandedGroundItemSensorConfig() {
         return ConfigFactory.create(DemandedGroundItemSensorConfig.class);
-    }
-
-    @Provides
-    @Singleton
-    static RetrieveProjectilesConfig retrieveProjectilesConfig() {
-        return ConfigFactory.create(RetrieveProjectilesConfig.class);
     }
 
     @Provides
@@ -408,8 +386,8 @@ public final class ConfigModule {
 
     @Provides
     @Singleton
-    static RehearsedDialogueConfig rehearsedDialogueConfig() {
-        return ConfigFactory.create(RehearsedDialogueConfig.class);
+    static MonologueCapabilityConfig monologueCapabilityConfig() {
+        return ConfigFactory.create(MonologueCapabilityConfig.class);
     }
 
     @Provides
@@ -426,20 +404,14 @@ public final class ConfigModule {
 
     @Provides
     @Singleton
-    static PersonaConfig personaConfig() {
-        return ConfigFactory.create(PersonaConfig.class);
+    static PersonaCapabilityConfig personaCapabilityConfig() {
+        return ConfigFactory.create(PersonaCapabilityConfig.class);
     }
 
     @Provides
     @Singleton
-    static EventLaneConfig eventLaneConfig() {
-        return ConfigFactory.create(EventLaneConfig.class);
-    }
-
-    @Provides
-    @Singleton
-    static PlanInferenceConfig planInferenceConfig() {
-        return ConfigFactory.create(PlanInferenceConfig.class);
+    static PlanCapabilityConfig planCapabilityConfig() {
+        return ConfigFactory.create(PlanCapabilityConfig.class);
     }
 
     @Provides

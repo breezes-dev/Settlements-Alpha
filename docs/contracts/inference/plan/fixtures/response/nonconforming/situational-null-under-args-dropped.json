@@ -1,0 +1,14 @@
+{
+  "villagerId": "00000000-0000-0000-0000-000000000001",
+  "plan": {
+    "sleep": {"bedtime": "21:00", "wakeTomorrow": "07:00"},
+    "agenda": [],
+    "situational": [
+      {"id": "pet_animal", "args": {"targetTypes": {"include": null}}},
+      {"id": "pet_animal", "args": {"targetTypes": null}},
+      {"id": "donate_emeralds", "args": null},
+      {"id": "pet_animal", "args": {"targetTypes": {"exclude": ["example:dog", null]}}},
+      {"id": "donate_emeralds"}
+    ]
+  }
+}

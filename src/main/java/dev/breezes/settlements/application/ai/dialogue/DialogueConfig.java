@@ -6,7 +6,7 @@ import dev.breezes.settlements.infrastructure.config.annotations.booleans.Boolea
 import dev.breezes.settlements.infrastructure.config.annotations.integers.IntegerConfig;
 
 /**
- * Player-facing dialogue configuration that stays meaningful with the SIS kill-switch off.
+ * Player-facing dialogue configuration that stays meaningful with SIS off.
  */
 @BehaviorConfig(name = "dialogue", type = ConfigurationType.GENERAL)
 public record DialogueConfig(

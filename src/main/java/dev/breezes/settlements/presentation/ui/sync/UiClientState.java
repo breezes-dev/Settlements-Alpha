@@ -4,24 +4,22 @@ import dev.breezes.settlements.di.ClientScope;
 import dev.breezes.settlements.di.ClientSessionResettable;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.UiChannel;
+import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ServerBoundCloseUiPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ServerBoundHeartbeatUiPacket;
 import dev.breezes.settlements.shared.annotations.functional.ClientSide;
 import dev.breezes.settlements.shared.util.ClientMonotonicClock;
 import jakarta.inject.Inject;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import net.minecraft.client.Minecraft;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
 import java.util.Optional;
 
 /**
- * Client-side view of the open UI sync session: which channel and villager it addresses, and whether the
- * server is still answering.
- * <p>
- * Liveness is measured against real elapsed time rather than world time, because world time is advanced by the
- * very server these checks exist to catch failing. A stalled server stops advancing the game clock, so a
- * game-clock threshold can never elapse and the staleness it is watching for becomes undetectable.
+ * Client-side state for the active UI sync session and the latest tracked open request. Liveness checks use elapsed
+ * time so their deadlines can expire even when a stalled server stops the world clock.
  */
 @ClientSide
 @ClientScope
@@ -36,16 +34,29 @@ public final class UiClientState implements ClientSessionResettable {
     @Nullable
     private UiChannel activeChannel;
     private int activeVillagerEntityId = -1;
+    @Getter
     @Nullable
     private String unavailableReasonKey;
     @Getter
     private boolean sessionTerminalUnavailable = false;
+
+    /**
+     * The channel of the latest tracked open request. Tracking survives session changes on the same channel. Null
+     * before a request is tracked, after disconnect, or when a different channel opens a session.
+     */
+    @Nullable
+    private UiChannel pendingOpenChannel;
+    private long pendingOpenStartedAtMillis = 0L;
     private long nextHeartbeatAtMillis = 0L;
     private long lastSnapshotReceivedAtMillis = 0L;
     private long lastHeartbeatAckReceivedAtMillis = 0L;
     private int snapshotReceiveCount = 0;
 
     public void openSession(UiChannel channel, long sessionId, int villagerEntityId) {
+        // Discard the old request so a delayed refusal cannot mark the new channel's session unavailable
+        if (channel != this.pendingOpenChannel) {
+            this.pendingOpenChannel = null;
+        }
         this.activeChannel = channel;
         this.activeSessionId = sessionId;
         this.activeVillagerEntityId = villagerEntityId;
@@ -56,6 +67,26 @@ public final class UiClientState implements ClientSessionResettable {
         this.lastSnapshotReceivedAtMillis = now;
         this.lastHeartbeatAckReceivedAtMillis = now;
         this.snapshotReceiveCount = 0;
+    }
+
+    /**
+     * Starts tracking an open request on the channel and clears the previous local session and its unavailability.
+     */
+    public void beginPendingOpen(UiChannel channel) {
+        this.resetSessionState();
+        this.pendingOpenChannel = channel;
+        this.pendingOpenStartedAtMillis = ClientMonotonicClock.nowMillis();
+    }
+
+    /**
+     * Sends a close request if connected, then clears local session state if the session ID matches.
+     */
+    public void closeSession(UiChannel channel, long sessionId) {
+        // A disconnecting client has no connection left to tell
+        if (Minecraft.getInstance().getConnection() != null) {
+            PacketDistributor.sendToServer(new ServerBoundCloseUiPacket(channel, sessionId));
+        }
+        this.clearSession(sessionId);
     }
 
     public void clearSession(long sessionId) {
@@ -82,8 +113,18 @@ public final class UiClientState implements ClientSessionResettable {
         return true;
     }
 
-    public boolean markUnavailable(long sessionId, String reasonKey) {
-        if (sessionId > 0 && sessionId != this.activeSessionId) {
+    /**
+     * Records terminal unavailability for a matching session or open request. A positive session ID must match the
+     * active session. A nonpositive ID identifies an open refusal, which must match the active or tracked channel
+     * because it has no session ID to match.
+     *
+     * @return true if the reason was recorded
+     */
+    public boolean markUnavailable(UiChannel channel, long sessionId, String reasonKey) {
+        boolean matchesSessionOrOpenRequest = sessionId > 0
+                ? sessionId == this.activeSessionId
+                : channel == this.activeChannel || channel == this.pendingOpenChannel;
+        if (!matchesSessionOrOpenRequest) {
             return false;
         }
         this.unavailableReasonKey = reasonKey;
@@ -117,6 +158,17 @@ public final class UiClientState implements ClientSessionResettable {
         return ClientMonotonicClock.nowMillis() - this.lastHeartbeatAckReceivedAtMillis > HEARTBEAT_ACK_STALE_THRESHOLD_MILLIS;
     }
 
+    /**
+     * Returns whether the given channel's tracked open request is older than the heartbeat acknowledgment window.
+     */
+    public boolean isPendingOpenStale(UiChannel channel) {
+        if (channel != this.pendingOpenChannel) {
+            return false;
+        }
+        long unansweredMillis = ClientMonotonicClock.nowMillis() - this.pendingOpenStartedAtMillis;
+        return unansweredMillis > HEARTBEAT_ACK_STALE_THRESHOLD_MILLIS;
+    }
+
     public long activeSessionId() {
         return this.activeSessionId;
     }
@@ -139,6 +191,7 @@ public final class UiClientState implements ClientSessionResettable {
         // Unconditional, unlike clearSession: there is no surviving session whose id could still match, and a
         // session left open here would have the next connection's first screen adopt its liveness timers.
         this.resetSessionState();
+        this.pendingOpenChannel = null;
     }
 
     private void resetSessionState() {

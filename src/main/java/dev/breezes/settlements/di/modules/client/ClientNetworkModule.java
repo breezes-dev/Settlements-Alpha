@@ -17,6 +17,10 @@ import dev.breezes.settlements.infrastructure.network.features.raid.handler.Clie
 import dev.breezes.settlements.infrastructure.network.features.raid.packet.ClientBoundRaidWaveBeamPacket;
 import dev.breezes.settlements.infrastructure.network.features.schedule.handler.ClientBoundVillageDayTypePacketHandler;
 import dev.breezes.settlements.infrastructure.network.features.schedule.packet.ClientBoundVillageDayTypePacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.handler.ClientBoundVillagerBookLiveFactsPacketHandler;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.handler.ClientBoundVillagerBookNaturePacketHandler;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookLiveFactsPacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookNaturePacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.bubble.handler.ClientBoundBubbleSnapshotPacketHandler;
 import dev.breezes.settlements.infrastructure.network.features.ui.bubble.packet.ClientBoundBubbleSnapshotPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.dayplan.handler.ClientBoundDayPlanSnapshotPacketHandler;
@@ -75,6 +79,16 @@ public abstract class ClientNetworkModule {
     @IntoMap
     @ClassKey(ClientBoundVillagerStatsSnapshotPacket.class)
     abstract ClientSidePacketHandler<?> statsSnapshot(ClientBoundVillagerStatsSnapshotPacketHandler impl);
+
+    @Binds
+    @IntoMap
+    @ClassKey(ClientBoundVillagerBookLiveFactsPacket.class)
+    abstract ClientSidePacketHandler<?> bookLiveFacts(ClientBoundVillagerBookLiveFactsPacketHandler impl);
+
+    @Binds
+    @IntoMap
+    @ClassKey(ClientBoundVillagerBookNaturePacket.class)
+    abstract ClientSidePacketHandler<?> bookNature(ClientBoundVillagerBookNaturePacketHandler impl);
 
     @Binds
     @IntoMap

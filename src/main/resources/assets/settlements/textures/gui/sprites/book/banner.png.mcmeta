@@ -1,0 +1,15 @@
+{
+  "gui": {
+    "scaling": {
+      "type": "nine_slice",
+      "width": 10,
+      "height": 14,
+      "border": {
+        "left": 3,
+        "right": 6,
+        "top": 0,
+        "bottom": 0
+      }
+    }
+  }
+}

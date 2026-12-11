@@ -6,6 +6,7 @@ import dagger.multibindings.IntoMap;
 import dev.breezes.settlements.application.ui.sync.UiClientChannelDefinition;
 import dev.breezes.settlements.di.UiChannelKey;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.UiChannel;
+import dev.breezes.settlements.presentation.ui.book.VillagerBookSessionAttacher;
 import dev.breezes.settlements.presentation.ui.dayplan.DayPlanScreenOpener;
 import dev.breezes.settlements.presentation.ui.stats.VillagerStatsScreenOpener;
 
@@ -29,6 +30,16 @@ public abstract class UiSyncClientModule {
         return UiClientChannelDefinition.builder()
                 .channel(UiChannel.VILLAGER_STATS)
                 .screenOpener(screenOpener)
+                .build();
+    }
+
+    @Provides
+    @IntoMap
+    @UiChannelKey(UiChannel.VILLAGER_BOOK)
+    static UiClientChannelDefinition villagerBook(VillagerBookSessionAttacher sessionAttacher) {
+        return UiClientChannelDefinition.builder()
+                .channel(UiChannel.VILLAGER_BOOK)
+                .screenOpener(sessionAttacher)
                 .build();
     }
 

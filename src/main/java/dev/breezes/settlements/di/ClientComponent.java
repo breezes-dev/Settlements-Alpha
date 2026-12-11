@@ -32,6 +32,8 @@ import dev.breezes.settlements.infrastructure.rendering.toss.ItemTossFlightRende
 import dev.breezes.settlements.infrastructure.rendering.toss.ItemTossFlightStore;
 import dev.breezes.settlements.infrastructure.rendering.zone.CultivationLilyPlacementPreviewRenderer;
 import dev.breezes.settlements.infrastructure.rendering.zone.CultivationLilyZoneRevealRenderer;
+import dev.breezes.settlements.presentation.ui.book.VillagerBookClientState;
+import dev.breezes.settlements.presentation.ui.book.VillagerBookLayer;
 import dev.breezes.settlements.presentation.ui.hud.ClockHudRenderer;
 import dev.breezes.settlements.presentation.ui.hud.CrosshairHudRenderer;
 import dev.breezes.settlements.presentation.ui.hud.SettlementArrivalHudRenderer;
@@ -76,6 +78,10 @@ public interface ClientComponent {
     ClockHudRenderer clockHudRenderer();
 
     SettlementArrivalHudRenderer settlementArrivalHudRenderer();
+
+    VillagerBookClientState villagerBookClientState();
+
+    VillagerBookLayer villagerBookLayer();
 
     VillageDayTypeClientProjection villageDayTypeClientProjection();
 

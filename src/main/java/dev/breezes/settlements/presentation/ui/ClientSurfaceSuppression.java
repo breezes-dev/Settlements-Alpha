@@ -38,7 +38,16 @@ public final class ClientSurfaceSuppression {
     }
 
     /**
-     * The floor all surface obeys.
+     * Whether the villager's book must not draw this frame. It stands in for a screen, so unlike the HUD it still draws
+     * while a screen is open or F1 hides the GUI, as vanilla's screens do.
+     */
+    public static boolean isVillagerBookSuppressed(@Nonnull Minecraft minecraft) {
+        return minecraft.player == null
+                || minecraft.level == null;
+    }
+
+    /**
+     * The floor every surface that hides with the GUI obeys.
      */
     private static boolean isSuppressedForEverySurface(@Nonnull Minecraft minecraft) {
         return minecraft.options.hideGui

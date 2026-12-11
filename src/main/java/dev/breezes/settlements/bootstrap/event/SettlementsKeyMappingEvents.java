@@ -22,6 +22,7 @@ public final class SettlementsKeyMappingEvents {
         // TODO: disable these bindings in actual release builds
         event.register(SettlementsKeyMappings.OPEN_VILLAGER_STATS);
         event.register(SettlementsKeyMappings.OPEN_DAY_PLAN);
+        event.register(SettlementsKeyMappings.OPEN_VILLAGER_BOOK);
     }
 
 }

@@ -223,6 +223,172 @@ existing test world never shows it. Other registries keep their tags; only the d
 Bind the dimension tags again at server start, before any level loads, against the server's own registry: load them with
 vanilla's `TagLoader` from the server's resource manager, as a reload does. Ours is `DimensionTagBindingServerEvents`.
 
+## Rendering
+
+### P20 — `GuiGraphics` clips in the window's pixels
+
+`GuiGraphics.enableScissor` converts its rectangle to scissor pixels with the window's height and GUI scale, and it
+ignores the pose. **Drawing into any other render target, a scissor set through it cuts the wrong rows and columns**,
+and under a translated or scaled pose it clips where the untransformed rectangle would sit. Its `guiWidth` and
+`guiHeight` read the window too. `containsPointInScissor` tests the outermost clip on its stack rather than the
+innermost, so a point outside a nested clip still reports as inside.
+
+Graphics aimed at another target need their own scissor, computed in that target's pixels, and their own width and
+height. Ours is `PageCanvas`.
+
+### P21 — Every `RenderTarget` allocation resets its texture to nearest, with no mip levels
+
+`RenderTarget.createBuffers`, which the constructor and every `resize` run, sets the color texture's minification and
+magnification filters to nearest and allocates only mip level 0. A filter set before a resize is silently lost. A
+mipmapped minification filter set after it, with no mip chain behind it, leaves the texture incomplete, and **an
+incomplete texture samples as black**. `setFilterMode` cannot set a mipmapped filter either: it applies one filter to
+both minification and magnification.
+
+Set the filters again after every allocation, through `GlStateManager` so vanilla's binding cache stays true, and
+regenerate the mip chain after every draw into the target. Ours is `PageSurface`.
+
+### P22 — Allocating, clearing, or freeing a `RenderTarget` leaves the default framebuffer bound
+
+`resize`, `clear`, and `destroyBuffers` each end with framebuffer 0 bound, and `resize` and `clear` leave the viewport
+at the target's size. `resize` also turns depth testing on. **Partway through the GUI pass, everything drawn afterward
+then lands outside the main target or in the wrong part of it**, which presents as GUI elements vanishing, or drawing
+in a corner, on the frame that rebuilt a target and only then. A `PostChain` allocates its targets the same way when it
+is built or resized.
+
+After any of them, rebind the main target with its viewport, `getMainRenderTarget().bindWrite(true)`, and set the depth
+test as the following drawing needs it.
+
+### P23 — `RenderSystem`'s projection backup has one slot
+
+`backupProjectionMatrix` and `restoreProjectionMatrix` share a single saved matrix. **A nested backup, such as a helper
+that backs up inside a caller that already has, overwrites the outer one**, and the outer restore then reinstates the
+inner caller's projection.
+
+Save the reference `getProjectionMatrix` returns, with `getVertexSorting`, and set both back afterward.
+`setProjectionMatrix` stores a copy rather than mutating the matrix it replaces, so the saved reference stays intact.
+
+### P24 — Mod GUI layers draw while F1 hides the GUI
+
+Vanilla's HUD layers draw only while `options.hideGui` is false, a condition NeoForge attaches to every vanilla layer
+except the sleep overlay, which vanilla registers ungated. A layer registered through `RegisterGuiLayersEvent` gets no
+such condition, so **it draws while F1 hides the GUI unless it checks `hideGui` itself**. Each mod layer decides: one
+that belongs to the HUD must hide with it, and one that stands in for a screen must not, since vanilla draws its screens
+whatever F1 says. Ours is `ClientSurfaceSuppression`.
+
+### P25 — The GUI's center is not half its scaled size
+
+The GUI projection spans the window's width and height divided by the unrounded GUI scale, while
+`Window.getGuiScaledWidth` and `getGuiScaledHeight` round up. **Wherever the window's size is not a multiple of the GUI
+scale, half the scaled size lies up to half a GUI pixel right of and below the true center**, so anything centered on
+it, or picked against it, misses by that much at some window sizes only.
+
+Center on `getWidth() / getGuiScale()` and its height counterpart. Pick from the raw cursor, `mouseHandler.xpos()` and
+`ypos()`, rather than a screen's mouse coordinates, which are scaled by the rounded size and reach `render` as whole GUI
+pixels.
+
+### P26 — `VertexBuffer.upload` writes into whichever vertex array is bound
+
+`upload` sets up the vertex format's attributes and binds its index buffer without binding the buffer's own vertex
+array first. Both are vertex-array state, so **an upload with another vertex array bound rewires that one to this
+buffer's data**. The upload itself succeeds, and the damage shows only where that other array is drawn next, as a
+vanilla mesh drawing garbage or nothing.
+
+Call `bind()` before `upload` and `VertexBuffer.unbind()` after it, as vanilla's own uploads do.
+
+### P27 — A `RenderType`'s clear turns depth testing off
+
+The depth-test shard's clear disables depth testing and resets the depth function to less-or-equal, for every type
+that tested depth at all. Inside a buffer source the next batch sets its own state, but **a draw made by hand after
+`clearRenderState` runs untested**, and geometry meant to sit behind earlier parts shows through them.
+
+Set the depth test explicitly before each draw that follows a render type's clear.
+
+### P28 — Entity lights can be set but not read back
+
+`RenderSystem.setShaderLights` keeps the two direction vectors it is given by reference and has no getter, so **a draw
+that sets its own lights cannot save and restore whatever was set before**, and everything drawn later is lit by them.
+In the GUI pass, `GameRenderer` sets `Lighting.setupFor3DItems()` before the layers and the screen, and `GuiGraphics`
+returns to it after each flat item.
+
+After drawing with lights of your own in the GUI pass, call `Lighting.setupFor3DItems()` again.
+
+### P29 — Entity-model space is Blockbench's frame turned half a turn about z
+
+The Java export negates x and runs y down from 24 (**P15** covers the offsets). Negating two axes is a half turn about
+z, so **a turn about y or x driven from code goes the opposite way in the model**, while a turn about z keeps its sign,
+and faces keep their winding. A bone posed from code with Blockbench's angles swings the wrong way, and only when it
+moves.
+
+Negate yaw and pitch, but not roll, when converting an angle from Blockbench's frame into a `ModelPart`'s rotation.
+
+### P30 — The position-texture-color shader drops fragments under a tenth of alpha
+
+`position_tex_color.fsh` multiplies the texture by the vertex color and discards the fragment when the result's alpha
+is under 0.1, before it applies `ColorModulator`. **A quad faded out through its vertex alpha vanishes at once below
+that line instead of fading the rest of the way**, and a texel at 35% alpha drawn at a vertex alpha under about 0.29 is
+gone, though the same fade through `setShaderColor` would still show it.
+
+Fade a textured quad through `setShaderColor`, which applies after the discard, rather than through its vertex alpha.
+With premultiplied color, fade all four channels together.
+
+### P31 — Inside `drawManaged`, a blit draws before the fills and text issued ahead of it
+
+`GuiGraphics.innerBlit`, which `blit` and `blitSprite` reach, uploads and draws its quad at once, while fills and text
+go to the buffer source. Outside `drawManaged` a fill flushes after each call, so the order holds, but **inside a
+managed block every fill and string waits for the block's closing flush, and a blit issued after them draws beneath
+them**. `innerBlit` without a color also leaves blending as it finds it.
+
+Issue blits outside the managed block, after it has flushed. Set the blend state for a blit explicitly.
+
+### P32 — `Screen.removed` can't tell a screen closing itself from one being replaced
+
+`Minecraft.setScreen` calls the old screen's `removed()` whenever the new screen differs from it: when the screen
+closes itself, as `onClose` does through `popGuiLayer` and `setScreen(null)`, and when another screen replaces it.
+During `removed()`, `minecraft.screen` still holds the old screen, so nothing there says which happened. And **setting
+the screen that is already open runs its `added()` again with no `removed()` before it**, so state that
+`added()` opens is opened twice.
+
+A screen whose close and replacement must differ records its own close in `onClose`, before calling `super.onClose()`,
+and `removed()` reads that record. `added()` tolerates running on a screen that is already open.
+
+### P33 — GUI layers stop running while no level is loaded
+
+`GameRenderer` draws the GUI layers only while `minecraft.level` is set. **A layer that frees its resources when it
+next draws holds them across a world unload** until a level loads again, and a layer can't be the only place that
+lets go of something tied to the world.
+
+Free world-bound resources from a lifecycle event, such as the client's logout, rather than only from a layer.
+
+### P34 — The default in-world screen background darkens GUI layers and can blur them
+
+`Screen.render` calls `renderBackground` before drawing its widgets. The default background applies a blur
+post-effect to the main target when the effect is loaded and menu blurriness is enabled, then draws the menu
+background texture. GUI layers draw before the screen, so **their content is already in the target and gets
+darkened, and can also get blurred**. Setting menu blurriness to zero skips the blur. The menu texture still draws.
+
+When a layer's content must stay sharp, draw the backdrop in the layer before that content and skip the screen's
+background pass. Ours is `VillagerBookScreen`, whose render override skips the default pass and whose
+`renderBackground` is empty.
+
+### P35 — Blending a sprite onto transparent black can store premultiplied color
+
+With blending enabled, `RenderSystem.defaultBlendFunc` weights source RGB by source alpha and replaces destination
+alpha with source alpha. Drawing a straight-alpha sprite onto transparent black therefore stores premultiplied RGB.
+**Compositing the resulting texture with straight-alpha blending applies alpha to RGB a second time**, darkening
+antialiased edges and any other translucent areas of the sprite.
+
+Composite the cached texture with premultiplied blending (`ONE`, `ONE_MINUS_SRC_ALPHA`). Scale RGB for lighting
+while preserving alpha as coverage. For opacity fades, see **P30**. Ours is `BookMeshes`.
+
+### P36 — A GUI layer draws into the depth the layers beneath it left behind
+
+`GameRenderer` clears depth before the HUD renders and again after its layers finish, before it draws the screen.
+NeoForge does not clear depth between HUD layers. **A layer that draws in 3D with depth testing inherits depth
+written by earlier layers**, so overlapping HUD elements can hide parts of its geometry.
+
+Clear depth at the start of the 3D draw, as `SceneCamera` does. Draw a full-screen backdrop with depth testing off
+so it does not write depth, as `VillagerBookLayer` does.
+
 ## Build
 
 ### P5 — Dagger needs `javax.inject` on the runtime classpath, permanently

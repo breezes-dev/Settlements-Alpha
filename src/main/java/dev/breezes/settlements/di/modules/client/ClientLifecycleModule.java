@@ -15,6 +15,7 @@ import dev.breezes.settlements.infrastructure.rendering.highlight.TotemHighlight
 import dev.breezes.settlements.infrastructure.rendering.raid.RaidWaveBeamStore;
 import dev.breezes.settlements.infrastructure.rendering.toss.ItemTossFlightStore;
 import dev.breezes.settlements.infrastructure.rendering.zone.CultivationLilyZoneRevealRenderer;
+import dev.breezes.settlements.presentation.ui.book.VillagerBookClientState;
 import dev.breezes.settlements.presentation.ui.hud.ClockHudRenderer;
 import dev.breezes.settlements.presentation.ui.hud.CrosshairHudRenderer;
 import dev.breezes.settlements.presentation.ui.hud.SettlementAnnouncementQueue;
@@ -82,5 +83,9 @@ public abstract class ClientLifecycleModule {
     @Binds
     @IntoSet
     abstract ClientSessionResettable settlementAnnouncementQueue(SettlementAnnouncementQueue implementation);
+
+    @Binds
+    @IntoSet
+    abstract ClientSessionResettable villagerBookClientState(VillagerBookClientState implementation);
 
 }

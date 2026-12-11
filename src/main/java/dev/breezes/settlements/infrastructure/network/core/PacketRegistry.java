@@ -8,6 +8,8 @@ import dev.breezes.settlements.infrastructure.network.features.farming.packet.Cl
 import dev.breezes.settlements.infrastructure.network.features.flare.packet.ClientBoundFlarePacket;
 import dev.breezes.settlements.infrastructure.network.features.raid.packet.ClientBoundRaidWaveBeamPacket;
 import dev.breezes.settlements.infrastructure.network.features.schedule.packet.ClientBoundVillageDayTypePacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookLiveFactsPacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookNaturePacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.bubble.packet.ClientBoundBubbleSnapshotPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.dayplan.packet.ClientBoundDayPlanSnapshotPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.stats.packet.ClientBoundVillagerDemandSnapshotPacket;
@@ -35,7 +37,7 @@ public class PacketRegistry {
      * Wire-format compatibility version for Settlements payloads, synced attachments, and synced entity data.
      * Shared payload channels require matching values on the client and server.
      */
-    private static final String NETWORK_VERSION = "7";
+    private static final String NETWORK_VERSION = "9";
 
     public static void bindPacketHandlers(@Nonnull RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(NETWORK_VERSION).optional();
@@ -60,6 +62,8 @@ public class PacketRegistry {
         registerClient(registrar, ClientBoundUiUnavailablePacket.ID, ClientBoundUiUnavailablePacket.CODEC);
         registerClient(registrar, ClientBoundDayPlanSnapshotPacket.ID, ClientBoundDayPlanSnapshotPacket.CODEC);
 
+        registerClient(registrar, ClientBoundVillagerBookLiveFactsPacket.ID, ClientBoundVillagerBookLiveFactsPacket.CODEC);
+        registerClient(registrar, ClientBoundVillagerBookNaturePacket.ID, ClientBoundVillagerBookNaturePacket.CODEC);
         registerClient(registrar, ClientBoundVillagerStatsSnapshotPacket.ID, ClientBoundVillagerStatsSnapshotPacket.CODEC);
         registerClient(registrar, ClientBoundVillagerInventorySnapshotPacket.ID, ClientBoundVillagerInventorySnapshotPacket.CODEC);
         registerClient(registrar, ClientBoundVillagerTradeCatalogSnapshotPacket.ID, ClientBoundVillagerTradeCatalogSnapshotPacket.CODEC);

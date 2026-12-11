@@ -24,6 +24,8 @@ import dev.breezes.settlements.infrastructure.rendering.particles.EggSplatPartic
 import dev.breezes.settlements.infrastructure.rendering.particles.OrbParticle;
 import dev.breezes.settlements.infrastructure.rendering.particles.SleepingZParticle;
 import dev.breezes.settlements.infrastructure.rendering.particles.StunnedStarParticle;
+import dev.breezes.settlements.presentation.ui.book.DesaturatedBookPageShader;
+import dev.breezes.settlements.presentation.ui.book.VillagerBookBindingModel;
 import dev.breezes.settlements.shared.util.ResourceLocationUtil;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphics;
@@ -45,6 +47,7 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
+import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
@@ -107,6 +110,7 @@ public class ClientModEvents {
         event.registerLayerDefinition(UmbrellaModel.LAYER, UmbrellaModel::createBodyLayer);
         event.registerLayerDefinition(BallistaModel.LAYER, BallistaModel::createBodyLayer);
         event.registerLayerDefinition(BallistaBoltModel.LAYER, BallistaBoltModel::createBodyLayer);
+        event.registerLayerDefinition(VillagerBookBindingModel.LAYER, VillagerBookBindingModel::createBodyLayer);
     }
 
     @SubscribeEvent
@@ -118,6 +122,11 @@ public class ClientModEvents {
     @SubscribeEvent
     public static void registerAdditionalModels(ModelEvent.RegisterAdditional event) {
         event.register(CultivationLilyRenderer.FLOATING_MESH_MODEL);
+    }
+
+    @SubscribeEvent
+    public static void registerShaders(RegisterShadersEvent event) {
+        DesaturatedBookPageShader.register(event);
     }
 
     @SubscribeEvent
@@ -139,6 +148,8 @@ public class ClientModEvents {
             event.registerAbove(VanillaGuiLayers.CROSSHAIR, ResourceLocationUtil.mod("debug_tuning_overlay"),
                     ClientModEvents::renderDebugTuningOverlay);
         }
+
+        event.registerAboveAll(ResourceLocationUtil.mod("villager_book"), ClientModEvents::renderVillagerBook);
     }
 
     private static void renderHud(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {
@@ -167,6 +178,15 @@ public class ClientModEvents {
         }
 
         clientComponent.settlementArrivalHudRenderer().render(guiGraphics, deltaTracker);
+    }
+
+    private static void renderVillagerBook(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {
+        ClientComponent clientComponent = SettlementsDagger.clientOrNull();
+        if (clientComponent == null) {
+            return;
+        }
+
+        clientComponent.villagerBookLayer().render(guiGraphics, deltaTracker);
     }
 
     private static void renderDebugTuningOverlay(GuiGraphics guiGraphics, DeltaTracker deltaTracker) {

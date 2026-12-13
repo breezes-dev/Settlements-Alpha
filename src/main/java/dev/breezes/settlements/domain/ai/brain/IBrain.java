@@ -13,8 +13,9 @@ public interface IBrain {
      * Wires up server-scoped state (e.g. sensors) for an owner that has joined a server level, before its first
      * {@link #preVanillaAiStep()}.
      * <p>
-     * A repeat call rebuilds that state rather than adding to it. Implementations must not touch the world: the owner's
-     * chunk may still be loading, and world access there can deadlock that load.
+     * A repeat call rebuilds that state rather than adding to it. Implementations must not load chunks or read blocks
+     * or entities: the owner's chunk may still be loading, and such access there can deadlock that load. Reading the
+     * level's clock touches no chunk and is safe.
      */
     void initialize();
 

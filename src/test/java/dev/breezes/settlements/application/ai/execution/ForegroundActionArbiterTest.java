@@ -13,6 +13,7 @@ import dev.breezes.settlements.domain.ai.planning.invocation.InvocationArguments
 import dev.breezes.settlements.domain.ai.situational.SituationalTier;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.CivilDateTime;
+import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -60,13 +61,13 @@ class ForegroundActionArbiterTest {
         return installedRun(new ForegroundActionProposal.Planned(INVOCATION, ExecutionOrigin.PLANNED_BLOCK_ACTION,
                 new PlannedOccurrence() {
                     @Override
-                    public void reportAttemptStarted(long gameTime) {
+                    public void reportAttemptStarted(long gameTime, CivilDateTime startedAt) {
                     }
 
                     @Override
                     public void reportAttemptEnded(ExecutionOutcome outcome, long gameTime) {
                     }
-                }));
+                }, 1));
     }
 
     private static InstalledForegroundRun installedSituationalRun(FakeSituationalRule rule) {
@@ -115,7 +116,10 @@ class ForegroundActionArbiterTest {
 
         @Override
         public BehaviorDisplayMetadata displayInfo() {
-            return BehaviorDisplayMetadata.builder().displayNameKey("test.display").build();
+            return BehaviorDisplayMetadata.builder()
+                    .displayNameKey("test.display")
+                    .iconItemId(ResourceLocation.withDefaultNamespace("stick"))
+                    .build();
         }
 
         @Override

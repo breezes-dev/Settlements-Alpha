@@ -349,6 +349,18 @@ public final class DailyPlanningState {
     }
 
     /**
+     * The accepted bundle for the next-day request, awaiting promotion. Null when the request is absent or has no
+     * accepted result.
+     */
+    @Nullable
+    public PlanningBundle stagedNextDayBundle() {
+        if (this.nextDayRequest == null) {
+            return null;
+        }
+        return this.nextDayRequest.acceptedBundle;
+    }
+
+    /**
      * Returns whether a next-day request exists for the day.
      */
     public boolean hasNextDayRequest(long calendarDay) {

@@ -47,7 +47,7 @@ public final class ForegroundActionArbiter {
         this.situationalSource.advanceProbeClocks(villager);
         boolean activityReactive = activity != null && ActivityArbiter.isReactive(activity);
         // Agenda expiration and block transitions must still take effect while the activity excludes planned work
-        this.plannedSource.advanceAgendaAndPublishExpiredOutcomes(villager, gameTime, dayTime, activityReactive);
+        this.plannedSource.advanceAgendaAndPublishExpiredActions(villager, gameTime, dayTime, activityReactive);
 
         InstalledForegroundRun installedRun = villager.getSettlementsBrain().foregroundExecution().installedRun();
         if (installedRun != null) {

@@ -3,6 +3,7 @@ package dev.breezes.settlements.application.ai.agenda;
 import dev.breezes.settlements.application.ai.execution.EndedForegroundRun;
 import dev.breezes.settlements.application.ai.execution.ForegroundActionProposal;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorKey;
+import dev.breezes.settlements.domain.ai.execution.EndedAction;
 import dev.breezes.settlements.domain.ai.execution.ExecutionEndingReason;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOrigin;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
@@ -26,8 +27,10 @@ import static dev.breezes.settlements.application.ai.agenda.AgendaTestBundles.at
 import static dev.breezes.settlements.application.ai.agenda.AgendaTestBundles.blockAt;
 import static dev.breezes.settlements.application.ai.agenda.AgendaTestBundles.bundleOf;
 import static dev.breezes.settlements.application.ai.agenda.AgendaTestBundles.bundleWithSleepOffset;
+import static dev.breezes.settlements.application.ai.agenda.AgendaTestBundles.outcomesOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -37,6 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AgendaExecutionStateTest {
 
     private static final long START_GAME_TIME = 50_000L;
+    private static final CivilDateTime STARTED_AT = new CivilDateTime(at(TimeOfDay.AT_08_00));
     private static final boolean REACTIVE_ACTIVITY = true;
     private static final boolean NON_REACTIVE_ACTIVITY = false;
     private static final ClockTicks BREAK = AgendaTestBundles.MINIMUM_BREAK;
@@ -47,6 +51,9 @@ class AgendaExecutionStateTest {
     private static final GameTicks EARLY_RISER_OFFSET = GameTicks.of(-500);
 
     private static final BehaviorInvocation FISH = behavior(BehaviorKey.FISHING);
+    private static final String FISH_REASON = "the pond is stocked";
+    private static final BehaviorInvocation REASONED_FISH =
+            new BehaviorInvocation(BehaviorKey.FISHING, FISH_REASON, InvocationArguments.NONE);
     private static final BehaviorInvocation GIFT = behavior(BehaviorKey.DONATE_EMERALDS);
     private static final BehaviorInvocation EAT = behavior(BehaviorKey.EAT_FOOD);
     private static final BehaviorInvocation PET = behavior(BehaviorKey.PET_ANIMAL);
@@ -90,7 +97,7 @@ class AgendaExecutionStateTest {
         // Arrange
         this.install(bundleOf(block(TimeOfDay.AT_08_00, FISH, PET_FILLING)), START_GAME_TIME, at(TimeOfDay.AT_08_00));
         ForegroundActionProposal.Planned fishing = this.next(START_GAME_TIME, TimeOfDay.AT_08_00);
-        fishing.occurrence().reportAttemptStarted(START_GAME_TIME);
+        fishing.occurrence().reportAttemptStarted(START_GAME_TIME, STARTED_AT);
 
         // Act
         this.state.advanceBlocksAndPauses(START_GAME_TIME + 10_000, at(TimeOfDay.AT_08_00), ExecutionOrigin.PLANNED_BLOCK_ACTION, null,
@@ -166,7 +173,7 @@ class AgendaExecutionStateTest {
         // Assert
         assertNotNull(early);
         assertSame(early, muchLater);
-        assertTrue(this.state.takeExpiredOutcomes().isEmpty());
+        assertTrue(this.state.takeExpiredActions().isEmpty());
     }
 
     // ---- failed starts and interruptions ----
@@ -207,11 +214,26 @@ class AgendaExecutionStateTest {
     }
 
     @Test
+    void keepsTheFirstSelectionPause_whenAFailedStartReportsTwice() {
+        // Arrange
+        this.install(bundleOf(block(TimeOfDay.AT_08_00, FISH, PET_FILLING)), START_GAME_TIME, at(TimeOfDay.AT_08_00));
+        ForegroundActionProposal.Planned fishing = this.next(START_GAME_TIME, TimeOfDay.AT_08_00);
+        ExecutionOutcome failure = endedOutcome(fishing, ExecutionEndingReason.PRECONDITIONS_FAILED);
+        fishing.occurrence().reportAttemptEnded(failure, START_GAME_TIME);
+
+        // Act
+        fishing.occurrence().reportAttemptEnded(failure, START_GAME_TIME + 50);
+
+        // Assert
+        assertNotNull(this.next(START_GAME_TIME + BREAK_TICKS, TimeOfDay.AT_08_00));
+    }
+
+    @Test
     void neverResumesAnInterruptedAction() {
         // Arrange
         this.install(bundleOf(block(TimeOfDay.AT_08_00, FISH, PET_FILLING)), START_GAME_TIME, at(TimeOfDay.AT_08_00));
         ForegroundActionProposal.Planned fishing = this.next(START_GAME_TIME, TimeOfDay.AT_08_00);
-        fishing.occurrence().reportAttemptStarted(START_GAME_TIME);
+        fishing.occurrence().reportAttemptStarted(START_GAME_TIME, STARTED_AT);
         fishing.occurrence().reportAttemptEnded(endedOutcome(fishing, ExecutionEndingReason.DISPLACED_BY_ANOTHER_ACTION),
                 START_GAME_TIME + 100);
         EndedForegroundRun ended = ended(ExecutionOrigin.PLANNED_BLOCK_ACTION, START_GAME_TIME, START_GAME_TIME + 100);
@@ -313,7 +335,7 @@ class AgendaExecutionStateTest {
 
         // Act
         this.state.advanceBlocksAndPauses(START_GAME_TIME + 900, at(TimeOfDay.AT_10_00) + 7, null, null, false);
-        List<ExecutionOutcome> expired = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> expired = outcomesOf(this.state.takeExpiredActions());
 
         // Assert
         assertEquals(1, expired.size());
@@ -336,7 +358,7 @@ class AgendaExecutionStateTest {
         this.state.advanceBlocksAndPauses(START_GAME_TIME + 1_800, at(TimeOfDay.AT_21_00), null, null, false);
 
         // Assert
-        assertTrue(this.state.takeExpiredOutcomes().isEmpty());
+        assertTrue(this.state.takeExpiredActions().isEmpty());
     }
 
     @Test
@@ -347,7 +369,7 @@ class AgendaExecutionStateTest {
 
         // Act
         this.state.advanceBlocksAndPauses(START_GAME_TIME + 900, at(TimeOfDay.AT_21_00), null, null, false);
-        List<ExecutionOutcome> expired = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> expired = outcomesOf(this.state.takeExpiredActions());
 
         // Assert
         assertEquals(List.of(BehaviorKey.FISHING, BehaviorKey.DONATE_EMERALDS, BehaviorKey.EAT_FOOD),
@@ -355,14 +377,14 @@ class AgendaExecutionStateTest {
     }
 
     @Test
-    void takeExpiredOutcomes_forgetsWhatItReturned() {
+    void takeExpiredActions_forgetsWhatItReturned() {
         // Arrange
         this.install(bundleOf(block(TimeOfDay.AT_08_00, FISH), block(TimeOfDay.AT_10_00)), START_GAME_TIME, at(TimeOfDay.AT_08_00));
         this.state.advanceBlocksAndPauses(START_GAME_TIME + 900, at(TimeOfDay.AT_10_00), null, null, false);
 
         // Act
-        List<ExecutionOutcome> first = this.state.takeExpiredOutcomes();
-        List<ExecutionOutcome> second = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> first = outcomesOf(this.state.takeExpiredActions());
+        List<ExecutionOutcome> second = outcomesOf(this.state.takeExpiredActions());
 
         // Assert
         assertEquals(1, first.size());
@@ -451,12 +473,12 @@ class AgendaExecutionStateTest {
         this.install(bundleOf(block(TimeOfDay.AT_08_00, FISH), block(TimeOfDay.AT_10_00, EAT, PET_FILLING)),
                 START_GAME_TIME, at(TimeOfDay.AT_08_00));
         ForegroundActionProposal.Planned fishing = this.next(START_GAME_TIME, TimeOfDay.AT_08_00);
-        fishing.occurrence().reportAttemptStarted(START_GAME_TIME);
+        fishing.occurrence().reportAttemptStarted(START_GAME_TIME, STARTED_AT);
         long anchorGameTime = START_GAME_TIME + 1_000;
 
         // Act
         this.state.advanceBlocksAndPauses(anchorGameTime, at(TimeOfDay.AT_10_00), ExecutionOrigin.PLANNED_BLOCK_ACTION, null, false);
-        List<ExecutionOutcome> expired = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> expired = outcomesOf(this.state.takeExpiredActions());
         long fishingEnd = anchorGameTime + 100;
         fishing.occurrence().reportAttemptEnded(endedOutcome(fishing, ExecutionEndingReason.BLOCK_BOUNDARY_CAP_REACHED), fishingEnd);
         EndedForegroundRun ended = ended(ExecutionOrigin.PLANNED_BLOCK_ACTION, START_GAME_TIME, fishingEnd);
@@ -466,7 +488,7 @@ class AgendaExecutionStateTest {
         assertTrue(expired.isEmpty());
         assertNotNull(afterwards);
         assertEquals(BehaviorKey.EAT_FOOD, afterwards.behaviorKey());
-        assertTrue(this.state.takeExpiredOutcomes().isEmpty());
+        assertTrue(this.state.takeExpiredActions().isEmpty());
     }
 
     @Test
@@ -493,7 +515,7 @@ class AgendaExecutionStateTest {
 
         // Act
         this.state.advanceBlocksAndPauses(START_GAME_TIME + 10, at(TimeOfDay.AT_06_00), null, null, false);
-        List<ExecutionOutcome> expired = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> expired = outcomesOf(this.state.takeExpiredActions());
 
         // Assert
         assertEquals(1, expired.size());
@@ -510,9 +532,9 @@ class AgendaExecutionStateTest {
 
         // Act
         this.state.advanceBlocksAndPauses(START_GAME_TIME + 5, at(TimeOfDay.AT_21_00) - 1, null, null, false);
-        List<ExecutionOutcome> justBeforeBedtime = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> justBeforeBedtime = outcomesOf(this.state.takeExpiredActions());
         this.state.advanceBlocksAndPauses(START_GAME_TIME + 10, at(TimeOfDay.AT_21_00), null, null, false);
-        List<ExecutionOutcome> atBedtime = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> atBedtime = outcomesOf(this.state.takeExpiredActions());
 
         // Assert
         assertTrue(justBeforeBedtime.isEmpty());
@@ -533,9 +555,9 @@ class AgendaExecutionStateTest {
 
         // Act
         this.state.advanceBlocksAndPauses(START_GAME_TIME + 5, exactBedtime - 1, null, null, false);
-        List<ExecutionOutcome> justBeforeBedtime = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> justBeforeBedtime = outcomesOf(this.state.takeExpiredActions());
         this.state.advanceBlocksAndPauses(START_GAME_TIME + 10, exactBedtime, null, null, false);
-        List<ExecutionOutcome> atBedtime = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> atBedtime = outcomesOf(this.state.takeExpiredActions());
 
         // Assert
         assertTrue(justBeforeBedtime.isEmpty());
@@ -551,7 +573,7 @@ class AgendaExecutionStateTest {
 
         // Act
         ForegroundActionProposal.Planned afterJump = this.next(START_GAME_TIME + 10, TimeOfDay.AT_11_00);
-        List<ExecutionOutcome> expired = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> expired = outcomesOf(this.state.takeExpiredActions());
 
         // Assert
         assertEquals(1, expired.size());
@@ -571,7 +593,7 @@ class AgendaExecutionStateTest {
         // Act
         ForegroundActionProposal.Planned first = this.next(START_GAME_TIME, TimeOfDay.AT_11_00);
         this.state.advanceBlocksAndPauses(START_GAME_TIME + 5_000, at(TimeOfDay.AT_21_00), null, null, false);
-        List<ExecutionOutcome> expired = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> expired = outcomesOf(this.state.takeExpiredActions());
 
         // Assert
         assertNotNull(first);
@@ -589,7 +611,7 @@ class AgendaExecutionStateTest {
         this.state.advanceBlocksAndPauses(START_GAME_TIME + 5_000, at(TimeOfDay.AT_22_00), null, null, false);
 
         // Assert
-        assertTrue(this.state.takeExpiredOutcomes().isEmpty());
+        assertTrue(this.state.takeExpiredActions().isEmpty());
     }
 
     @Test
@@ -615,7 +637,7 @@ class AgendaExecutionStateTest {
         // Act
         ForegroundActionProposal.Planned beforeWake = this.next(START_GAME_TIME, at(TimeOfDay.AT_07_00) - 1);
         ForegroundActionProposal.Planned atWake = this.next(START_GAME_TIME + 1, at(TimeOfDay.AT_07_00));
-        List<ExecutionOutcome> expired = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> expired = outcomesOf(this.state.takeExpiredActions());
 
         // Assert
         assertNull(beforeWake);
@@ -631,7 +653,7 @@ class AgendaExecutionStateTest {
 
         // Act
         ForegroundActionProposal.Planned atBedtime = this.next(START_GAME_TIME + 100, TimeOfDay.AT_21_00);
-        List<ExecutionOutcome> expired = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> expired = outcomesOf(this.state.takeExpiredActions());
 
         // Assert
         assertNull(atBedtime);
@@ -837,7 +859,7 @@ class AgendaExecutionStateTest {
         assertNull(whileRewound);
         assertNotNull(afterReturn);
         assertEquals(ExecutionOrigin.PLANNED_GAP_FILLING, afterReturn.origin());
-        assertTrue(this.state.takeExpiredOutcomes().isEmpty());
+        assertTrue(this.state.takeExpiredActions().isEmpty());
     }
 
     @Test
@@ -853,7 +875,7 @@ class AgendaExecutionStateTest {
         // Assert
         assertSame(original, afterMovingBack);
         assertTrue(due);
-        assertTrue(this.state.takeExpiredOutcomes().isEmpty());
+        assertTrue(this.state.takeExpiredActions().isEmpty());
     }
 
     @Test
@@ -862,12 +884,12 @@ class AgendaExecutionStateTest {
         this.install(bundleOf(block(TimeOfDay.AT_08_00, FISH), block(TimeOfDay.AT_10_00, GIFT)),
                 START_GAME_TIME, at(TimeOfDay.AT_08_00));
         this.next(START_GAME_TIME + 1_000, TimeOfDay.AT_10_00);
-        List<ExecutionOutcome> expiredBefore = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> expiredBefore = outcomesOf(this.state.takeExpiredActions());
 
         // Act
         ForegroundActionProposal.Planned whileRewound = this.next(START_GAME_TIME + 2_000, TimeOfDay.AT_08_00);
         ForegroundActionProposal.Planned afterReturn = this.next(START_GAME_TIME + 3_000, TimeOfDay.AT_10_00);
-        List<ExecutionOutcome> expiredAfter = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> expiredAfter = outcomesOf(this.state.takeExpiredActions());
 
         // Assert
         assertEquals(List.of(BehaviorKey.FISHING), expiredBefore.stream().map(ExecutionOutcome::behaviorKey).toList());
@@ -1143,7 +1165,72 @@ class AgendaExecutionStateTest {
         assertFalse(this.state.hasAdvancedToBedtime());
     }
 
+    // ---- ended action facts ----
+
+    @Test
+    void queuesTheBlockActionsReasonAndTheInstallationSerial_whenTheCurrentBlockExpires() {
+        // Arrange
+        // An earlier installation keeps the serial under test apart from the first serial ever issued
+        this.install(bundleOf(block(TimeOfDay.AT_08_00)), START_GAME_TIME, at(TimeOfDay.AT_07_00));
+        this.install(bundleOf(block(TimeOfDay.AT_08_00, REASONED_FISH), block(TimeOfDay.AT_10_00)),
+                START_GAME_TIME, at(TimeOfDay.AT_08_00));
+
+        // Act
+        this.state.advanceBlocksAndPauses(START_GAME_TIME + 900, at(TimeOfDay.AT_10_00), null, null, false);
+        List<EndedAction> expired = this.state.takeExpiredActions();
+
+        // Assert
+        assertEquals(1, expired.size());
+        assertEquals(FISH_REASON, expired.getFirst().reason());
+        assertEquals(this.installedSerial(), expired.getFirst().installationSerial());
+        assertNull(expired.getFirst().recipient());
+    }
+
+    @Test
+    void queuesTheBlockActionsReasonAndTheInstallationSerial_whenABlockExpiresWithoutBecomingCurrent() {
+        // Arrange
+        // An earlier installation keeps the serial under test apart from the first serial ever issued
+        this.install(bundleOf(block(TimeOfDay.AT_08_00)), START_GAME_TIME, at(TimeOfDay.AT_07_00));
+        this.install(bundleOf(block(TimeOfDay.AT_08_00, REASONED_FISH), block(TimeOfDay.AT_10_00, GIFT)),
+                START_GAME_TIME, at(TimeOfDay.AT_07_00));
+
+        // Act
+        this.state.advanceBlocksAndPauses(START_GAME_TIME + 900, at(TimeOfDay.AT_11_00), null, null, false);
+        List<EndedAction> expired = this.state.takeExpiredActions();
+
+        // Assert
+        assertEquals(1, expired.size());
+        assertEquals(FISH_REASON, expired.getFirst().reason());
+        assertEquals(this.installedSerial(), expired.getFirst().installationSerial());
+        assertNull(expired.getFirst().recipient());
+    }
+
+    @Test
+    void proposesTheBlockActionWithTheInstallationSerial_andTheNextInstallationsSerialAfterReinstalling() {
+        // Arrange
+        this.install(bundleOf(block(TimeOfDay.AT_08_00, FISH)), START_GAME_TIME, at(TimeOfDay.AT_08_00));
+        ForegroundActionProposal.Planned first = this.next(START_GAME_TIME, TimeOfDay.AT_08_00);
+        int firstSerial = this.installedSerial();
+
+        // Act
+        this.install(bundleOf(block(TimeOfDay.AT_08_00, FISH)), START_GAME_TIME, at(TimeOfDay.AT_08_00));
+        ForegroundActionProposal.Planned second = this.next(START_GAME_TIME, TimeOfDay.AT_08_00);
+
+        // Assert
+        assertNotNull(first);
+        assertNotNull(second);
+        assertEquals(firstSerial, first.installationSerial());
+        assertEquals(this.installedSerial(), second.installationSerial());
+        assertNotEquals(first.installationSerial(), second.installationSerial());
+    }
+
     // ---- helpers ----
+
+    private int installedSerial() {
+        InstalledAgenda installed = this.state.getInstalledAgenda();
+        assertNotNull(installed);
+        return installed.getInstallationSerial();
+    }
 
     private void installBlockWithGiftThenAnEmptyBlock() {
         this.install(bundleOf(block(TimeOfDay.AT_08_00, GIFT), block(TimeOfDay.AT_10_00)),
@@ -1155,7 +1242,7 @@ class AgendaExecutionStateTest {
                                                   boolean activityReactive) {
         this.state.advanceBlocksAndPauses(START_GAME_TIME + 900, at(TimeOfDay.AT_10_00), installedRunOrigin, lastEndedRun,
                 activityReactive);
-        List<ExecutionOutcome> expired = this.state.takeExpiredOutcomes();
+        List<ExecutionOutcome> expired = outcomesOf(this.state.takeExpiredActions());
         assertEquals(1, expired.size());
         return expired.getFirst().startWindowExpiryCause();
     }
@@ -1194,15 +1281,15 @@ class AgendaExecutionStateTest {
     }
 
     private static void runToCompletion(ForegroundActionProposal.Planned proposal, long startGameTime, long endGameTime) {
-        proposal.occurrence().reportAttemptStarted(startGameTime);
+        proposal.occurrence().reportAttemptStarted(startGameTime, STARTED_AT);
         proposal.occurrence().reportAttemptEnded(endedOutcome(proposal, ExecutionEndingReason.COMPLETED), endGameTime);
     }
 
     private static ExecutionOutcome endedOutcome(ForegroundActionProposal.Planned proposal, ExecutionEndingReason reason) {
         CivilDateTime startedAt = reason.impliesActionStarted() ? new CivilDateTime(0) : null;
-        ExecutionOutcome outcome = proposal.outcomeEndingAt(reason, startedAt, new CivilDateTime(1), null);
-        assertNotNull(outcome);
-        return outcome;
+        EndedAction endedAction = proposal.endedActionAt(reason, startedAt, new CivilDateTime(1), null);
+        assertNotNull(endedAction);
+        return endedAction.outcome();
     }
 
     private static EndedForegroundRun ended(ExecutionOrigin origin, long startedAtGameTime, long endedAtGameTime) {

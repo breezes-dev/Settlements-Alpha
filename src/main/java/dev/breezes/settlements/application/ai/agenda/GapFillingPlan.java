@@ -2,6 +2,7 @@ package dev.breezes.settlements.application.ai.agenda;
 
 import dev.breezes.settlements.domain.ai.catalog.IBehaviorCatalog;
 import dev.breezes.settlements.domain.ai.planning.AgendaGapFilling;
+import dev.breezes.settlements.domain.ai.planning.AgendaGapFillingMode;
 import dev.breezes.settlements.domain.ai.planning.invocation.AgendaInvocation;
 import dev.breezes.settlements.domain.ai.planning.invocation.AmbientInvocation;
 import dev.breezes.settlements.domain.ai.planning.invocation.BehaviorInvocation;
@@ -26,9 +27,10 @@ final class GapFillingPlan {
      */
     private static final long NO_FIT_REQUIREMENT_TICKS = 0;
 
-    private static final GapFillingPlan AMBIENT_ONLY = new GapFillingPlan(Mode.AMBIENT, new AgendaInvocation[0], new long[0], new int[0]);
+    private static final GapFillingPlan AMBIENT_ONLY =
+            new GapFillingPlan(AgendaGapFillingMode.AMBIENT, new AgendaInvocation[0], new long[0], new int[0]);
 
-    private final Mode mode;
+    private final AgendaGapFillingMode mode;
     private final AgendaInvocation[] entries;
     private final long[] fitRequirementTicks;
     private final int[] weights;
@@ -42,7 +44,7 @@ final class GapFillingPlan {
             case AgendaGapFilling.RepeatSequenceFilling repeat -> {
                 int[] equalWeights = new int[repeat.sequence().size()];
                 Arrays.fill(equalWeights, 1);
-                yield resolveEntries(Mode.REPEAT_SEQUENCE, repeat.sequence(), equalWeights, catalog);
+                yield resolveEntries(repeat.mode(), repeat.sequence(), equalWeights, catalog);
             }
             case AgendaGapFilling.WeightedRandomFilling weighted -> {
                 List<AgendaGapFilling.WeightedFillingChoice> choices = weighted.choices();
@@ -52,12 +54,12 @@ final class GapFillingPlan {
                     choiceWeights[index] = choices.get(index).weight();
                     invocations.add(choices.get(index).invocation());
                 }
-                yield resolveEntries(Mode.WEIGHTED_RANDOM, invocations, choiceWeights, catalog);
+                yield resolveEntries(weighted.mode(), invocations, choiceWeights, catalog);
             }
         };
     }
 
-    Mode mode() {
+    AgendaGapFillingMode mode() {
         return this.mode;
     }
 
@@ -81,7 +83,7 @@ final class GapFillingPlan {
         return this.weights[entryIndex];
     }
 
-    private static GapFillingPlan resolveEntries(Mode mode,
+    private static GapFillingPlan resolveEntries(AgendaGapFillingMode mode,
                                                  List<AgendaInvocation> invocations,
                                                  int[] weights,
                                                  IBehaviorCatalog catalog) {
@@ -97,12 +99,6 @@ final class GapFillingPlan {
         }
 
         return new GapFillingPlan(mode, entries, fitRequirementTicks, weights);
-    }
-
-    enum Mode {
-        AMBIENT,
-        REPEAT_SEQUENCE,
-        WEIGHTED_RANDOM
     }
 
 }

@@ -37,6 +37,7 @@ import dev.breezes.settlements.application.settlement.query.SettlementQueryServi
 import dev.breezes.settlements.application.ui.bubble.VillagerBubbleService;
 import dev.breezes.settlements.bootstrap.event.CourtshipSessionReaperServerEvents;
 import dev.breezes.settlements.bootstrap.event.CultivationSeedSyncServerEvents;
+import dev.breezes.settlements.bootstrap.event.DayRecordRecorder;
 import dev.breezes.settlements.bootstrap.event.ExecutionFeedbackRecorder;
 import dev.breezes.settlements.bootstrap.event.GeneratedSettlementRecordServerEvents;
 import dev.breezes.settlements.bootstrap.event.GossipSessionReaperServerEvents;
@@ -141,6 +142,8 @@ public interface ServerComponent {
     SettlementArrivalAnnouncer settlementArrivalAnnouncer();
 
     ExecutionFeedbackRecorder executionFeedbackRecorder();
+
+    DayRecordRecorder dayRecordRecorder();
 
     GeneratedSettlementRecordServerEvents generatedSettlementRecordServerEvents();
 

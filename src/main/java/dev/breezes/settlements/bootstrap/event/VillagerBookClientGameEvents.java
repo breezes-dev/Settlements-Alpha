@@ -34,7 +34,7 @@ import java.util.Optional;
 public final class VillagerBookClientGameEvents {
 
     private static final double VILLAGER_REACH = 15.0;
-    private static final String NO_VILLAGER_IN_RANGE_KEY = "ui.settlements.stats.no_villager_in_range";
+    private static final String NO_VILLAGER_IN_RANGE_KEY = "ui.settlements.book.no_villager_in_range";
     private static final String DEFAULT_VILLAGER_NAME_KEY = "ui.settlements.book.default_name";
 
     @SubscribeEvent
@@ -63,10 +63,10 @@ public final class VillagerBookClientGameEvents {
             boolean villagerBaby = villager instanceof LivingEntity livingVillager && livingVillager.isBaby();
             ClientComponent client = SettlementsDagger.client();
             UiClientState uiClientState = client.uiClientState();
-            uiClientState.beginPendingOpen(UiChannel.VILLAGER_BOOK);
-            minecraft.setScreen(new VillagerBookScreen(villagerName, villager.getId(),
+            long requestId = uiClientState.beginPendingOpen(UiChannel.VILLAGER_BOOK);
+            minecraft.setScreen(new VillagerBookScreen(villagerName, villager.getId(), requestId,
                     villagerBaby, client.villagerBookClientState(), uiClientState));
-            PacketDistributor.sendToServer(new ServerBoundOpenUiPacket(UiChannel.VILLAGER_BOOK, villager.getId()));
+            PacketDistributor.sendToServer(new ServerBoundOpenUiPacket(UiChannel.VILLAGER_BOOK, requestId, villager.getId()));
             break;
         }
     }

@@ -5,8 +5,8 @@ import dev.breezes.settlements.domain.ai.catalog.BehaviorChannel;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorDisplayMetadata;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorKey;
 import dev.breezes.settlements.domain.ai.execution.CadenceFactKind;
+import dev.breezes.settlements.domain.ai.execution.EndedAction;
 import dev.breezes.settlements.domain.ai.execution.ExecutionEndingReason;
-import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
 import dev.breezes.settlements.domain.ai.execution.ForegroundRunId;
 import dev.breezes.settlements.domain.ai.situational.ForegroundActionArbitrationRules;
 import dev.breezes.settlements.domain.ai.situational.SituationalTier;
@@ -16,7 +16,6 @@ import org.apache.commons.lang3.Validate;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -80,11 +79,15 @@ public final class ForegroundActionExecutionState {
     }
 
     /**
-     * Returns the installed run's display metadata, or empty when none is installed.
+     * Returns the installed run's display metadata, or null when none is installed.
      */
-    public Optional<BehaviorDisplayMetadata> displayInfo() {
+    @Nullable
+    public BehaviorDisplayMetadata displayInfo() {
         InstalledForegroundRun run = this.installedRun;
-        return run == null ? Optional.empty() : Optional.of(run.getAction().displayInfo());
+        if (run == null) {
+            return null;
+        }
+        return run.getAction().displayInfo();
     }
 
     /**
@@ -101,8 +104,8 @@ public final class ForegroundActionExecutionState {
      * Failed preconditions or a RuntimeException from checking preconditions or starting the action leave no run
      * installed. Such exceptions are captured in the result.
      * <p>
-     * For planned proposals, notifies the occurrence on success or failure. Situational proposals produce no outcome
-     * for failed precondition checks, including checks that throw.
+     * For planned proposals, notifies the occurrence on success or failure. Failed or throwing precondition checks
+     * yield a result with no ended action for situational proposals.
      *
      * @param action     the action prepared for the proposal
      * @param runCeiling maximum simulation-time duration; must be positive
@@ -179,8 +182,8 @@ public final class ForegroundActionExecutionState {
     /**
      * Records a MISSING_FROM_CATALOG refusal without changing any installed run.
      * <p>
-     * For planned proposals, produces an outcome and notifies the occurrence. Situational proposals produce no outcome.
-     * Either way the behavior's attempt is recorded as failed.
+     * Returns an ended action and notifies the occurrence only for planned proposals. Records the behavior's attempt
+     * as failed for both planned and situational proposals.
      *
      * @param gameTime current simulation time, in ticks
      * @param now      civil time of the failed attempt
@@ -189,13 +192,13 @@ public final class ForegroundActionExecutionState {
                                                                long gameTime,
                                                                @Nonnull CivilDateTime now) {
         this.recordFailedAttempt(proposal, gameTime);
-        ExecutionOutcome outcome = proposal instanceof ForegroundActionProposal.Planned
+        EndedAction endedAction = proposal instanceof ForegroundActionProposal.Planned
                 ? this.reportFailedStart(proposal, ExecutionEndingReason.MISSING_FROM_CATALOG, gameTime, now)
                 : null;
         return ForegroundActionInstallResult.builder()
                 .status(ForegroundActionInstallStatus.MISSING_FROM_CATALOG)
                 .actionId(String.valueOf(proposal.behaviorKey()))
-                .outcome(outcome)
+                .endedAction(endedAction)
                 .build();
     }
 
@@ -327,10 +330,10 @@ public final class ForegroundActionExecutionState {
     }
 
     private static void reportOutcomeToPlannedOccurrence(ForegroundActionProposal proposal,
-                                                         @Nullable ExecutionOutcome outcome,
+                                                         @Nullable EndedAction endedAction,
                                                          long gameTime) {
-        if (outcome != null && proposal instanceof ForegroundActionProposal.Planned planned) {
-            planned.occurrence().reportAttemptEnded(outcome, gameTime);
+        if (endedAction != null && proposal instanceof ForegroundActionProposal.Planned planned) {
+            planned.occurrence().reportAttemptEnded(endedAction.outcome(), gameTime);
         }
     }
 
@@ -350,13 +353,13 @@ public final class ForegroundActionExecutionState {
             preconditionsMet = action.checkPreconditions();
         } catch (RuntimeException e) {
             this.recordFailedAttempt(proposal, gameTime);
-            ExecutionOutcome outcome = planned
+            EndedAction endedAction = planned
                     ? this.reportFailedStart(proposal, ExecutionEndingReason.EXCEPTION_BEFORE_START, gameTime, now)
                     : null;
             return ForegroundActionInstallResult.builder()
                     .status(ForegroundActionInstallStatus.PRECONDITIONS_THREW)
                     .actionId(action.diagnosticId())
-                    .outcome(outcome)
+                    .endedAction(endedAction)
                     .failure(e)
                     .build();
         }
@@ -365,13 +368,13 @@ public final class ForegroundActionExecutionState {
         }
 
         this.recordFailedAttempt(proposal, gameTime);
-        ExecutionOutcome outcome = planned
+        EndedAction endedAction = planned
                 ? this.reportFailedStart(proposal, ExecutionEndingReason.PRECONDITIONS_FAILED, gameTime, now)
                 : null;
         return ForegroundActionInstallResult.builder()
                 .status(ForegroundActionInstallStatus.PRECONDITIONS_FAILED)
                 .actionId(action.diagnosticId())
-                .outcome(outcome)
+                .endedAction(endedAction)
                 .build();
     }
 
@@ -388,11 +391,11 @@ public final class ForegroundActionExecutionState {
             // A failed start may still have committed an effect; preserve that report alongside the failed attempt
             this.recordActionReports(proposal.behaviorKey(), action, gameTime);
             this.recordFailedAttempt(proposal, gameTime);
-            ExecutionOutcome outcome = this.reportFailedStart(proposal, ExecutionEndingReason.EXCEPTION_BEFORE_START, gameTime, now);
+            EndedAction endedAction = this.reportFailedStart(proposal, ExecutionEndingReason.EXCEPTION_BEFORE_START, gameTime, now);
             return ForegroundActionInstallResult.builder()
                     .status(ForegroundActionInstallStatus.START_THREW)
                     .actionId(action.diagnosticId())
-                    .outcome(outcome)
+                    .endedAction(endedAction)
                     .failure(e)
                     .build();
         }
@@ -408,7 +411,7 @@ public final class ForegroundActionExecutionState {
                 .build();
         this.recordActionReports(proposal.behaviorKey(), action, gameTime);
         if (proposal instanceof ForegroundActionProposal.Planned planned) {
-            planned.occurrence().reportAttemptStarted(gameTime);
+            planned.occurrence().reportAttemptStarted(gameTime, now);
         }
 
         return ForegroundActionInstallResult.builder()
@@ -443,14 +446,14 @@ public final class ForegroundActionExecutionState {
     }
 
     @Nullable
-    private ExecutionOutcome reportFailedStart(ForegroundActionProposal proposal,
-                                               ExecutionEndingReason endingReason,
-                                               long gameTime,
-                                               CivilDateTime now) {
-        ExecutionOutcome outcome = proposal.outcomeEndingAt(endingReason, null, now, null);
-        reportOutcomeToPlannedOccurrence(proposal, outcome, gameTime);
+    private EndedAction reportFailedStart(ForegroundActionProposal proposal,
+                                          ExecutionEndingReason endingReason,
+                                          long gameTime,
+                                          CivilDateTime now) {
+        EndedAction endedAction = proposal.endedActionAt(endingReason, null, now, null);
+        reportOutcomeToPlannedOccurrence(proposal, endedAction, gameTime);
 
-        return outcome;
+        return endedAction;
     }
 
     /**
@@ -481,14 +484,14 @@ public final class ForegroundActionExecutionState {
         // Clear before reporting the ending so callbacks observe no installed run.
         this.installedRun = null;
         this.lastEndedRun = new EndedForegroundRun(run.getProposal().origin(), run.getStartedAtGameTime(), gameTime);
-        ExecutionOutcome outcome = run.end(endingReason, now, displacingBehaviorKey);
-        reportOutcomeToPlannedOccurrence(run.getProposal(), outcome, gameTime);
+        EndedAction endedAction = run.end(endingReason, now, displacingBehaviorKey);
+        reportOutcomeToPlannedOccurrence(run.getProposal(), endedAction, gameTime);
 
         return ForegroundRunEnding.builder()
                 .runId(run.getId())
                 .actionId(action.diagnosticId())
                 .endingReason(endingReason)
-                .outcome(outcome)
+                .endedAction(endedAction)
                 .actionFailure(actionFailure)
                 .stopFailure(stopFailure)
                 .build();

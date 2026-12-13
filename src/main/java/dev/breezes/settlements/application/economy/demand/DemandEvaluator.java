@@ -31,24 +31,10 @@ public final class DemandEvaluator {
         VillagerProfessionKey profession = villager.getProfession();
 
         List<DemandEntry> staticDemands = this.tradeCatalogRegistry.demandsFor(profession);
-        Map<ItemMatch, ActiveDemand> activeByMatch = new LinkedHashMap<>();
+        Map<ItemMatch, ActiveDemand> activeByMatch = this.resolveCatalogShortfallsByMatch(villager, staticDemands);
         Map<ItemMatch, DemandEntry> staticDemandByMatch = new LinkedHashMap<>();
-
         for (DemandEntry demand : staticDemands) {
             staticDemandByMatch.put(demand.match(), demand);
-            int currentCount = countMatchingInventory(villager, demand.match());
-            int shortfall = Math.max(demand.desiredMinCount() - currentCount, 0);
-            if (shortfall == 0) {
-                continue;
-            }
-
-            activeByMatch.put(demand.match(), ActiveDemand.builder()
-                    .match(demand.match())
-                    .desiredCount(shortfall)
-                    .priority(demand.basePriority())
-                    .basePricePerUnit(demand.basePricePerUnit())
-                    .origin(ActiveDemand.Origin.STATIC_SHORTFALL)
-                    .build());
         }
 
         for (DemandSignal signal : this.demandSignalService.getSignals(villager, currentGameTime).entries()) {
@@ -79,6 +65,39 @@ public final class DemandEvaluator {
         return activeByMatch.values().stream()
                 .sorted(Comparator.comparingInt(ActiveDemand::priority).reversed())
                 .toList();
+    }
+
+    /**
+     * Shortfalls for the profession's catalog demands, including shared stock, in descending priority order with ties
+     * in catalog order. Each desired count is the shortfall. Uses only catalog demands and backpack counts, leaving
+     * behavior demand signals untouched.
+     */
+    public List<ActiveDemand> resolveCatalogShortfalls(@Nonnull BaseVillager villager) {
+        List<DemandEntry> staticDemands = this.tradeCatalogRegistry.demandsFor(villager.getProfession());
+        return this.resolveCatalogShortfallsByMatch(villager, staticDemands).values().stream()
+                .sorted(Comparator.comparingInt(ActiveDemand::priority).reversed())
+                .toList();
+    }
+
+    private Map<ItemMatch, ActiveDemand> resolveCatalogShortfallsByMatch(BaseVillager villager,
+                                                                 List<DemandEntry> staticDemands) {
+        Map<ItemMatch, ActiveDemand> shortfallByMatch = new LinkedHashMap<>();
+        for (DemandEntry demand : staticDemands) {
+            int currentCount = countMatchingInventory(villager, demand.match());
+            int shortfall = Math.max(demand.desiredMinCount() - currentCount, 0);
+            if (shortfall == 0) {
+                continue;
+            }
+
+            shortfallByMatch.put(demand.match(), ActiveDemand.builder()
+                    .match(demand.match())
+                    .desiredCount(shortfall)
+                    .priority(demand.basePriority())
+                    .basePricePerUnit(demand.basePricePerUnit())
+                    .origin(ActiveDemand.Origin.STATIC_SHORTFALL)
+                    .build());
+        }
+        return shortfallByMatch;
     }
 
     private static int countMatchingInventory(@Nonnull BaseVillager villager, @Nonnull ItemMatch match) {

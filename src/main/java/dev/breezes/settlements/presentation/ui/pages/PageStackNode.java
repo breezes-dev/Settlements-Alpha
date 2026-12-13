@@ -75,27 +75,24 @@ public final class PageStackNode extends PageNode {
 
     @Nullable
     @Override
-    public PageTextBlockNode findScrollingBlockAt(int pageX, int pageY) {
+    public PageScrollingNode findScrollingNodeAt(int pageX, int pageY) {
         if (!this.contains(pageX, pageY)) {
             return null;
         }
         for (int childIndex = 0; childIndex < this.children.length; childIndex++) {
-            PageTextBlockNode block = this.children[childIndex].findScrollingBlockAt(pageX, pageY);
-            if (block != null) {
-                return block;
+            PageScrollingNode scrollingNode = this.children[childIndex].findScrollingNodeAt(pageX, pageY);
+            if (scrollingNode != null) {
+                return scrollingNode;
             }
         }
         return null;
     }
 
     @Override
-    public void keepScrollFrom(@Nonnull PageNode previous) {
-        if (!(previous instanceof PageStackNode previousStack)
-                || previousStack.children.length != this.children.length) {
-            return;
-        }
-        for (int childIndex = 0; childIndex < this.children.length; childIndex++) {
-            this.children[childIndex].keepScrollFrom(previousStack.children[childIndex]);
+    public void collectSubtreeInto(@Nonnull List<PageNode> collected) {
+        super.collectSubtreeInto(collected);
+        for (PageNode child : this.children) {
+            child.collectSubtreeInto(collected);
         }
     }
 

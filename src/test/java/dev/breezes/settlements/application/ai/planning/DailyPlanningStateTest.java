@@ -309,6 +309,120 @@ class DailyPlanningStateTest {
     }
 
     @Test
+    void stagedNextDayBundle_isNull_withoutANextDayRequest() {
+        // Arrange
+        state.requestCurrentDay(DAY, FIRST, WAKE);
+
+        // Act
+        PlanningBundle staged = state.stagedNextDayBundle();
+
+        // Assert
+        assertNull(staged);
+    }
+
+    @Test
+    void stagedNextDayBundle_isNull_whileTheNextDayRequestAwaitsItsResult() {
+        // Arrange
+        state.requestCurrentDay(DAY, FIRST, WAKE);
+        state.accept(delivered(bundle(FIRST, PlanAuthor.HEURISTIC, DAY, WAKE, WAKE)), DAY);
+        state.requestNextDay(NEXT_DAY, SECOND, WAKE);
+
+        // Act
+        PlanningBundle staged = state.stagedNextDayBundle();
+
+        // Assert
+        assertNull(staged);
+    }
+
+    @Test
+    void stagedNextDayBundle_isTheAcceptedNextDayResult_withoutBeingAdopted() {
+        // Arrange
+        state.requestCurrentDay(DAY, FIRST, WAKE);
+        state.requestNextDay(NEXT_DAY, SECOND, WAKE);
+        PlanningBundle nextDayResult = bundle(SECOND, PlanAuthor.HEURISTIC, NEXT_DAY, WAKE, WAKE);
+
+        // Act
+        state.accept(delivered(nextDayResult), DAY);
+
+        // Assert
+        assertSame(nextDayResult, state.stagedNextDayBundle());
+        assertNull(state.getAdoptedBundle());
+    }
+
+    @Test
+    void stagedNextDayBundle_isTheOutrankingResult_whenASisResultReplacesTheStagedHeuristic() {
+        // Arrange
+        state.requestCurrentDay(DAY, FIRST, WAKE);
+        state.requestNextDay(NEXT_DAY, SECOND, WAKE);
+        PlanningBundle sisResult = bundle(SECOND, PlanAuthor.SIS, NEXT_DAY, WAKE, WAKE);
+        state.accept(delivered(bundle(SECOND, PlanAuthor.HEURISTIC, NEXT_DAY, WAKE, WAKE)), DAY);
+
+        // Act
+        state.accept(delivered(sisResult), DAY);
+
+        // Assert
+        assertSame(sisResult, state.stagedNextDayBundle());
+    }
+
+    @Test
+    void stagedNextDayBundle_isNullAndTheBundleIsAdopted_afterPromotion() {
+        // Arrange
+        state.requestCurrentDay(DAY, FIRST, WAKE);
+        state.requestNextDay(NEXT_DAY, SECOND, WAKE);
+        PlanningBundle nextDayResult = bundle(SECOND, PlanAuthor.HEURISTIC, NEXT_DAY, WAKE, WAKE);
+        state.accept(delivered(nextDayResult), DAY);
+
+        // Act
+        state.promoteNextDay(NEXT_DAY);
+
+        // Assert
+        assertNull(state.stagedNextDayBundle());
+        assertSame(nextDayResult, state.getAdoptedBundle());
+    }
+
+    @Test
+    void stagedNextDayBundle_isNull_whenACurrentDayRequestDiscardsTheNextDayRequest() {
+        // Arrange
+        state.requestCurrentDay(DAY, FIRST, WAKE);
+        state.requestNextDay(NEXT_DAY, SECOND, WAKE);
+        state.accept(delivered(bundle(SECOND, PlanAuthor.HEURISTIC, NEXT_DAY, WAKE, WAKE)), DAY);
+
+        // Act
+        state.requestCurrentDay(NEXT_DAY, THIRD, WAKE);
+
+        // Assert
+        assertNull(state.stagedNextDayBundle());
+    }
+
+    @Test
+    void stagedNextDayBundle_isNull_whenTheNextDayRequestExpired() {
+        // Arrange
+        state.requestCurrentDay(DAY, FIRST, WAKE);
+        state.requestNextDay(NEXT_DAY, SECOND, WAKE);
+        state.accept(delivered(bundle(SECOND, PlanAuthor.HEURISTIC, NEXT_DAY, WAKE, WAKE)), DAY);
+
+        // Act
+        state.promoteNextDay(NEXT_DAY + 1);
+
+        // Assert
+        assertNull(state.stagedNextDayBundle());
+    }
+
+    @Test
+    void stagedNextDayBundle_isNull_afterAReset() {
+        // Arrange
+        state.requestCurrentDay(DAY, FIRST, WAKE);
+        state.requestNextDay(NEXT_DAY, SECOND, WAKE);
+        state.accept(delivered(bundle(SECOND, PlanAuthor.HEURISTIC, NEXT_DAY, WAKE, WAKE)), DAY);
+
+        // Act
+        state.reset(REQUEST_TIME);
+
+        // Assert
+        assertNull(state.stagedNextDayBundle());
+    }
+
+    @Test
     void requestCurrentDay_discardsANextDayRequestForThatDayOrEarlier() {
         // Arrange
         state.requestCurrentDay(DAY, FIRST, WAKE);

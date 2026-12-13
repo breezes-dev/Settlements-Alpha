@@ -17,7 +17,7 @@ public class ClientBoundUiUnavailablePacketHandler implements ClientSidePacketHa
 
     @Override
     public void runOnClient(@Nonnull IPayloadContext context, @Nonnull ClientBoundUiUnavailablePacket packet) {
-        this.uiClientState.markUnavailable(packet.channel(), packet.sessionId(), packet.reasonKey());
+        this.uiClientState.markSessionUnavailable(packet.sessionId(), packet.reasonKey());
     }
 
 }

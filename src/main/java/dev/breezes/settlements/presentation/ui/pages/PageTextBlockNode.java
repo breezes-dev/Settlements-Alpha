@@ -19,12 +19,7 @@ import java.util.stream.Collectors;
  * to the last visible row's bottom.
  */
 @ClientSide
-public final class PageTextBlockNode extends PageNode {
-
-    /**
-     * The maximum shortfall from a whole notch that counts as rounding error, in notches.
-     */
-    private static final double WHEEL_NOTCH_ROUNDING_TOLERANCE = 1.0E-6;
+public final class PageTextBlockNode extends PageNode implements PageScrollingNode {
 
     private final List<PageParagraph> paragraphs;
     private final int declaredLines;
@@ -42,10 +37,7 @@ public final class PageTextBlockNode extends PageNode {
      */
     private int rowsTop;
 
-    /**
-     * The signed fractional remainder of accumulated wheel input, in notches.
-     */
-    private double partialWheelNotches;
+    private final PageWheelAccumulator wheelAccumulator = new PageWheelAccumulator();
 
     /**
      * @param paragraphs             the paragraphs in display order
@@ -106,7 +98,7 @@ public final class PageTextBlockNode extends PageNode {
         }
         if (laidOut.isScrollable()) {
             int thumbTop = this.rowsTop + laidOut.getThumbTop();
-            canvas.fill(PageTextBlock.THUMB_LEFT, thumbTop, PageTextBlock.THUMB_LEFT + PageTextBlock.THUMB_WIDTH,
+            canvas.fill(PageScrollThumb.LEFT, thumbTop, PageScrollThumb.LEFT + PageScrollThumb.WIDTH,
                     thumbTop + laidOut.getThumbHeight(), PageInks.FAINT);
         }
     }
@@ -130,7 +122,7 @@ public final class PageTextBlockNode extends PageNode {
      */
     @Nullable
     @Override
-    public PageTextBlockNode findScrollingBlockAt(int pageX, int pageY) {
+    public PageScrollingNode findScrollingNodeAt(int pageX, int pageY) {
         if (this.textBlock == null || !this.textBlock.isScrollable() || !this.rowsContain(pageX, pageY)) {
             return null;
         }
@@ -138,37 +130,30 @@ public final class PageTextBlockNode extends PageNode {
     }
 
     /**
-     * Moves the visible window by one row per accumulated whole wheel notch, clamped to the scroll range. Fractional
-     * movement carries over between calls. Whole notches are consumed even at the scroll limits.
-     *
-     * @param wheelAmount the wheel's movement in notches, positive toward the start of the text
-     * @return whether the scroll position changed
-     * @throws IllegalStateException if the block is not laid out
+     * Moves the visible window by one row per accumulated whole wheel notch, clamped to the scroll range.
      */
+    @Override
     public boolean scrollByWheel(double wheelAmount) {
         PageTextBlock laidOut = this.requireLaidOut();
-        // Accumulate small trackpad events so they can add up to a whole notch
-        this.partialWheelNotches += wheelAmount;
-        // Compensate for floating-point rounding that leaves the magnitude just short of a whole notch
-        int wholeNotches = (int) (this.partialWheelNotches
-                + Math.copySign(WHEEL_NOTCH_ROUNDING_TOLERANCE, this.partialWheelNotches));
+        int wholeNotches = this.wheelAccumulator.wholeNotchesAfterAdding(wheelAmount);
         if (wholeNotches == 0) {
             return false;
         }
-        this.partialWheelNotches -= wholeNotches;
         return laidOut.scrollBy(-wholeNotches);
     }
 
+    /**
+     * A text block continues a text block with equal paragraphs.
+     */
     @Override
-    public void keepScrollFrom(@Nonnull PageNode previous) {
-        if (!(previous instanceof PageTextBlockNode previousBlock)) {
-            return;
-        }
+    public boolean isContinuationOf(@Nonnull PageScrollingNode previous) {
+        return previous instanceof PageTextBlockNode previousBlock && previousBlock.paragraphs.equals(this.paragraphs);
+    }
+
+    @Override
+    public void keepPlaceFrom(@Nonnull PageScrollingNode previous) {
         PageTextBlock laidOut = this.requireLaidOut();
-        PageTextBlock previousLaidOut = previousBlock.requireLaidOut();
-        if (!previousBlock.paragraphs.equals(this.paragraphs)) {
-            return;
-        }
+        PageTextBlock previousLaidOut = ((PageTextBlockNode) previous).requireLaidOut();
         laidOut.scrollBy(previousLaidOut.getScrollOffset() - laidOut.getScrollOffset());
     }
 
@@ -181,7 +166,10 @@ public final class PageTextBlockNode extends PageNode {
     }
 
     private PageTextBlock requireLaidOut() {
-        Validate.validState(this.textBlock != null, "The text block node is not laid out");
+        // A direct check avoids allocating an empty varargs array when the node is already laid out
+        if (this.textBlock == null) {
+            throw new IllegalStateException("The text block node is not laid out");
+        }
         return this.textBlock;
     }
 

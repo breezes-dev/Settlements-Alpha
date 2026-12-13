@@ -7,8 +7,8 @@ import dev.breezes.settlements.domain.ai.catalog.BehaviorDisplayMetadata;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorKey;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorPlanningMetadata;
 import dev.breezes.settlements.domain.ai.catalog.IBehaviorCatalog;
+import dev.breezes.settlements.domain.ai.execution.EndedAction;
 import dev.breezes.settlements.domain.ai.execution.ExecutionEndingReason;
-import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
 import dev.breezes.settlements.domain.ai.execution.ForegroundRunId;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.CivilDateTime;
@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Starts, advances, and stops villagers' foreground runs and publishes their catalog behavior outcomes.
+ * Runs villagers' foreground actions and publishes the endings of intended catalog actions.
  * <p>
  * A run installed from a situational catalog proposal whose rule declares a claim category holds the selected target in
  * that category through {@link InteractionTargetClaims} until the run ends, whatever the reason.
@@ -50,7 +50,7 @@ public final class ForegroundActionExecutor {
 
     /**
      * Tries to start and install the proposal as the villager's foreground run.
-     * Publishes the returned result's outcome if present.
+     * Publishes any ended action produced by the attempt.
      *
      * @throws IllegalStateException if the villager already has a foreground run installed
      */
@@ -63,7 +63,7 @@ public final class ForegroundActionExecutor {
 
     /**
      * Tries to replace the villager's installed run with a situational proposal. The installed run keeps running when
-     * the proposal's preconditions fail or throw. Once they pass, the installed run ends and any outcome is
+     * the proposal's preconditions fail or throw. Once they pass, the installed run ends and any ended action is
      * published while no run is installed, before the proposal starts.
      * <p>
      * A RuntimeException from starting the replacement is returned as a failed attempt with no run installed.
@@ -80,7 +80,7 @@ public final class ForegroundActionExecutor {
 
     /**
      * Advances the villager's installed run by one simulation tick, or ends it without advancing when a deadline is
-     * reached. Publishes any ending outcome and does nothing when no run is installed.
+     * reached. Publishes the ending if the run was for a catalog action. Does nothing when no run is installed.
      */
     public void advance(@Nonnull BaseVillager villager, long gameTime, long dayTime) {
         ForegroundActionExecutionState state = villager.getSettlementsBrain().foregroundExecution();
@@ -93,7 +93,7 @@ public final class ForegroundActionExecutor {
 
     /**
      * Ends the villager's installed run without advancing it when the run has reached its civil cap or its ceiling,
-     * and publishes the outcome.
+     * and publishes the ending if the run was for a catalog action.
      *
      * @return whether a run ended
      */
@@ -109,7 +109,7 @@ public final class ForegroundActionExecutor {
     }
 
     /**
-     * Stops the villager's installed run and publishes any outcome. Does nothing when no run is installed.
+     * Stops the villager's installed run and publishes any ended action. Does nothing when no run is installed.
      *
      * @param endingReason          why the run is stopped: DISPLACED_BY_ANOTHER_ACTION, ACTIVITY_NO_LONGER_ADMITS,
      *                              CLOCK_JUMP_DETECTED, or RUNTIME_RETIRED
@@ -128,11 +128,12 @@ public final class ForegroundActionExecutor {
     }
 
     /**
-     * Publishes each outcome as a {@link VillagerActionEndedEvent} in list order. An empty list allocates nothing.
+     * Publishes each ended action as a {@link VillagerActionEndedEvent} in list order. Allocates nothing for an
+     * empty list.
      */
-    public void publishOutcomes(@Nonnull BaseVillager villager, @Nonnull List<ExecutionOutcome> outcomes) {
-        for (int i = 0; i < outcomes.size(); i++) {
-            this.publish(villager, outcomes.get(i));
+    public void publishEndedActions(@Nonnull BaseVillager villager, @Nonnull List<EndedAction> endedActions) {
+        for (int i = 0; i < endedActions.size(); i++) {
+            this.publish(villager, endedActions.get(i));
         }
     }
 
@@ -155,7 +156,7 @@ public final class ForegroundActionExecutor {
                 ForegroundActionInstallResult refusal = state.rejectMissingCatalogBehavior(proposal, gameTime, now);
                 log.error("Foreground action for villager {} skipped: behavior '{}' missing from catalog",
                         villager.getUUID(), refusal.actionId());
-                this.publish(villager, refusal.outcome());
+                this.publish(villager, refusal.endedAction());
                 return refusal;
             }
 
@@ -192,7 +193,7 @@ public final class ForegroundActionExecutor {
         if (result.wasInstalled()) {
             this.acquireTargetClaim(proposal, state.installedRun(), gameTime, now);
         }
-        this.publish(villager, result.outcome());
+        this.publish(villager, result.endedAction());
 
         return result;
     }
@@ -230,12 +231,12 @@ public final class ForegroundActionExecutor {
                     ending.actionId(), villager.getUUID(), ending.stopFailure());
         }
 
-        this.publish(villager, ending.outcome());
+        this.publish(villager, ending.endedAction());
     }
 
-    private void publish(BaseVillager villager, @Nullable ExecutionOutcome outcome) {
-        if (outcome != null) {
-            NeoForge.EVENT_BUS.post(new VillagerActionEndedEvent(villager, outcome));
+    private void publish(BaseVillager villager, @Nullable EndedAction endedAction) {
+        if (endedAction != null) {
+            NeoForge.EVENT_BUS.post(new VillagerActionEndedEvent(villager, endedAction));
         }
     }
 

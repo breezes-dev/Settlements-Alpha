@@ -2,6 +2,7 @@ package dev.breezes.settlements.application.ai.agenda;
 
 import dev.breezes.settlements.application.ai.execution.PlannedOccurrence;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
+import dev.breezes.settlements.domain.world.CivilDateTime;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 
@@ -18,7 +19,7 @@ final class GapFillingOccurrence implements PlannedOccurrence {
     private final long pickId;
 
     @Override
-    public void reportAttemptStarted(long gameTime) {
+    public void reportAttemptStarted(long gameTime, @Nonnull CivilDateTime startedAt) {
         this.gapFilling.markPickStarted(this.pickId);
     }
 

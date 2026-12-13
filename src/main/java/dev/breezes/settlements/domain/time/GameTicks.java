@@ -4,14 +4,8 @@ import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 
 /**
- * Game-time duration expressed in Minecraft ticks.
- * <p>
- * Unlike {@link ClockTicks}, which measures real-world elapsed ticks (20 per real second),
- * this class expresses durations in terms of in-game clock time, where one game hour
- * equals 1,000 ticks (one Minecraft day = 24,000 ticks = 20 real minutes).
- * <p>
- * Use this class whenever working with {@link TimeOfDay} values, {@code PlanSlot.startTick},
- * or any other quantity that lives on the in-game clock rather than real elapsed time.
+ * Duration on the in-game clock used by {@link TimeOfDay}, expressed in Minecraft ticks.
+ * A full game day lasts 20 real minutes at the standard tick rate.
  */
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class GameTicks {

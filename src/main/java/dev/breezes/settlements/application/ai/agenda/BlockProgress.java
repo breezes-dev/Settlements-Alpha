@@ -4,8 +4,10 @@ import dev.breezes.settlements.application.ai.execution.EndedForegroundRun;
 import dev.breezes.settlements.application.ai.execution.ForegroundActionProposal;
 import dev.breezes.settlements.domain.ai.execution.AgendaOccurrenceProgress;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOrigin;
+import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
 import dev.breezes.settlements.domain.ai.planning.invocation.BehaviorInvocation;
 import dev.breezes.settlements.domain.time.ClockTicks;
+import dev.breezes.settlements.domain.world.CivilDateTime;
 import lombok.Getter;
 import org.apache.commons.lang3.Validate;
 
@@ -14,37 +16,39 @@ import javax.annotation.Nullable;
 import java.util.Random;
 
 /**
- * Tracks execution progress and simulation-time pauses for one activated agenda block. Gap filling begins when the
- * action finishes, or at activation if the block has no action.
+ * Execution state for one activated agenda block, bound to its original installation.
+ * While the block is current, gap filling can begin after its action ends, or at activation for a block with no
+ * action.
  */
 final class BlockProgress {
 
     private static final long NO_SELECTION_PAUSE = Long.MIN_VALUE;
 
+    private final InstalledAgenda agenda;
+    private final int blockIndex;
     @Getter
     private final long activationGameTime;
-    @Getter
-    private final GapFillingProgress gapFilling;
     @Nullable
     private final BehaviorInvocation action;
     private final ClockTicks minimumBreak;
+    @Getter
+    private final GapFillingProgress gapFilling;
 
-    private AgendaOccurrenceProgress actionProgress;
     private long selectionPauseStartGameTime = NO_SELECTION_PAUSE;
     @Nullable
     private ForegroundActionProposal.Planned actionProposal;
 
-    BlockProgress(@Nullable BehaviorInvocation action,
+    BlockProgress(@Nonnull InstalledAgenda agenda,
+                  int blockIndex,
                   long activationGameTime,
-                  @Nonnull GapFillingPlan gapFillingPlan,
-                  long blockEndDayTime,
-                  @Nonnull ClockTicks minimumBreak,
                   @Nonnull Random random) {
-        this.action = action;
-        this.minimumBreak = minimumBreak;
-        this.actionProgress = action == null ? AgendaOccurrenceProgress.FINISHED : AgendaOccurrenceProgress.PENDING;
+        this.agenda = agenda;
+        this.blockIndex = blockIndex;
         this.activationGameTime = activationGameTime;
-        this.gapFilling = new GapFillingProgress(gapFillingPlan, blockEndDayTime, minimumBreak, random);
+        this.action = agenda.getBundle().agenda().get(blockIndex).action();
+        this.minimumBreak = agenda.getMinimumBreak();
+        this.gapFilling = new GapFillingProgress(agenda.gapFillingPlan(blockIndex), agenda.windowEndDayTime(blockIndex),
+                this.minimumBreak, random, agenda.getInstallationSerial());
     }
 
     /**
@@ -52,14 +56,14 @@ final class BlockProgress {
      * without an action.
      */
     boolean isActionFinished() {
-        return this.actionProgress == AgendaOccurrenceProgress.FINISHED;
+        return this.agenda.actionProgressOf(this.blockIndex) == AgendaOccurrenceProgress.FINISHED;
     }
 
     /**
      * Returns whether the block has an action that has neither started nor finished.
      */
     boolean isActionPending() {
-        return this.actionProgress == AgendaOccurrenceProgress.PENDING;
+        return this.agenda.actionProgressOf(this.blockIndex) == AgendaOccurrenceProgress.PENDING;
     }
 
     /**
@@ -73,7 +77,8 @@ final class BlockProgress {
         Validate.validState(this.isActionPending(), "The block has no pending action");
         if (this.actionProposal == null) {
             this.actionProposal = new ForegroundActionProposal.Planned(this.action,
-                    ExecutionOrigin.PLANNED_BLOCK_ACTION, new AgendaOccurrence(this));
+                    ExecutionOrigin.PLANNED_BLOCK_ACTION, new AgendaOccurrence(this),
+                    this.agenda.getInstallationSerial());
         }
 
         return this.actionProposal;
@@ -98,44 +103,32 @@ final class BlockProgress {
     }
 
     /**
-     * Marks the action running. An action that already finished stays finished.
+     * Marks a pending action as running at the given civil start time. Repeated start reports have no effect.
      */
-    void markActionStarted() {
-        if (this.actionProgress == AgendaOccurrenceProgress.PENDING) {
-            this.actionProgress = AgendaOccurrenceProgress.RUNNING;
-        }
+    void markActionStarted(@Nonnull CivilDateTime startedAt) {
+        this.agenda.recordActionStarted(this.blockIndex, startedAt);
     }
 
     /**
-     * Finishes the action. A failed start begins a selection pause at gameTime, measured in simulation ticks.
-     * Repeated reports have no effect.
+     * Finishes the action with its outcome. A failed start begins a selection pause at gameTime, measured in
+     * simulation ticks. Repeated reports have no effect.
      */
-    void markActionEnded(boolean failedToStart, long gameTime) {
-        if (this.actionProgress == AgendaOccurrenceProgress.FINISHED) {
-            return;
-        }
-
-        this.actionProgress = AgendaOccurrenceProgress.FINISHED;
-        if (failedToStart) {
+    void markActionEnded(@Nonnull ExecutionOutcome outcome, long gameTime) {
+        if (this.agenda.recordActionEnded(this.blockIndex, outcome) && !outcome.endingReason().impliesActionStarted()) {
             this.selectionPauseStartGameTime = gameTime;
         }
     }
 
     /**
-     * Closes the block's start window, finishing a pending action, dropping an unstarted gap-filling pick, and ending
-     * any ambient pause. A running action or gap-filling pick stays running.
+     * Drops any unstarted gap-filling pick and ends any ambient pause. Running work continues, and a pending action
+     * stays pending so it can be ended with an expiry outcome.
      *
-     * @return the action if it was still pending, otherwise null
+     * @return the block's action if it is still pending, otherwise null
      */
     @Nullable
-    BehaviorInvocation endBlock() {
+    BehaviorInvocation closeStartWindow() {
         this.gapFilling.endBlock();
-        if (this.actionProgress != AgendaOccurrenceProgress.PENDING) {
-            return null;
-        }
-
-        this.actionProgress = AgendaOccurrenceProgress.FINISHED;
-        return this.action;
+        return this.isActionPending() ? this.action : null;
     }
 
 }

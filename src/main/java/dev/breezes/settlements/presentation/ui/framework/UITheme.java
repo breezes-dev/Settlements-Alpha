@@ -8,11 +8,6 @@ import dev.breezes.settlements.shared.annotations.functional.ClientSide;
  */
 @ClientSide
 public record UITheme(
-        int panelColor,
-        int borderLight,
-        int borderDark,
-        int rowColor,
-        int rowAltColor,
         int textColor,
         int subtleTextColor,
         int successColor,
@@ -24,11 +19,6 @@ public record UITheme(
 ) {
 
     public static final UITheme DEFAULT = new UITheme(
-            0xFF1E1E1E,   // panelColor
-            0xFF555555,   // borderLight
-            0xFF0F0F0F,   // borderDark
-            0xFF2B2B2B,   // rowColor
-            0xFF252525,   // rowAltColor
             0xFFE0E0E0,   // textColor
             0xFFA0A0A0,   // subtleTextColor
             0xFF55FF55,   // successColor

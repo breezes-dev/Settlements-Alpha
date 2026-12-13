@@ -8,6 +8,8 @@ import net.minecraft.client.gui.Font;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * A drawable part of a page with rectangular bounds in page pixels. A container's bounds enclose its children.
@@ -70,6 +72,8 @@ public abstract class PageNode {
 
     /**
      * Draws the node in its laid-out bounds.
+     * <p>
+     * Allocates nothing in this mod's code.
      *
      * @param font the font used to lay out this node
      */
@@ -89,23 +93,60 @@ public abstract class PageNode {
     }
 
     /**
-     * Finds the text block that accepts wheel input at the given page pixel, or returns null if none does.
+     * Finds the scrolling node that accepts wheel input at the given page pixel, or returns null if none does.
      * This lookup is allocation-free.
      */
     @Nullable
-    public PageTextBlockNode findScrollingBlockAt(int pageX, int pageY) {
+    public PageScrollingNode findScrollingNodeAt(int pageX, int pageY) {
         return null;
     }
 
     /**
-     * Restores row offsets in this laid-out node from corresponding text blocks with equal paragraph lists, clamping
-     * each offset to the receiving block's scroll range. Blocks correspond when their paths have the same child
-     * indexes and pass through containers of the same types and child counts.
-     *
-     * @param previous the laid-out node supplying the prior offsets
-     * @throws IllegalStateException if either block in a corresponding pair has not been laid out
+     * Adds this node and then the nodes below it to the list in pre-order: a node comes before its children, which
+     * follow in drawing order. A container overrides this to add its children after itself.
      */
-    public void keepScrollFrom(@Nonnull PageNode previous) {
+    public void collectSubtreeInto(@Nonnull List<PageNode> collected) {
+        collected.add(this);
+    }
+
+    /**
+     * Returns the nodes in this node's subtree that are of the given type, in the order {@link #collectSubtreeInto}
+     * walks them.
+     */
+    public final <T> List<T> collectNodesOfType(@Nonnull Class<T> type) {
+        List<PageNode> subtree = new ArrayList<>();
+        this.collectSubtreeInto(subtree);
+        List<T> matching = new ArrayList<>();
+        for (PageNode node : subtree) {
+            if (type.isInstance(node)) {
+                matching.add(type.cast(node));
+            }
+        }
+        return matching;
+    }
+
+    /**
+     * Hands each scrolling node in this laid-out tree, in tree order, the reader's place from the first node in the
+     * previous tree it continues. Each previous node is used at most once, wherever either node sits in its tree.
+     *
+     * @param previousTree the laid-out tree whose scrolling nodes supply the places
+     * @throws IllegalStateException if a node in a continuing pair is not laid out
+     */
+    public final void keepScrollPlacesFrom(@Nonnull PageNode previousTree) {
+        List<PageScrollingNode> previousNodes = previousTree.collectNodesOfType(PageScrollingNode.class);
+        List<PageScrollingNode> rebuiltNodes = this.collectNodesOfType(PageScrollingNode.class);
+
+        boolean[] previousNodeUsed = new boolean[previousNodes.size()];
+        for (PageScrollingNode rebuiltNode : rebuiltNodes) {
+            for (int previousIndex = 0; previousIndex < previousNodes.size(); previousIndex++) {
+                PageScrollingNode previousNode = previousNodes.get(previousIndex);
+                if (!previousNodeUsed[previousIndex] && rebuiltNode.isContinuationOf(previousNode)) {
+                    previousNodeUsed[previousIndex] = true;
+                    rebuiltNode.keepPlaceFrom(previousNode);
+                    break;
+                }
+            }
+        }
     }
 
     /**

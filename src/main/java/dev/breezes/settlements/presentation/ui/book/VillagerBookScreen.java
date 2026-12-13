@@ -1,10 +1,12 @@
 package dev.breezes.settlements.presentation.ui.book;
 
 import com.mojang.blaze3d.platform.Window;
+import com.mojang.datafixers.util.Either;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.UiChannel;
 import dev.breezes.settlements.presentation.ui.sync.UiClientState;
 import dev.breezes.settlements.shared.annotations.functional.ClientSide;
 import lombok.Getter;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.narration.NarratedElementType;
@@ -12,13 +14,19 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.inventory.tooltip.TooltipComponent;
+import net.minecraft.world.item.ItemStack;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -43,6 +51,11 @@ public final class VillagerBookScreen extends Screen {
      */
     @Getter
     private final int villagerEntityId;
+
+    /**
+     * The ID of this book's session request.
+     */
+    private final long openRequestId;
 
     private final boolean villagerBaby;
 
@@ -78,26 +91,39 @@ public final class VillagerBookScreen extends Screen {
     private int unavailableLineWidth;
 
     /**
-     * @param villagerBaby whether the villager is a baby on the client when the screen opens
+     * The book's open spread at the last render. Null before the first render and while no book is visible.
+     */
+    @Nullable
+    private BookSpread openSpreadAtLastRender;
+
+    /**
+     * @param openRequestId the positive ID of the pending request for this book
+     * @param villagerBaby  whether the villager is a baby on the client when the screen opens
      */
     public VillagerBookScreen(@Nonnull Component villagerName,
                               int villagerEntityId,
+                              long openRequestId,
                               boolean villagerBaby,
                               @Nonnull VillagerBookClientState bookState,
                               @Nonnull UiClientState uiClientState) {
         super(villagerName);
         this.villagerEntityId = villagerEntityId;
+        this.openRequestId = openRequestId;
         this.villagerBaby = villagerBaby;
         this.bookState = bookState;
         this.uiClientState = uiClientState;
     }
 
     /**
-     * Sets or replaces the attached server session.
+     * Attaches the given server session. Replacing a previously attached session clears the book's Day and Goods
+     * facts, so the old session's are never shown as current. Requires the render thread.
      *
      * @param sessionId a positive server session ID associated with this book's villager
      */
     public void attachSession(long sessionId) {
+        if (this.sessionId > 0 && this.sessionId != sessionId) {
+            this.bookState.clearSessionFacts();
+        }
         this.sessionId = sessionId;
     }
 
@@ -125,10 +151,13 @@ public final class VillagerBookScreen extends Screen {
     }
 
     /**
-     * Requests closure of any attached server session and lets go of the book.
+     * Requests closure of any attached session, clears this book's request if it is still pending, and releases book
+     * input. An exit animation already in progress continues.
      */
     @Override
     public void removed() {
+        // Clearing by ID preserves a newer request that may already be pending
+        this.uiClientState.clearPendingOpen(this.openRequestId);
         if (this.sessionId > 0) {
             this.uiClientState.closeSession(UiChannel.VILLAGER_BOOK, this.sessionId);
             this.sessionId = 0L;
@@ -171,14 +200,92 @@ public final class VillagerBookScreen extends Screen {
         if (pageState != this.pageStateShown) {
             this.showPageState(pageState);
         }
+        this.narrateOpenSpreadChange();
         FormattedCharSequence unavailableLine = this.unavailableLine;
         if (unavailableLine != null) {
             this.drawUnavailableLine(guiGraphics, unavailableLine);
         }
+        ItemStack hoverItem = this.bookState.getHoverItem();
         Component hoverText = this.bookState.getHoverText();
-        if (hoverText != null) {
-            this.setTooltipForNextRenderPass(hoverText);
+        Component advancedHoverText = this.minecraft.options.advancedItemTooltips
+                ? this.bookState.getAdvancedHoverText() : null;
+        if (hoverItem != null) {
+            this.drawItemTooltip(guiGraphics, hoverItem, hoverText, advancedHoverText, mouseX, mouseY);
+        } else if (hoverText != null) {
+            this.setTooltipForNextRenderPass(withAdvancedHoverText(hoverText, advancedHoverText));
         }
+    }
+
+    /**
+     * Draws the item's own tooltip, with the hover text and then the advanced hover text after its lines. An item
+     * whose tooltip has no lines shows the hover text, with the advanced hover text after it, or nothing when there is
+     * no hover text. The advanced hover text never makes a box of its own.
+     *
+     * @param advancedHoverText the text to end the box with, or null when advanced tooltips are off or there is none
+     */
+    private void drawItemTooltip(@Nonnull GuiGraphics guiGraphics,
+                                 @Nonnull ItemStack item,
+                                 @Nullable Component hoverText,
+                                 @Nullable Component advancedHoverText,
+                                 int mouseX,
+                                 int mouseY) {
+        List<Component> itemLines = getTooltipFromItem(this.minecraft, item);
+        // An item can hide its lines, or a mod can clear them, while the item still gives an image
+        if (itemLines.isEmpty()) {
+            if (hoverText != null) {
+                this.setTooltipForNextRenderPass(withAdvancedHoverText(hoverText, advancedHoverText));
+            }
+            return;
+        }
+
+        List<Either<FormattedText, TooltipComponent>> elements = new ArrayList<>();
+        for (Component itemLine : itemLines) {
+            elements.add(Either.left(itemLine));
+        }
+        // After the item's name, where vanilla's inventory tooltips have it
+        item.getTooltipImage().ifPresent(image -> elements.add(1, Either.right(image)));
+        if (hoverText != null) {
+            this.addSplitLines(elements, hoverText);
+        }
+        if (advancedHoverText != null) {
+            this.addSplitLines(elements, grayedForAdvancedTooltip(advancedHoverText));
+        }
+        // Passing the item lets tooltip mods recognize it
+        guiGraphics.renderComponentTooltipFromElements(this.font, elements, mouseX, mouseY, item);
+    }
+
+    /**
+     * Adds the text to the tooltip elements one line per element, because each element draws as a single line and a
+     * line break inside one would print as a glyph.
+     */
+    private void addSplitLines(@Nonnull List<Either<FormattedText, TooltipComponent>> elements,
+                               @Nonnull Component text) {
+        for (FormattedText line : this.font.getSplitter().splitLines(text, Integer.MAX_VALUE, Style.EMPTY)) {
+            elements.add(Either.left(line));
+        }
+    }
+
+    /**
+     * Returns the hover text with the advanced hover text on a line after it, or the hover text itself when there is
+     * no advanced text.
+     */
+    private static Component withAdvancedHoverText(@Nonnull Component hoverText,
+                                                   @Nullable Component advancedHoverText) {
+        if (advancedHoverText == null) {
+            return hoverText;
+        }
+        // The tooltip's line splitting breaks the text at the newline
+        return Component.empty()
+                .append(hoverText)
+                .append("\n")
+                .append(grayedForAdvancedTooltip(advancedHoverText));
+    }
+
+    /**
+     * Returns a copy of the text in the dark gray vanilla ends an item's tooltip with its id in.
+     */
+    private static Component grayedForAdvancedTooltip(@Nonnull Component advancedHoverText) {
+        return advancedHoverText.copy().withStyle(ChatFormatting.DARK_GRAY);
     }
 
     @Override
@@ -250,7 +357,7 @@ public final class VillagerBookScreen extends Screen {
             // Use heartbeat acknowledgments for liveness because unchanged data produces no further snapshots
             stale = this.uiClientState.isHeartbeatAckStale(this.sessionId);
         } else {
-            stale = this.uiClientState.isPendingOpenStale(UiChannel.VILLAGER_BOOK);
+            stale = this.uiClientState.isPendingOpenStale(this.openRequestId);
         }
         boolean liveFactsArrived = this.bookState.getLatestFacts().liveFacts() != null;
         // Reuse the page state while its inputs are unchanged to avoid allocating on every tick
@@ -291,6 +398,24 @@ public final class VillagerBookScreen extends Screen {
         }
         // Vanilla says only the entries that changed, so the title repeats only when the reason comes, goes, or changes
         this.triggerImmediateNarration(true);
+    }
+
+    /**
+     * Requests immediate narration when the open spread differs from the last render's. Requests none for a book's
+     * first spread or once no book is visible.
+     */
+    private void narrateOpenSpreadChange() {
+        BookSpread previousSpread = this.openSpreadAtLastRender;
+        BookSpread openSpread = this.bookState.getOpenSpread();
+        if (openSpread == previousSpread) {
+            return;
+        }
+
+        this.openSpreadAtLastRender = openSpread;
+        // Vanilla schedules narration only after input, and a book can turn back from an unavailable spread without any
+        if (previousSpread != null && openSpread != null) {
+            this.triggerImmediateNarration(true);
+        }
     }
 
     /**

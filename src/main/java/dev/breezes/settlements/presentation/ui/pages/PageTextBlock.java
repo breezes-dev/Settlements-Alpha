@@ -22,19 +22,10 @@ public final class PageTextBlock {
     public static final int ROW_HEIGHT = 9;
 
     /**
-     * The horizontal position of the scroll thumb's left edge in page pixels, inside the content column.
-     */
-    public static final int THUMB_LEFT = 155;
-
-    public static final int THUMB_WIDTH = 2;
-
-    /**
      * The reduction in wrap width for scrolling text, in page pixels. Text wrapped to the column leaves one pixel
      * before the thumb.
      */
-    static final int SCROLLING_WRAP_NARROWING = PageColumn.TEXT_LEFT + PageColumn.TEXT_WIDTH + 1 - THUMB_LEFT;
-
-    private static final int THUMB_MINIMUM_HEIGHT = 8;
+    static final int SCROLLING_WRAP_NARROWING = PageColumn.TEXT_LEFT + PageColumn.TEXT_WIDTH + 1 - PageScrollThumb.LEFT;
 
     /**
      * Alpha multipliers in order from the window edge inward.
@@ -239,16 +230,14 @@ public final class PageTextBlock {
 
     /**
      * Returns the scroll thumb's height in page pixels, or zero when all rows fit. The thumb scales with the fraction
-     * of content visible, subject to {@link #THUMB_MINIMUM_HEIGHT} and capped at the block height.
+     * of content visible, as {@link PageScrollThumb#heightOf} defines.
      */
     public int getThumbHeight() {
         if (!this.isScrollable()) {
             return 0;
         }
 
-        long contentHeight = (long) this.rowTexts.length * ROW_HEIGHT;
-        long proportional = Math.round((double) this.heightInPixels * this.heightInPixels / contentHeight);
-        return (int) Math.min(this.heightInPixels, Math.max(THUMB_MINIMUM_HEIGHT, proportional));
+        return PageScrollThumb.heightOf(this.heightInPixels, (long) this.rowTexts.length * ROW_HEIGHT);
     }
 
     /**
@@ -259,9 +248,8 @@ public final class PageTextBlock {
             return 0;
         }
 
-        double scrollFraction = (double) this.scrollOffset / this.getMaximumScrollOffset();
-        // Reserve the thumb's height so its bottom aligns with the block's bottom at maximum scroll
-        return (int) Math.round(scrollFraction * (this.heightInPixels - this.getThumbHeight()));
+        return PageScrollThumb.topOf(this.heightInPixels, this.getThumbHeight(), this.scrollOffset,
+                this.getMaximumScrollOffset());
     }
 
 }

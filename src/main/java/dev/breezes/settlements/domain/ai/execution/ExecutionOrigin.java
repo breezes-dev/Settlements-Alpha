@@ -1,7 +1,8 @@
 package dev.breezes.settlements.domain.ai.execution;
 
 /**
- * Source of an intended foreground action.
+ * Source of an intended foreground action. Day wire values are the constants' ordinals, so adding, removing, or
+ * reordering constants changes the format.
  */
 public enum ExecutionOrigin {
 

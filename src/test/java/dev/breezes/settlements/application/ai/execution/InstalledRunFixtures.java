@@ -16,6 +16,7 @@ import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.CivilDateTime;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import net.minecraft.resources.ResourceLocation;
 
 import javax.annotation.Nullable;
 import java.util.Random;
@@ -48,7 +49,7 @@ public final class InstalledRunFixtures {
                                          long startDayTime,
                                          @Nullable CivilDateTime civilCap) {
         ForegroundActionProposal proposal = new ForegroundActionProposal.Planned(INVOCATION,
-                ExecutionOrigin.PLANNED_BLOCK_ACTION, new IgnoringOccurrence());
+                ExecutionOrigin.PLANNED_BLOCK_ACTION, new IgnoringOccurrence(), 1);
         install(state, proposal, new EndlessAction(true), startDayTime, civilCap);
     }
 
@@ -57,7 +58,7 @@ public final class InstalledRunFixtures {
      */
     public static void installProtectedPlannedRun(ForegroundActionExecutionState state, long startDayTime) {
         ForegroundActionProposal proposal = new ForegroundActionProposal.Planned(INVOCATION,
-                ExecutionOrigin.PLANNED_BLOCK_ACTION, new IgnoringOccurrence());
+                ExecutionOrigin.PLANNED_BLOCK_ACTION, new IgnoringOccurrence(), 1);
         install(state, proposal, new EndlessAction(false), startDayTime, null);
     }
 
@@ -83,7 +84,7 @@ public final class InstalledRunFixtures {
      */
     public static InstalledForegroundRun newRun(long runId, long startGameTime, ClockTicks runCeiling, @Nullable CivilDateTime civilCap) {
         ForegroundActionProposal proposal = new ForegroundActionProposal.Planned(INVOCATION,
-                ExecutionOrigin.PLANNED_BLOCK_ACTION, new IgnoringOccurrence());
+                ExecutionOrigin.PLANNED_BLOCK_ACTION, new IgnoringOccurrence(), 1);
         return InstalledForegroundRun.builder()
                 .id(new ForegroundRunId(runId))
                 .proposal(proposal)
@@ -124,7 +125,7 @@ public final class InstalledRunFixtures {
     private static final class IgnoringOccurrence implements PlannedOccurrence {
 
         @Override
-        public void reportAttemptStarted(long gameTime) {
+        public void reportAttemptStarted(long gameTime, CivilDateTime startedAt) {
         }
 
         @Override
@@ -170,7 +171,10 @@ public final class InstalledRunFixtures {
 
         @Override
         public BehaviorDisplayMetadata displayInfo() {
-            return BehaviorDisplayMetadata.builder().displayNameKey("fixture.display").build();
+            return BehaviorDisplayMetadata.builder()
+                    .displayNameKey("fixture.display")
+                    .iconItemId(ResourceLocation.withDefaultNamespace("stick"))
+                    .build();
         }
 
         @Override

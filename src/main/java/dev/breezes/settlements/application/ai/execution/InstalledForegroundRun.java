@@ -1,13 +1,13 @@
 package dev.breezes.settlements.application.ai.execution;
 
+import dev.breezes.settlements.domain.ai.catalog.BehaviorCategory;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorKey;
+import dev.breezes.settlements.domain.ai.execution.EndedAction;
 import dev.breezes.settlements.domain.ai.execution.ExecutionEndingReason;
-import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
 import dev.breezes.settlements.domain.ai.execution.ForegroundRunDeadline;
 import dev.breezes.settlements.domain.ai.execution.ForegroundRunId;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.CivilDateTime;
-import dev.breezes.settlements.domain.ai.catalog.BehaviorCategory;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -88,20 +88,20 @@ public final class InstalledForegroundRun {
     }
 
     /**
-     * Marks the run ended and returns its outcome, or null when the proposal has no catalog behavior to report.
+     * Marks the run ended and returns the catalog action's ending, or null for a non-catalog action.
      *
-     * @param displacingBehaviorKey the behavior that displaced this run; null when none did or it is not a catalog
-     *                              behavior
+     * @param displacingBehaviorKey the displacing action's catalog key, or null when there is no such key.
+     *                              Only allowed with DISPLACED_BY_ANOTHER_ACTION.
      * @throws IllegalStateException if the run already ended
      */
     @Nullable
-    ExecutionOutcome end(@Nonnull ExecutionEndingReason endingReason,
-                         @Nonnull CivilDateTime endedAt,
-                         @Nullable BehaviorKey displacingBehaviorKey) {
+    EndedAction end(@Nonnull ExecutionEndingReason endingReason,
+                    @Nonnull CivilDateTime endedAt,
+                    @Nullable BehaviorKey displacingBehaviorKey) {
         Validate.validState(!this.ended, "Foreground run %s already ended", this.id);
         this.ended = true;
 
-        return this.proposal.outcomeEndingAt(endingReason, this.startedAt, endedAt, displacingBehaviorKey);
+        return this.proposal.endedActionAt(endingReason, this.startedAt, endedAt, displacingBehaviorKey);
     }
 
 }

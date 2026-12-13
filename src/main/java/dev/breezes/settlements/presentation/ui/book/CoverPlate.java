@@ -1,13 +1,12 @@
 package dev.breezes.settlements.presentation.ui.book;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import dev.breezes.settlements.presentation.ui.pages.OneLineFitting;
+import dev.breezes.settlements.presentation.ui.pages.BoldLineFitting;
 import dev.breezes.settlements.presentation.ui.pages.PageCanvas;
 import dev.breezes.settlements.presentation.ui.pages.PageInks;
 import dev.breezes.settlements.presentation.ui.scene.PageSurface;
 import dev.breezes.settlements.shared.annotations.functional.ClientSide;
 import dev.breezes.settlements.shared.util.ResourceLocationUtil;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -100,16 +99,10 @@ final class CoverPlate {
         canvas.renderOutline(0, 0, WIDTH, HEIGHT, OUTER_RING_COLOR);
         canvas.renderOutline(1, 1, WIDTH - 2, HEIGHT - 2, INNER_RING_COLOR);
 
-        String fittedName = OneLineFitting.fitToRoom(villagerName.getString(), NAME_ROOM_WIDTH,
-                text -> font.width(boldLine(text)));
-        Component nameLine = boldLine(fittedName);
+        Component nameLine = BoldLineFitting.fitToRoom(villagerName.getString(), NAME_ROOM_WIDTH, font);
         // A line's width counts the pixel after its last glyph, which carries no ink
         int nameInkWidth = font.width(nameLine) - 1;
         canvas.drawString(font, nameLine, (WIDTH - nameInkWidth) / 2, NAME_LINE_TOP, PageInks.PRIMARY, false);
-    }
-
-    private static Component boldLine(@Nonnull String text) {
-        return Component.literal(text).withStyle(ChatFormatting.BOLD);
     }
 
 }

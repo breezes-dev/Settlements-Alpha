@@ -41,13 +41,17 @@ public interface BookPage {
     void draw(@Nonnull PageCanvas canvas);
 
     /**
-     * Whether the page's content or scroll has changed since it was last drawn.
+     * Returns whether the page would draw differently now than in its last drawing, because its content or scroll
+     * changed or because something it shows changes with time.
+     * <p>
+     * It allocates nothing, since it runs on every frame the page is shown.
      */
     boolean needsRedraw();
 
     /**
-     * What lies at the page pixel; null where nothing there answers. It allocates nothing: the answers are built
-     * when the page lays out, since it runs on every frame the cursor is over the page.
+     * What lies at the page pixel; null where nothing there answers. It allocates nothing in this mod's code, apart
+     * from laying out content the page has marked stale: the answers are built when the page lays out, since it runs
+     * on every frame the cursor is over the page.
      */
     @Nullable
     PageHit hitTestAt(int pageX, int pageY);

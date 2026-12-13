@@ -51,7 +51,7 @@ Use the module's `harvestPumpkin` binding as a representative entry. Metadata co
 
 ### `BehaviorKey`
 
-[BehaviorKey][behavior-key] supplies the identity shared by catalog entries, availability mappings, plan slots, and
+[BehaviorKey][behavior-key] supplies the identity shared by catalog entries, availability mappings, agenda blocks, and
 display-name lookup. Adding a behavior requires wiring the same key across those boundaries.
 
 ## Stage 2 — Resolution
@@ -84,11 +84,11 @@ rather than work.
 
 ### Plan data structures (`domain/ai/planning/`)
 
-[DayPlan][day-plan] and [PlanSlot][plan-slot] own plan identity, slot coordinates, and lifecycle contracts. Scheduling uses
-the midnight-based day defined by [CivilTime][civil-time], rather than Minecraft's dawn-based day boundary. Preserve that
-distinction when relating a plan's calendar day to world time.
+[PlanningBundle][planning-bundle] and [AgendaBlock][agenda-block] own plan identity and the agenda's block anchors.
+Scheduling uses the midnight-based day defined by [CivilTime][civil-time], rather than Minecraft's dawn-based day
+boundary. Preserve that distinction when relating a plan's calendar day to world time.
 
-Slot durations and elapsed runtime ceilings use different time domains. The conversion contracts belong to
+Agenda durations and elapsed runtime ceilings use different time domains. The conversion contracts belong to
 [GameTicks][game-ticks], [ClockTicks][clock-ticks], and [BehaviorPlanningMetadata][planning-metadata].
 
 ### PLAN requests and storage
@@ -236,10 +236,10 @@ Decaying memory uses the mod's store and needs no vanilla memory-module registra
 
 ## Behavior-status UI
 
-The Day Plan screen receives snapshots of schedule state, rather than sharing live behavior instances with the client.
-Start with [DayPlanSnapshotAssembler][snapshot-ui] for the server projection,
-[DayPlanSnapshotPublisher][snapshot-publisher] for publication, and [DayPlanScreen][day-plan-screen] for presentation.
-Catalog display metadata and localization connect a registered behavior to that projection.
+The villager book's Day chapter receives a snapshot naming the villager's running behavior, rather than sharing live
+behavior instances with the client. Start with [VillagerDaySnapshotBuilder][snapshot-ui] for the server projection and
+[VillagerDaySnapshotPublisher][snapshot-publisher] for publication. Catalog display metadata and localization connect a
+registered behavior to that projection.
 
 ## Adding a new behavior
 
@@ -247,7 +247,7 @@ Choose the activation path before wiring availability:
 
 | Activation | Wiring |
 |---|---|
-| Scheduled slot | Catalog entry plus profession or universal availability |
+| Scheduled agenda block | Catalog entry plus profession or universal availability |
 | Reactive catalog behavior | Catalog entry plus a [situational rule](behavior_orchestration.md#adding-a-situational-rule); omit pool membership for reactive-only work |
 | Combat action | A [combat option](threat_response.md#adding-a-combat-option) creates the action for `CombatForegroundAction` |
 
@@ -284,8 +284,8 @@ For a catalog behavior:
 [heuristic-planner]: ../../src/main/java/dev/breezes/settlements/application/ai/planning/HeuristicDayPlanner.java
 [planning-lifecycle]: ../../src/main/java/dev/breezes/settlements/application/ai/planning/DailyPlanningLifecycle.java
 [rest-day-policy]: ../../src/main/java/dev/breezes/settlements/domain/ai/schedule/RestDayPolicy.java
-[day-plan]: ../../src/main/java/dev/breezes/settlements/domain/ai/planning/DayPlan.java
-[plan-slot]: ../../src/main/java/dev/breezes/settlements/domain/ai/planning/PlanSlot.java
+[planning-bundle]: ../../src/main/java/dev/breezes/settlements/domain/ai/planning/PlanningBundle.java
+[agenda-block]: ../../src/main/java/dev/breezes/settlements/domain/ai/planning/AgendaBlock.java
 [civil-time]: ../../src/main/java/dev/breezes/settlements/domain/time/CivilTime.java
 [game-ticks]: ../../src/main/java/dev/breezes/settlements/domain/time/GameTicks.java
 [clock-ticks]: ../../src/main/java/dev/breezes/settlements/domain/time/ClockTicks.java
@@ -320,9 +320,8 @@ For a catalog behavior:
 [memory-store]: ../../src/main/java/dev/breezes/settlements/domain/ai/memory/SettlementsMemoryStore.java
 [sensed-site-reader]: ../../src/main/java/dev/breezes/settlements/application/ai/memory/SensedSiteReader.java
 [snapshot-assembler]: ../../src/main/java/dev/breezes/settlements/application/ai/inference/monologue/SnapshotAssembler.java
-[snapshot-ui]: ../../src/main/java/dev/breezes/settlements/application/ui/dayplan/DayPlanSnapshotAssembler.java
-[snapshot-publisher]: ../../src/main/java/dev/breezes/settlements/application/ui/dayplan/DayPlanSnapshotPublisher.java
-[day-plan-screen]: ../../src/main/java/dev/breezes/settlements/presentation/ui/dayplan/DayPlanScreen.java
+[snapshot-ui]: ../../src/main/java/dev/breezes/settlements/application/ui/book/day/VillagerDaySnapshotBuilder.java
+[snapshot-publisher]: ../../src/main/java/dev/breezes/settlements/application/ui/book/day/VillagerDaySnapshotPublisher.java
 [pumpkin-config]: ../../src/main/java/dev/breezes/settlements/application/ai/behavior/usecases/villager/farming/HarvestPumpkinConfig.java
 [config-constants]: ../../src/main/java/dev/breezes/settlements/application/config/constants/BehaviorConfigConstants.java
 [villager-behavior]: ../../src/main/java/dev/breezes/settlements/application/ai/behavior/runtime/VillagerStateMachineBehavior.java

@@ -3,6 +3,7 @@ package dev.breezes.settlements.application.ai.agenda;
 import dev.breezes.settlements.application.ai.execution.EndedForegroundRun;
 import dev.breezes.settlements.application.ai.execution.ForegroundActionProposal;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorKey;
+import dev.breezes.settlements.domain.ai.execution.EndedAction;
 import dev.breezes.settlements.domain.ai.execution.ExecutionEndingReason;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOrigin;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
@@ -28,6 +29,7 @@ import static dev.breezes.settlements.application.ai.agenda.AgendaTestBundles.bl
 import static dev.breezes.settlements.application.ai.agenda.AgendaTestBundles.bundleOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -37,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AgendaGapFillingTest {
 
     private static final long START_GAME_TIME = 50_000L;
+    private static final CivilDateTime STARTED_AT = new CivilDateTime(at(TimeOfDay.AT_08_00));
     private static final ClockTicks BREAK = AgendaTestBundles.MINIMUM_BREAK;
     private static final long BREAK_TICKS = BREAK.getTicks();
     // Far beyond the break and any extra skip pause, for tests with a frozen civil clock.
@@ -69,7 +72,7 @@ class AgendaGapFillingTest {
         // Arrange
         this.installRepeating(GIFT, MEDIUM);
         ForegroundActionProposal.Planned authored = this.propose(0);
-        authored.occurrence().reportAttemptStarted(game(0));
+        authored.occurrence().reportAttemptStarted(game(0), STARTED_AT);
         this.state.advanceBlocksAndPauses(game(10), day(10), ExecutionOrigin.PLANNED_BLOCK_ACTION, null, false);
         ForegroundActionProposal.Planned whileAuthoredRuns = this.state.nextProposal(game(10), day(10),
                 ExecutionOrigin.PLANNED_BLOCK_ACTION, null, true);
@@ -191,7 +194,7 @@ class AgendaGapFillingTest {
         // Arrange
         this.installRepeating(null, QUICK, MEDIUM);
         ForegroundActionProposal.Planned first = this.propose(0);
-        first.occurrence().reportAttemptStarted(game(0));
+        first.occurrence().reportAttemptStarted(game(0), STARTED_AT);
         first.occurrence().reportAttemptEnded(endedOutcome(first, ExecutionEndingReason.DISPLACED_BY_ANOTHER_ACTION), game(30));
         EndedForegroundRun ended = new EndedForegroundRun(ExecutionOrigin.PLANNED_GAP_FILLING, game(0), game(30));
 
@@ -415,7 +418,7 @@ class AgendaGapFillingTest {
         ForegroundActionProposal.Planned current = this.propose(FAR_GAME_TICKS, staleDay);
 
         // Act
-        dropped.occurrence().reportAttemptStarted(game(FAR_GAME_TICKS));
+        dropped.occurrence().reportAttemptStarted(game(FAR_GAME_TICKS), STARTED_AT);
         dropped.occurrence().reportAttemptEnded(endedOutcome(dropped, ExecutionEndingReason.PRECONDITIONS_FAILED), game(FAR_GAME_TICKS));
         ForegroundActionProposal.Planned afterStaleReports = this.propose(FAR_GAME_TICKS + 1, staleDay);
 
@@ -449,7 +452,7 @@ class AgendaGapFillingTest {
         this.state.advanceBlocksAndPauses(game(10), day(BLOCK_LENGTH), null, null, false);
 
         // Assert
-        assertTrue(this.state.takeExpiredOutcomes().isEmpty());
+        assertTrue(this.state.takeExpiredActions().isEmpty());
     }
 
     // ---- weighted random ----
@@ -675,6 +678,30 @@ class AgendaGapFillingTest {
         assertEquals(ExecutionOrigin.PLANNED_GAP_FILLING, afterPause.origin());
     }
 
+    // ---- installation serial ----
+
+    @Test
+    void proposesFillerWithTheInstallationSerial_andTheNextInstallationsSerialAfterReinstalling() {
+        // Arrange
+        this.installRepeating(null, MEDIUM);
+        ForegroundActionProposal.Planned first = this.propose(0);
+        InstalledAgenda firstInstalled = this.state.getInstalledAgenda();
+        assertNotNull(firstInstalled);
+
+        // Act
+        this.installRepeating(null, MEDIUM);
+        ForegroundActionProposal.Planned second = this.propose(0);
+
+        // Assert
+        InstalledAgenda secondInstalled = this.state.getInstalledAgenda();
+        assertNotNull(first);
+        assertNotNull(second);
+        assertNotNull(secondInstalled);
+        assertEquals(firstInstalled.getInstallationSerial(), first.installationSerial());
+        assertEquals(secondInstalled.getInstallationSerial(), second.installationSerial());
+        assertNotEquals(first.installationSerial(), second.installationSerial());
+    }
+
     // ---- helpers ----
 
     /**
@@ -755,16 +782,16 @@ class AgendaGapFillingTest {
     }
 
     private static EndedForegroundRun complete(ForegroundActionProposal.Planned proposal, long startOffset, long endOffset) {
-        proposal.occurrence().reportAttemptStarted(game(startOffset));
+        proposal.occurrence().reportAttemptStarted(game(startOffset), STARTED_AT);
         proposal.occurrence().reportAttemptEnded(endedOutcome(proposal, ExecutionEndingReason.COMPLETED), game(endOffset));
         return new EndedForegroundRun(proposal.origin(), game(startOffset), game(endOffset));
     }
 
     private static ExecutionOutcome endedOutcome(ForegroundActionProposal.Planned proposal, ExecutionEndingReason reason) {
         CivilDateTime startedAt = reason.impliesActionStarted() ? new CivilDateTime(0) : null;
-        ExecutionOutcome outcome = proposal.outcomeEndingAt(reason, startedAt, new CivilDateTime(1), null);
-        assertNotNull(outcome);
-        return outcome;
+        EndedAction endedAction = proposal.endedActionAt(reason, startedAt, new CivilDateTime(1), null);
+        assertNotNull(endedAction);
+        return endedAction.outcome();
     }
 
     private static FixedDurationBehaviorCatalog catalog() {

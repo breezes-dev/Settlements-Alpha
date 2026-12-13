@@ -117,7 +117,7 @@
     {
       "id": "wool",
       "match": {
-        "tag": "c:wools"
+        "tag": "minecraft:wool"
       },
       "offer": {
         "above": 16,

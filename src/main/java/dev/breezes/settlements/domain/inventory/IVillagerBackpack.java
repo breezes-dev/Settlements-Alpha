@@ -49,10 +49,12 @@ public interface IVillagerBackpack {
     int consume(ItemStack variant, int amount);
 
     /**
-     * Drains up to {@code amount} across every stored kind matching {@code match}, in stored order.
-     * The symmetric counterpart to {@link #countMatching}, needed to spend tag-based inputs
-     * (e.g. {@code c:wools}) that {@link #consume(Item, int)} cannot address.
-     * Returns the actual number consumed (0..amount).
+     * Drains up to amount from matching kinds in stored order.
+     * <p>
+     * Uses the same match rule as {@link #countMatching}, so it can spend a tag-based input such as minecraft:wool
+     * without a concrete item ID.
+     * <p>
+     * Returns the number consumed, or zero when amount is nonpositive or no stored kind matches.
      */
     int consumeMatching(ItemMatch match, int amount);
 
@@ -81,5 +83,11 @@ public interface IVillagerBackpack {
      * Number of distinct kinds (equal to entries().size()).
      */
     int distinctKinds();
+
+    /**
+     * Returns a counter to compare for equality: it changes on every change to the held contents and on nothing else.
+     * It is in-memory only and starts anew with each instance.
+     */
+    int getVersion();
 
 }

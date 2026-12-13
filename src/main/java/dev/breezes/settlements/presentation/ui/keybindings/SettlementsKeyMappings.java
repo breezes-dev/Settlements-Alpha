@@ -15,20 +15,6 @@ public final class SettlementsKeyMappings {
 
     public static final String KEY_CATEGORY = "mod.name";
 
-    public static final KeyMapping OPEN_VILLAGER_STATS = new KeyMapping(
-            "key.settlements.open_villager_stats",
-            InputConstants.Type.KEYSYM,
-            InputConstants.UNKNOWN.getValue(),
-            KEY_CATEGORY
-    );
-
-    public static final KeyMapping OPEN_DAY_PLAN = new KeyMapping(
-            "key.settlements.open_day_plan",
-            InputConstants.Type.KEYSYM,
-            InputConstants.UNKNOWN.getValue(),
-            KEY_CATEGORY
-    );
-
     public static final KeyMapping OPEN_VILLAGER_BOOK = new KeyMapping(
             "key.settlements.open_villager_book",
             InputConstants.Type.KEYSYM,

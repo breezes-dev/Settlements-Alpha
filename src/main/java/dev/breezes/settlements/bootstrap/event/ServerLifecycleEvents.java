@@ -39,6 +39,7 @@ public final class ServerLifecycleEvents {
         NeoForge.EVENT_BUS.register(serverComponent.playerSettlementTracker());
         NeoForge.EVENT_BUS.register(serverComponent.settlementArrivalAnnouncer());
         NeoForge.EVENT_BUS.register(serverComponent.executionFeedbackRecorder());
+        NeoForge.EVENT_BUS.register(serverComponent.dayRecordRecorder());
         NeoForge.EVENT_BUS.register(serverComponent.generatedSettlementRecordServerEvents());
         NeoForge.EVENT_BUS.register(serverComponent.uiSyncServerEvents());
         NeoForge.EVENT_BUS.register(serverComponent.courtshipSessionReaperServerEvents());
@@ -88,6 +89,7 @@ public final class ServerLifecycleEvents {
             NeoForge.EVENT_BUS.unregister(serverComponent.playerSettlementTracker());
             NeoForge.EVENT_BUS.unregister(serverComponent.settlementArrivalAnnouncer());
             NeoForge.EVENT_BUS.unregister(serverComponent.executionFeedbackRecorder());
+            NeoForge.EVENT_BUS.unregister(serverComponent.dayRecordRecorder());
             NeoForge.EVENT_BUS.unregister(serverComponent.generatedSettlementRecordServerEvents());
             NeoForge.EVENT_BUS.unregister(serverComponent.uiSyncServerEvents());
             NeoForge.EVENT_BUS.unregister(serverComponent.courtshipSessionReaperServerEvents());

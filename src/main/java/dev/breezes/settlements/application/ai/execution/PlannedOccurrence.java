@@ -1,6 +1,7 @@
 package dev.breezes.settlements.application.ai.execution;
 
 import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
+import dev.breezes.settlements.domain.world.CivilDateTime;
 
 /**
  * The planned occurrence that owns how one planned attempt started and ended.
@@ -8,12 +9,12 @@ import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
 public interface PlannedOccurrence {
 
     /**
-     * Reports that the attempt's run is installed.
-     * Report at most once per attempt, and never for an attempt that failed to start.
+     * Reports the successful installation of the attempt's run. Report at most once per attempt.
      *
-     * @param gameTime simulation time of the call, in ticks
+     * @param gameTime  simulation time at installation, in ticks
+     * @param startedAt civil time at installation
      */
-    void reportAttemptStarted(long gameTime);
+    void reportAttemptStarted(long gameTime, CivilDateTime startedAt);
 
     /**
      * Reports the attempt's outcome, including failure to start.

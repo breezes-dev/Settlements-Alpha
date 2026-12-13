@@ -14,9 +14,20 @@ public sealed interface AgendaGapFilling permits
         AgendaGapFilling.WeightedRandomFilling {
 
     /**
+     * The enum value that identifies this filling strategy.
+     */
+    AgendaGapFillingMode mode();
+
+    /**
      * Leaves the remaining time to ambient activity and situational opportunities.
      */
     record AmbientFilling() implements AgendaGapFilling {
+
+        @Override
+        public AgendaGapFillingMode mode() {
+            return AgendaGapFillingMode.AMBIENT;
+        }
+
     }
 
     /**
@@ -48,6 +59,11 @@ public sealed interface AgendaGapFilling permits
             return suppliedEntryCount > 0 && suppliedEntryCount <= MAX_SEQUENCE_LENGTH;
         }
 
+        @Override
+        public AgendaGapFillingMode mode() {
+            return AgendaGapFillingMode.REPEAT_SEQUENCE;
+        }
+
     }
 
     /**
@@ -76,6 +92,11 @@ public sealed interface AgendaGapFilling permits
          */
         public static boolean isChoiceCountWithinBounds(int suppliedChoiceCount) {
             return suppliedChoiceCount > 0 && suppliedChoiceCount <= MAX_CHOICE_COUNT;
+        }
+
+        @Override
+        public AgendaGapFillingMode mode() {
+            return AgendaGapFillingMode.WEIGHTED_RANDOM;
         }
 
     }

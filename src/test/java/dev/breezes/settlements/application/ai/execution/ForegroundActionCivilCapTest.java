@@ -200,13 +200,13 @@ class ForegroundActionCivilCapTest {
         return new ForegroundActionProposal.Planned(INVOCATION, ExecutionOrigin.PLANNED_BLOCK_ACTION,
                 new PlannedOccurrence() {
                     @Override
-                    public void reportAttemptStarted(long gameTime) {
+                    public void reportAttemptStarted(long gameTime, CivilDateTime startedAt) {
                     }
 
                     @Override
                     public void reportAttemptEnded(ExecutionOutcome outcome, long gameTime) {
                     }
-                });
+                }, 1);
     }
 
     private static ForegroundActionProposal situationalProposal(SituationalTier tier) {

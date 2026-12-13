@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.function.ToIntFunction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PageLineBreakingTest {
@@ -150,6 +152,101 @@ class PageLineBreakingTest {
 
         // Assert
         assertTrue(lines.isEmpty());
+    }
+
+    @Test
+    void clampToLines_takesOnlyTheLinesItUses_whenTheTextWrapsToFewerThanTheDeclaredLines() {
+        // Arrange
+        String text = "ab cd";
+
+        // Act
+        PageLineBreaking.ClampedLines clamped = PageLineBreaking.clampToLines(text, widthOfLetters(3), 4, WIDTH_OF_TEXT);
+
+        // Assert: padding to the declared lines would reserve rows the text does not use
+        assertEquals(List.of("ab", "cd"), clamped.lines());
+        assertFalse(clamped.cut());
+    }
+
+    @Test
+    void clampToLines_leavesTheTextUncut_whenItWrapsToExactlyTheDeclaredLines() {
+        // Arrange
+        String text = "ab cd";
+
+        // Act
+        PageLineBreaking.ClampedLines clamped = PageLineBreaking.clampToLines(text, widthOfLetters(3), 2, WIDTH_OF_TEXT);
+
+        // Assert: cutting at the declared count instead of past it would add an ellipsis to text that is all shown
+        assertEquals(List.of("ab", "cd"), clamped.lines());
+        assertFalse(clamped.cut());
+    }
+
+    @Test
+    void clampToLines_endsTheLastLineWithAnEllipsis_whenTheTextWrapsToOneLineMore() {
+        // Arrange
+        String text = "ab cd ef";
+
+        // Act
+        PageLineBreaking.ClampedLines clamped = PageLineBreaking.clampToLines(text, widthOfLetters(3), 2, WIDTH_OF_TEXT);
+
+        // Assert: the third line is dropped, and the second says that it was
+        assertEquals(List.of("ab", "cd" + OneLineFitting.ELLIPSIS), clamped.lines());
+        assertTrue(clamped.cut());
+    }
+
+    @Test
+    void clampToLines_holdsMoreThanTheWrappedLastLine_whenTheRestFitsMoreOfTheRoom() {
+        // Arrange: wrapped, the first line is only "ab", because "cdefg" overflows beside it
+        String text = "ab cdefgh";
+
+        // Act
+        PageLineBreaking.ClampedLines clamped = PageLineBreaking.clampToLines(text, widthOfLetters(5), 1, WIDTH_OF_TEXT);
+
+        // Assert: fitting only the wrapped line would draw "ab" and leave the room unused
+        assertEquals(List.of("ab c" + OneLineFitting.ELLIPSIS), clamped.lines());
+        assertTrue(clamped.cut());
+    }
+
+    @Test
+    void clampToLines_cutsInsideTheWord_whenAWordIsWiderThanTheWrapWidth() {
+        // Arrange
+        String text = "abcdefgh";
+
+        // Act
+        PageLineBreaking.ClampedLines clamped = PageLineBreaking.clampToLines(text, widthOfLetters(3), 2, WIDTH_OF_TEXT);
+
+        // Assert
+        assertEquals(List.of("abc", "de" + OneLineFitting.ELLIPSIS), clamped.lines());
+        assertTrue(clamped.cut());
+    }
+
+    @Test
+    void clampToLines_drawsANewlineInTheRestAsASpace_whenTheRestFitsOnTheLine() {
+        // Arrange
+        String text = "ab\ncd\nef";
+
+        // Act
+        PageLineBreaking.ClampedLines clamped = PageLineBreaking.clampToLines(text, widthOfLetters(10), 2, WIDTH_OF_TEXT);
+
+        // Assert: nothing is hidden, so the text counts as uncut, and a newline left in the line would draw as a glyph
+        assertEquals(List.of("ab", "cd ef"), clamped.lines());
+        assertFalse(clamped.cut());
+    }
+
+    @Test
+    void clampToLines_returnsNoLines_whenTheTextIsEmpty() {
+        // Act
+        PageLineBreaking.ClampedLines clamped = PageLineBreaking.clampToLines("", widthOfLetters(3), 2, WIDTH_OF_TEXT);
+
+        // Assert
+        assertTrue(clamped.lines().isEmpty());
+        assertFalse(clamped.cut());
+    }
+
+    @Test
+    void clampToLines_rejectsAnEmptyLineBudget() {
+        // Act and assert: a budget of zero has no last line to hold the rest
+        assertThrows(IllegalArgumentException.class,
+                () -> PageLineBreaking.clampToLines("ab", widthOfLetters(3), 0, WIDTH_OF_TEXT));
     }
 
 }

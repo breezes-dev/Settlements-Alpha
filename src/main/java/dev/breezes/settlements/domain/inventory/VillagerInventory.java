@@ -1,7 +1,6 @@
 package dev.breezes.settlements.domain.inventory;
 
 import dev.breezes.settlements.domain.economy.catalog.ItemMatch;
-import lombok.Getter;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -23,9 +22,6 @@ public class VillagerInventory implements IVillagerEquipment {
     private final EnumMap<EquipmentSlot, ItemStack> equipped;
     private final BooleanSupplier bypassRequirements;
 
-    @Getter
-    private int inventoryVersion;
-
     /**
      * @param bypassRequirements whether item requirements are bypassed, polled on every requirement check rather than
      *                           captured at construction
@@ -34,7 +30,14 @@ public class VillagerInventory implements IVillagerEquipment {
         this.backpack = new StackLedger();
         this.equipped = new EnumMap<>(EquipmentSlot.class);
         this.bypassRequirements = bypassRequirements;
-        this.inventoryVersion = 0;
+    }
+
+    /**
+     * Returns a counter to compare for equality: it changes on every change to the backpack contents and on nothing
+     * else, so hand slot changes leave it alone. It is in-memory only.
+     */
+    public int getBackpackVersion() {
+        return this.backpack.getVersion();
     }
 
     public int count(@Nonnull Item item) {
@@ -62,31 +65,18 @@ public class VillagerInventory implements IVillagerEquipment {
             return 0;
         }
 
-        int consumed = this.backpack.consumeMatching(match, amount);
-        if (consumed > 0) {
-            this.inventoryVersion++;
-        }
-
-        return consumed;
+        return this.backpack.consumeMatching(match, amount);
     }
 
     public int consume(@Nonnull Item item, int amount) {
         if (amount <= 0) {
             return 0;
         }
-        int consumed = this.backpack.consume(item, amount);
-        if (consumed > 0) {
-            this.inventoryVersion++;
-        }
-        return consumed;
+        return this.backpack.consume(item, amount);
     }
 
     public int consume(@Nonnull ItemStack variant, int amount) {
-        int consumed = this.backpack.consume(variant, amount);
-        if (consumed > 0) {
-            this.inventoryVersion++;
-        }
-        return consumed;
+        return this.backpack.consume(variant, amount);
     }
 
     public void add(@Nonnull ItemStack stack) {
@@ -94,7 +84,6 @@ public class VillagerInventory implements IVillagerEquipment {
             return;
         }
         this.backpack.add(stack);
-        this.inventoryVersion++;
     }
 
     public List<BackpackEntry> entries() {
@@ -127,9 +116,6 @@ public class VillagerInventory implements IVillagerEquipment {
         }
         this.equipped.clear();
 
-        if (!drained.isEmpty()) {
-            this.inventoryVersion++;
-        }
         return drained;
     }
 
@@ -197,7 +183,6 @@ public class VillagerInventory implements IVillagerEquipment {
             this.equipped.put(slot, newItem.copy());
         }
 
-        this.inventoryVersion++;
         return previous == null || previous.isEmpty() ? Optional.empty() : Optional.of(previous);
     }
 

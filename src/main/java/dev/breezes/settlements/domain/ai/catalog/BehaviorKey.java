@@ -1,6 +1,7 @@
 package dev.breezes.settlements.domain.ai.catalog;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Validate;
 
 /**
  * Type-safe, stable identifier for a registered behavior.
@@ -9,6 +10,11 @@ import org.apache.commons.lang3.StringUtils;
  * Profession → behavior mapping lives in {@link ProfessionBehaviorPool}.
  */
 public record BehaviorKey(String id) {
+
+    /**
+     * Maximum ID length in UTF-16 code units.
+     */
+    public static final int MAX_ID_LENGTH = 64;
 
     private static final String DISPLAY_NAME_KEY_PREFIX = "ui.settlements.behavior.behavior.";
 
@@ -102,9 +108,14 @@ public record BehaviorKey(String id) {
     public static final BehaviorKey DYE_LEATHER = new BehaviorKey("dye_leather");
 
     public BehaviorKey {
-        if (StringUtils.isBlank(id)) {
-            throw new IllegalArgumentException("BehaviorKey id must not be blank");
-        }
+        Validate.isTrue(isValidId(id), "BehaviorKey id must be nonblank and at most %d chars", MAX_ID_LENGTH);
+    }
+
+    /**
+     * Returns whether id is non-null, contains a non-whitespace character, and fits the {@link #MAX_ID_LENGTH} limit.
+     */
+    public static boolean isValidId(String id) {
+        return !StringUtils.isBlank(id) && id.length() <= MAX_ID_LENGTH;
     }
 
     public static BehaviorKey of(String id) {

@@ -23,6 +23,7 @@ public final class FakeIntentionSituationalRule implements IntentionSituationalR
     private final ClockTicks probeInterval;
     private Predicate<BehaviorInvocation> trigger = invocation -> true;
     private SituationalCadence cadence = SituationalCadence.NONE;
+    private boolean admitsActivity = true;
 
     public FakeIntentionSituationalRule(BehaviorKey behaviorKey, SituationalTier tier, ClockTicks probeInterval) {
         this.behaviorKey = behaviorKey;
@@ -32,6 +33,11 @@ public final class FakeIntentionSituationalRule implements IntentionSituationalR
 
     FakeIntentionSituationalRule withTrigger(Predicate<BehaviorInvocation> trigger) {
         this.trigger = trigger;
+        return this;
+    }
+
+    FakeIntentionSituationalRule refusingEveryActivity() {
+        this.admitsActivity = false;
         return this;
     }
 
@@ -67,7 +73,7 @@ public final class FakeIntentionSituationalRule implements IntentionSituationalR
 
     @Override
     public boolean isAdmissibleDuring(@Nullable Activity activity) {
-        return true;
+        return this.admitsActivity;
     }
 
     @Override

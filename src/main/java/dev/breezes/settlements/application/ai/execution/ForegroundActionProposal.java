@@ -2,6 +2,8 @@ package dev.breezes.settlements.application.ai.execution;
 
 import dev.breezes.settlements.application.ai.situational.SituationalRule;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorKey;
+import dev.breezes.settlements.domain.ai.execution.ActionRecipient;
+import dev.breezes.settlements.domain.ai.execution.EndedAction;
 import dev.breezes.settlements.domain.ai.execution.ExecutionEndingReason;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOrigin;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
@@ -9,7 +11,10 @@ import dev.breezes.settlements.domain.ai.planning.invocation.BehaviorInvocation;
 import dev.breezes.settlements.domain.ai.situational.SituationalTier;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.CivilDateTime;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import org.apache.commons.lang3.Validate;
 
 import javax.annotation.Nonnull;
@@ -38,22 +43,42 @@ public sealed interface ForegroundActionProposal {
     BehaviorKey behaviorKey();
 
     /**
-     * Returns the outcome of this proposal ending at the given moment, or null when the proposal has no catalog
-     * behavior to report.
-     *
-     * @param startedAt the moment the action started; null exactly when the reason implies it never started
+     * The villager's reason for the catalog action, possibly empty. Null for an action prepared outside the catalog.
      */
     @Nullable
-    default ExecutionOutcome outcomeEndingAt(@Nonnull ExecutionEndingReason endingReason,
-                                             @Nullable CivilDateTime startedAt,
-                                             @Nonnull CivilDateTime endedAt,
-                                             @Nullable BehaviorKey displacingBehaviorKey) {
+    String reason();
+
+    /**
+     * The selected target's entity type id and current name, or null when the proposal has no selected target.
+     * The name is the full custom name, the player's username if the player has no custom name, or null for any
+     * other target without a custom name.
+     */
+    @Nullable
+    default ActionRecipient recipient() {
+        return null;
+    }
+
+    /**
+     * Builds an ended action for the given ending, or returns null for a proposal without a catalog behavior.
+     * Captures the recipient as of this call if the action started and has a selected target.
+     *
+     * @param endingReason          why the action ended. Use an ending reason other than START_WINDOW_EXPIRED.
+     * @param startedAt             when the action started, or null exactly when endingReason indicates no start
+     * @param endedAt               when the action ended, possibly before startedAt after a clock rewind
+     * @param displacingBehaviorKey the displacing action's catalog key, or null when there is no such key.
+     *                              Only allowed with DISPLACED_BY_ANOTHER_ACTION.
+     */
+    @Nullable
+    default EndedAction endedActionAt(@Nonnull ExecutionEndingReason endingReason,
+                                      @Nullable CivilDateTime startedAt,
+                                      @Nonnull CivilDateTime endedAt,
+                                      @Nullable BehaviorKey displacingBehaviorKey) {
         BehaviorKey behaviorKey = this.behaviorKey();
         if (behaviorKey == null) {
             return null;
         }
 
-        return ExecutionOutcome.builder()
+        ExecutionOutcome outcome = ExecutionOutcome.builder()
                 .behaviorKey(behaviorKey)
                 .origin(this.origin())
                 .situationalTier(this.situationalTier())
@@ -62,18 +87,30 @@ public sealed interface ForegroundActionProposal {
                 .endingReason(endingReason)
                 .displacingBehaviorKey(displacingBehaviorKey)
                 .build();
+        int installationSerial = this instanceof Planned planned
+                ? planned.installationSerial()
+                : EndedAction.NO_INSTALLATION_SERIAL;
+
+        return EndedAction.builder()
+                .outcome(outcome)
+                .reason(this.reason())
+                .recipient(startedAt == null ? null : this.recipient())
+                .installationSerial(installationSerial)
+                .build();
     }
 
     /**
-     * Planned work: a catalog behavior from an agenda block, whose planned occurrence owns the outcome.
+     * A proposal for a catalog action from a block in an installed agenda.
      *
-     * @param invocation the planned behavior and its arguments
-     * @param origin     which planned source produced the invocation; never SITUATIONAL
-     * @param occurrence the planned occurrence told how the attempt ended
+     * @param invocation         the planned behavior and its arguments
+     * @param origin             the invocation's origin, either PLANNED_BLOCK_ACTION or PLANNED_GAP_FILLING
+     * @param occurrence         the planned occurrence that receives the attempt's outcome
+     * @param installationSerial the positive serial of the agenda installation that produced the invocation
      */
     record Planned(BehaviorInvocation invocation,
                    ExecutionOrigin origin,
-                   PlannedOccurrence occurrence) implements ForegroundActionProposal {
+                   PlannedOccurrence occurrence,
+                   int installationSerial) implements ForegroundActionProposal {
 
         public Planned {
             Validate.notNull(invocation, "Planned proposal invocation must not be null");
@@ -82,12 +119,19 @@ public sealed interface ForegroundActionProposal {
                     "Planned proposal for %s must have a planned origin, not %s", invocation.behaviorKey(), origin);
             Validate.notNull(occurrence, "Planned proposal occurrence must not be null for %s",
                     invocation.behaviorKey());
+            Validate.isTrue(installationSerial > 0, "Planned proposal for %s must have an installation serial above zero, not %d",
+                    invocation.behaviorKey(), installationSerial);
         }
 
         @Override
         @Nullable
         public SituationalTier situationalTier() {
             return null;
+        }
+
+        @Override
+        public String reason() {
+            return this.invocation.reason();
         }
 
         @Override
@@ -141,6 +185,39 @@ public sealed interface ForegroundActionProposal {
             return this.invocation.behaviorKey();
         }
 
+        @Override
+        public String reason() {
+            return this.invocation.reason();
+        }
+
+        @Override
+        @Nullable
+        public ActionRecipient recipient() {
+            LivingEntity target = this.selectedTarget;
+            if (target == null) {
+                return null;
+            }
+
+            return ActionRecipient.builder()
+                    .entityTypeId(BuiltInRegistries.ENTITY_TYPE.getKey(target.getType()).toString())
+                    .name(nameShownFor(target))
+                    .build();
+        }
+
+        @Nullable
+        private static String nameShownFor(LivingEntity target) {
+            Component customName = target.getCustomName();
+            if (customName != null) {
+                return customName.getString();
+            }
+            // Usernames need no translation, and leaving a mob unnamed preserves localization by entity type
+            if (target instanceof Player player) {
+                return player.getGameProfile().getName();
+            }
+
+            return null;
+        }
+
     }
 
     /**
@@ -165,6 +242,12 @@ public sealed interface ForegroundActionProposal {
         @Override
         @Nullable
         public BehaviorKey behaviorKey() {
+            return null;
+        }
+
+        @Override
+        @Nullable
+        public String reason() {
             return null;
         }
 

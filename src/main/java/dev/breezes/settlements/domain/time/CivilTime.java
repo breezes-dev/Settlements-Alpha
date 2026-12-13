@@ -65,9 +65,19 @@ public final class CivilTime {
             return "??:?? (" + civilTick + ")";
         }
 
+        int minuteOfDay = displayedMinuteOfDay(civilTick);
+        return String.format(Locale.ROOT, "%02d:%02d", minuteOfDay / 60, minuteOfDay % 60);
+    }
+
+    /**
+     * The clock minute containing a civil-space tick, counted from midnight in the range 0 through 1,439.
+     *
+     * @param civilTick a tick within one day, in [0, 24000)
+     */
+    public static int displayedMinuteOfDay(long civilTick) {
         long hour = civilTick / 1000;
         long minute = (civilTick % 1000) * 60 / 1000;
-        return String.format(Locale.ROOT, "%02d:%02d", hour, minute);
+        return (int) (hour * 60 + minute);
     }
 
 }

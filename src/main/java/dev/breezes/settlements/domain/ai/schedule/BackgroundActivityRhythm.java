@@ -1,6 +1,6 @@
 package dev.breezes.settlements.domain.ai.schedule;
 
-import dev.breezes.settlements.domain.ai.planning.DayPlanActivityContext;
+import dev.breezes.settlements.domain.ai.planning.BackgroundActivity;
 import dev.breezes.settlements.domain.time.CivilTime;
 import dev.breezes.settlements.domain.time.GameTicks;
 import dev.breezes.settlements.domain.time.TimeOfDay;
@@ -90,11 +90,11 @@ public record BackgroundActivityRhythm(int wakeCivil,
      * Returns the stretch that holds the civil tick: IDLE before idleEndCivil, WORK before meetStartCivil, otherwise MEET.
      * Does not check the waking window.
      */
-    public DayPlanActivityContext contextAt(int civilTick) {
+    public BackgroundActivity activityAt(int civilTick) {
         if (civilTick < this.idleEndCivil) {
-            return DayPlanActivityContext.IDLE;
+            return BackgroundActivity.IDLE;
         }
-        return civilTick < this.meetStartCivil ? DayPlanActivityContext.WORK : DayPlanActivityContext.MEET;
+        return civilTick < this.meetStartCivil ? BackgroundActivity.WORK : BackgroundActivity.MEET;
     }
 
     private static int computeWorkEndMcTick(ScheduleProfile profile, PlanDayType dayType, double willGeneValue) {

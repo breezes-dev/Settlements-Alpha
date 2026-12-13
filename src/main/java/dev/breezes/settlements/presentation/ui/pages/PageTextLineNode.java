@@ -2,7 +2,6 @@ package dev.breezes.settlements.presentation.ui.pages;
 
 import dev.breezes.settlements.shared.annotations.functional.ClientSide;
 import lombok.Builder;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 import org.apache.commons.lang3.Validate;
@@ -12,7 +11,8 @@ import javax.annotation.Nullable;
 import java.util.Objects;
 
 /**
- * A single line fitted to its assigned width with a uniform color and weight.
+ * A single line fitted to its assigned width in one color and weight. A cut bold line ends in a regular-weight
+ * ellipsis.
  * <p>
  * Nonempty text provides a narration hit anywhere in the assigned row. The hit shows the given hover text, or else the
  * original text when the line is shortened. Empty text provides no hit.
@@ -60,15 +60,14 @@ public final class PageTextLineNode extends PageNode {
     @Override
     protected int layOutContent(@Nonnull Font font, int top) {
         String fullText = this.text.getString();
-        // Measure each candidate at its rendered weight so bold glyphs fit within the assigned width
-        String fittedText = OneLineFitting.fitToRoom(fullText, this.getWidth(),
-                candidate -> font.width(this.styledLine(candidate)));
-        this.drawnLine = this.styledLine(fittedText);
+        this.drawnLine = this.bold
+                ? BoldLineFitting.fitToRoom(fullText, this.getWidth(), font)
+                : Component.literal(OneLineFitting.fitToRoom(fullText, this.getWidth(), font::width));
         if (fullText.isEmpty()) {
             this.setHit(null);
         } else {
             Component hitHoverText = this.hoverText;
-            if (hitHoverText == null && !fittedText.equals(fullText)) {
+            if (hitHoverText == null && !this.drawnLine.getString().equals(fullText)) {
                 hitHoverText = this.text;
             }
             this.setHit(PageHit.builder()
@@ -82,13 +81,6 @@ public final class PageTextLineNode extends PageNode {
     @Override
     public void draw(@Nonnull PageCanvas canvas, @Nonnull Font font) {
         canvas.drawString(font, this.drawnLine, this.getLeft(), this.getTop(), this.ink, false);
-    }
-
-    private Component styledLine(@Nonnull String line) {
-        if (!this.bold) {
-            return Component.literal(line);
-        }
-        return Component.literal(line).withStyle(ChatFormatting.BOLD);
     }
 
 }

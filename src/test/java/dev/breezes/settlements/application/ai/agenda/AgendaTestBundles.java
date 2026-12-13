@@ -1,8 +1,10 @@
 package dev.breezes.settlements.application.ai.agenda;
 
+import dev.breezes.settlements.domain.ai.execution.EndedAction;
+import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
 import dev.breezes.settlements.domain.ai.planning.AgendaBlock;
 import dev.breezes.settlements.domain.ai.planning.AgendaGapFilling;
-import dev.breezes.settlements.domain.ai.planning.DayPlanActivityContext;
+import dev.breezes.settlements.domain.ai.planning.BackgroundActivity;
 import dev.breezes.settlements.domain.ai.planning.DaySleepSchedule;
 import dev.breezes.settlements.domain.ai.planning.PlanAuthor;
 import dev.breezes.settlements.domain.ai.planning.PlanningBundle;
@@ -68,7 +70,7 @@ public final class AgendaTestBundles {
     /**
      * Returns an empty block anchored at the time that names the given background intention, or none when null.
      */
-    public static AgendaBlock blockWithIntention(TimeOfDay anchor, @Nullable DayPlanActivityContext intention) {
+    public static AgendaBlock blockWithIntention(TimeOfDay anchor, @Nullable BackgroundActivity intention) {
         return blockAt(anchor).backgroundIntention(intention).build();
     }
 
@@ -105,6 +107,17 @@ public final class AgendaTestBundles {
                 .idleEndCivil(workStart.getCivilTick())
                 .meetStartCivil(workEnd.getCivilTick())
                 .build();
+    }
+
+    /**
+     * A mutable list of the given ended actions' outcomes, in the same order.
+     */
+    public static List<ExecutionOutcome> outcomesOf(List<EndedAction> endedActions) {
+        List<ExecutionOutcome> outcomes = new ArrayList<>();
+        for (EndedAction endedAction : endedActions) {
+            outcomes.add(endedAction.outcome());
+        }
+        return outcomes;
     }
 
     private static PlanningBundle bundleOfBlocks(List<AgendaBlock> blocks, GameTicks wakeSleepOffset) {

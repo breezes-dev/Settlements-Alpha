@@ -3,7 +3,7 @@ package dev.breezes.settlements.domain.crafting.catalog;
 import dev.breezes.settlements.domain.economy.catalog.ItemMatch;
 
 /**
- * Required input of a {@link CraftRecipe}. Accepts either a concrete item or a tag (e.g. {@code c:wools})
+ * Required input of a {@link CraftRecipe}.
  */
 public record CraftIngredient(
         ItemMatch match,

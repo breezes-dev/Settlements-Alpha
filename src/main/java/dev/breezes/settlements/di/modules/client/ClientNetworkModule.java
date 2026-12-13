@@ -17,27 +17,29 @@ import dev.breezes.settlements.infrastructure.network.features.raid.handler.Clie
 import dev.breezes.settlements.infrastructure.network.features.raid.packet.ClientBoundRaidWaveBeamPacket;
 import dev.breezes.settlements.infrastructure.network.features.schedule.handler.ClientBoundVillageDayTypePacketHandler;
 import dev.breezes.settlements.infrastructure.network.features.schedule.packet.ClientBoundVillageDayTypePacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.handler.ClientBoundVillagerBookBelongingsPacketHandler;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.handler.ClientBoundVillagerBookSupplyDemandPacketHandler;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.handler.ClientBoundVillagerBookDayPlanPacketHandler;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.handler.ClientBoundVillagerBookDayProgressPacketHandler;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.handler.ClientBoundVillagerBookDayRecordPacketHandler;
 import dev.breezes.settlements.infrastructure.network.features.ui.book.handler.ClientBoundVillagerBookLiveFactsPacketHandler;
 import dev.breezes.settlements.infrastructure.network.features.ui.book.handler.ClientBoundVillagerBookNaturePacketHandler;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookBelongingsPacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookSupplyDemandPacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookDayPlanPacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookDayProgressPacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookDayRecordPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookLiveFactsPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookNaturePacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.bubble.handler.ClientBoundBubbleSnapshotPacketHandler;
 import dev.breezes.settlements.infrastructure.network.features.ui.bubble.packet.ClientBoundBubbleSnapshotPacket;
-import dev.breezes.settlements.infrastructure.network.features.ui.dayplan.handler.ClientBoundDayPlanSnapshotPacketHandler;
-import dev.breezes.settlements.infrastructure.network.features.ui.dayplan.packet.ClientBoundDayPlanSnapshotPacket;
-import dev.breezes.settlements.infrastructure.network.features.ui.stats.handler.ClientBoundVillagerDemandSnapshotPacketHandler;
-import dev.breezes.settlements.infrastructure.network.features.ui.stats.handler.ClientBoundVillagerInventorySnapshotPacketHandler;
-import dev.breezes.settlements.infrastructure.network.features.ui.stats.handler.ClientBoundVillagerStatsSnapshotPacketHandler;
-import dev.breezes.settlements.infrastructure.network.features.ui.stats.handler.ClientBoundVillagerTradeCatalogSnapshotPacketHandler;
-import dev.breezes.settlements.infrastructure.network.features.ui.stats.packet.ClientBoundVillagerDemandSnapshotPacket;
-import dev.breezes.settlements.infrastructure.network.features.ui.stats.packet.ClientBoundVillagerInventorySnapshotPacket;
-import dev.breezes.settlements.infrastructure.network.features.ui.stats.packet.ClientBoundVillagerStatsSnapshotPacket;
-import dev.breezes.settlements.infrastructure.network.features.ui.stats.packet.ClientBoundVillagerTradeCatalogSnapshotPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.handler.ClientBoundHeartbeatAckUiPacketHandler;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.handler.ClientBoundOpenUiPacketHandler;
+import dev.breezes.settlements.infrastructure.network.features.ui.sync.handler.ClientBoundUiOpenRefusedPacketHandler;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.handler.ClientBoundUiUnavailablePacketHandler;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ClientBoundHeartbeatAckUiPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ClientBoundOpenUiPacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ClientBoundUiOpenRefusedPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ClientBoundUiUnavailablePacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.toss.handler.ClientBoundItemTossPacketHandler;
 import dev.breezes.settlements.infrastructure.network.features.ui.toss.packet.ClientBoundItemTossPacket;
@@ -67,18 +69,13 @@ public abstract class ClientNetworkModule {
 
     @Binds
     @IntoMap
+    @ClassKey(ClientBoundUiOpenRefusedPacket.class)
+    abstract ClientSidePacketHandler<?> openRefusedUi(ClientBoundUiOpenRefusedPacketHandler impl);
+
+    @Binds
+    @IntoMap
     @ClassKey(ClientBoundUiUnavailablePacket.class)
     abstract ClientSidePacketHandler<?> unavailableUi(ClientBoundUiUnavailablePacketHandler impl);
-
-    @Binds
-    @IntoMap
-    @ClassKey(ClientBoundDayPlanSnapshotPacket.class)
-    abstract ClientSidePacketHandler<?> dayPlanSnapshot(ClientBoundDayPlanSnapshotPacketHandler impl);
-
-    @Binds
-    @IntoMap
-    @ClassKey(ClientBoundVillagerStatsSnapshotPacket.class)
-    abstract ClientSidePacketHandler<?> statsSnapshot(ClientBoundVillagerStatsSnapshotPacketHandler impl);
 
     @Binds
     @IntoMap
@@ -92,18 +89,28 @@ public abstract class ClientNetworkModule {
 
     @Binds
     @IntoMap
-    @ClassKey(ClientBoundVillagerInventorySnapshotPacket.class)
-    abstract ClientSidePacketHandler<?> inventorySnapshot(ClientBoundVillagerInventorySnapshotPacketHandler impl);
+    @ClassKey(ClientBoundVillagerBookDayPlanPacket.class)
+    abstract ClientSidePacketHandler<?> bookDayPlan(ClientBoundVillagerBookDayPlanPacketHandler impl);
 
     @Binds
     @IntoMap
-    @ClassKey(ClientBoundVillagerTradeCatalogSnapshotPacket.class)
-    abstract ClientSidePacketHandler<?> tradeCatalogSnapshot(ClientBoundVillagerTradeCatalogSnapshotPacketHandler impl);
+    @ClassKey(ClientBoundVillagerBookDayProgressPacket.class)
+    abstract ClientSidePacketHandler<?> bookDayProgress(ClientBoundVillagerBookDayProgressPacketHandler impl);
 
     @Binds
     @IntoMap
-    @ClassKey(ClientBoundVillagerDemandSnapshotPacket.class)
-    abstract ClientSidePacketHandler<?> demandSnapshot(ClientBoundVillagerDemandSnapshotPacketHandler impl);
+    @ClassKey(ClientBoundVillagerBookDayRecordPacket.class)
+    abstract ClientSidePacketHandler<?> bookDayRecord(ClientBoundVillagerBookDayRecordPacketHandler impl);
+
+    @Binds
+    @IntoMap
+    @ClassKey(ClientBoundVillagerBookBelongingsPacket.class)
+    abstract ClientSidePacketHandler<?> bookBelongings(ClientBoundVillagerBookBelongingsPacketHandler impl);
+
+    @Binds
+    @IntoMap
+    @ClassKey(ClientBoundVillagerBookSupplyDemandPacket.class)
+    abstract ClientSidePacketHandler<?> bookSupplyDemand(ClientBoundVillagerBookSupplyDemandPacketHandler impl);
 
     @Binds
     @IntoMap

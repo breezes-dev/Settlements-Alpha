@@ -29,6 +29,11 @@ final class PageTurnArrowSurfaces {
     private final PageSurface[] highlightedSurfaces = newSurfaces();
 
     /**
+     * Each arrow's disabled sprite, by the arrow's ordinal.
+     */
+    private final PageSurface[] disabledSurfaces = newSurfaces();
+
+    /**
      * Paints the arrow sprites if their surfaces are missing or built for a different texel density. After a rebuild,
      * leaves the main target and its viewport bound for drawing.
      *
@@ -41,17 +46,26 @@ final class PageTurnArrowSurfaces {
                     texelsPerGuiPixel);
             ensureSpriteDrawn(enclosing, this.highlightedSurfaces[arrow.ordinal()], arrow.getHighlightedSprite(),
                     texelsPerGuiPixel);
+            ensureSpriteDrawn(enclosing, this.disabledSurfaces[arrow.ordinal()], arrow.getDisabledSprite(),
+                    texelsPerGuiPixel);
         }
     }
 
     /**
-     * The mipmapped color texture of the arrow's sprite.
+     * The mipmapped color texture of the arrow's sprite. A disabled arrow has no highlight, which would invite a click
+     * it refuses.
      *
-     * @param highlighted whether to select the sprite shown under the cursor
+     * @param disabled    whether to select the sprite of an arrow whose spread cannot be opened
+     * @param highlighted whether to select the sprite shown under the cursor; ignored for a disabled arrow
      * @throws IllegalStateException if that surface is not built
      */
-    int getTextureId(@Nonnull PageTurnArrow arrow, boolean highlighted) {
-        PageSurface[] surfaces = highlighted ? this.highlightedSurfaces : this.restingSurfaces;
+    int getTextureId(@Nonnull PageTurnArrow arrow, boolean disabled, boolean highlighted) {
+        PageSurface[] surfaces = this.restingSurfaces;
+        if (disabled) {
+            surfaces = this.disabledSurfaces;
+        } else if (highlighted) {
+            surfaces = this.highlightedSurfaces;
+        }
         return surfaces[arrow.ordinal()].getTarget().getColorTextureId();
     }
 
@@ -62,6 +76,7 @@ final class PageTurnArrowSurfaces {
         for (int arrowIndex = 0; arrowIndex < ARROWS.length; arrowIndex++) {
             this.restingSurfaces[arrowIndex].release();
             this.highlightedSurfaces[arrowIndex].release();
+            this.disabledSurfaces[arrowIndex].release();
         }
     }
 

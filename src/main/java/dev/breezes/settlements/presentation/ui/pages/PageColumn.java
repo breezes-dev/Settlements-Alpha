@@ -33,6 +33,11 @@ public final class PageColumn {
     public static final int BOTTOM_ABOVE_TURN_ROW = 180;
 
     /**
+     * The exclusive right edge of row content, which leaves room for the row list's scrollbar thumb and its margin.
+     */
+    public static final int ROW_CONTENT_RIGHT = 153;
+
+    /**
      * The x body text starts at, one pixel inside the column.
      */
     public static final int TEXT_LEFT = LEFT + 1;

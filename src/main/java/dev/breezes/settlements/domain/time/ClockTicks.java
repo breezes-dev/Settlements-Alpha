@@ -12,7 +12,7 @@ import java.util.Objects;
  * Use this class for durations anchored to real elapsed time — behavior cooldowns,
  * animation lengths, or anything that should feel the same regardless of the in-game clock.
  * <p>
- * For durations that live on the Minecraft day cycle (plan slot times, schedule offsets),
+ * For durations that live on the Minecraft day cycle (agenda anchors, schedule offsets),
  * use {@link GameTicks} instead, where 1,000 ticks equal one game hour.
  */
 @AllArgsConstructor(access = AccessLevel.PRIVATE)

@@ -26,7 +26,8 @@ import java.util.List;
  * The GUI layer that draws the villager book and its backdrop while the book is visible, above every other layer and
  * beneath the book's own screen. It keeps drawing the book's close-out after that screen has closed.
  * <p>
- * Frames that reuse the book's cached surface contents allocate nothing in this mod's code, at rest or in motion.
+ * Frames that reuse cached surfaces and meshes allocate nothing in this mod's code unless they start an automatic
+ * page turn.
  */
 @ClientSide
 @ClientScope
@@ -101,7 +102,7 @@ public final class VillagerBookLayer implements LayeredDraw.Layer {
         for (int chapterIndex = 0; chapterIndex < ribbons.size(); chapterIndex++) {
             ribbons.get(chapterIndex).ensureDrawn(guiGraphics, texelsPerGuiPixel);
         }
-        // Cache both sprites so a turn or hover at the same density needs no repaint
+        // Cache every sprite so a turn, a hover, or a change of availability at the same density needs no repaint
         PageTurnArrowSurfaces arrowSurfaces = this.bookState.getPageTurnArrowSurfaces();
         arrowSurfaces.ensureDrawn(guiGraphics, texelsPerGuiPixel);
         BookPose pose = this.bookState.getPose();
@@ -140,8 +141,10 @@ public final class VillagerBookLayer implements LayeredDraw.Layer {
             PageTurnArrow arrow = this.bookState.getRestingPageArrow(side);
             if (arrow != null) {
                 arrow.placeOnPage(this.bookState.getRestingPageToBook(side), this.arrowToBook);
-                meshes.drawCutOutOnRestingPage(arrowSurfaces.getTextureId(arrow, this.bookState.isArrowHovered(arrow)),
-                        this.arrowToBook, PageTurnArrow.WIDTH, PageTurnArrow.HEIGHT, this.bookToEye);
+                int textureId = arrowSurfaces.getTextureId(arrow, this.bookState.isRestingPageArrowDisabled(side),
+                        this.bookState.isArrowHovered(arrow));
+                meshes.drawCutOutOnRestingPage(textureId, this.arrowToBook, PageTurnArrow.WIDTH, PageTurnArrow.HEIGHT,
+                        this.bookToEye);
             }
         }
         for (int turningPageIndex = 0; turningPageIndex < turningPageCount; turningPageIndex++) {
@@ -149,8 +152,9 @@ public final class VillagerBookLayer implements LayeredDraw.Layer {
             if (arrow != null) {
                 arrow.placeOnPage(this.bookState.getTurningPageToBook(turningPageIndex), this.arrowToBook);
                 // Targets exist only at rest, so a turning arrow is never under the cursor
-                meshes.drawCutOutOnTurningPage(arrowSurfaces.getTextureId(arrow, false), this.arrowToBook,
-                        PageTurnArrow.WIDTH, PageTurnArrow.HEIGHT,
+                int textureId = arrowSurfaces.getTextureId(arrow,
+                        this.bookState.isTurningPageArrowDisabled(turningPageIndex), false);
+                meshes.drawCutOutOnTurningPage(textureId, this.arrowToBook, PageTurnArrow.WIDTH, PageTurnArrow.HEIGHT,
                         this.bookState.getRestingPageToBook(this.bookState.getTurningPageSide(turningPageIndex)),
                         this.bookToEye, bookToScene);
             }

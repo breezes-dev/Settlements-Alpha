@@ -153,4 +153,18 @@ class AgendaGapFillingTest {
         assertDoesNotThrow(() -> new WeightedRandomFilling(choices));
     }
 
+    @Test
+    void mode_eachFillingReportsItsOwnKind() {
+        // Arrange
+        AgendaGapFilling ambient = new AgendaGapFilling.AmbientFilling();
+        AgendaGapFilling repeatSequence = new RepeatSequenceFilling(List.of(FISHING));
+        AgendaGapFilling weightedRandom = new WeightedRandomFilling(
+                List.of(new WeightedFillingChoice(ANY_VALID_WEIGHT, FISHING)));
+
+        // Act, Assert
+        assertEquals(AgendaGapFillingMode.AMBIENT, ambient.mode());
+        assertEquals(AgendaGapFillingMode.REPEAT_SEQUENCE, repeatSequence.mode());
+        assertEquals(AgendaGapFillingMode.WEIGHTED_RANDOM, weightedRandom.mode());
+    }
+
 }

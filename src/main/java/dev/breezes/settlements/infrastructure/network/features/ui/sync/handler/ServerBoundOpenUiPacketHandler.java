@@ -1,13 +1,14 @@
 package dev.breezes.settlements.infrastructure.network.features.ui.sync.handler;
 
 import dev.breezes.settlements.application.ui.sync.UiServerChannelDefinition;
+import dev.breezes.settlements.application.ui.sync.UiSnapshotPublisher;
 import dev.breezes.settlements.application.ui.sync.session.UiSession;
 import dev.breezes.settlements.application.ui.sync.session.UiSessionRegistry;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.infrastructure.network.core.ServerSidePacketHandler;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.UiChannel;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ClientBoundOpenUiPacket;
-import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ClientBoundUiUnavailablePacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ClientBoundUiOpenRefusedPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ServerBoundOpenUiPacket;
 import jakarta.inject.Inject;
 import lombok.AccessLevel;
@@ -43,13 +44,13 @@ public class ServerBoundOpenUiPacketHandler implements ServerSidePacketHandler<S
 
         Entity target = player.serverLevel().getEntity(packet.villagerEntityId());
         if (!(target instanceof BaseVillager villager) || !villager.isAlive() || villager.isRemoved()) {
-            PacketDistributor.sendToPlayer(player, new ClientBoundUiUnavailablePacket(packet.channel(), 0L, definition.getDefaultUnavailableReasonKey()));
+            PacketDistributor.sendToPlayer(player, new ClientBoundUiOpenRefusedPacket(packet.channel(), packet.requestId(), definition.getDefaultUnavailableReasonKey()));
             return;
         }
 
         Optional<String> unavailableReason = definition.getValidator().validate(villager);
         if (unavailableReason.isPresent()) {
-            PacketDistributor.sendToPlayer(player, new ClientBoundUiUnavailablePacket(packet.channel(), 0L, unavailableReason.get()));
+            PacketDistributor.sendToPlayer(player, new ClientBoundUiOpenRefusedPacket(packet.channel(), packet.requestId(), unavailableReason.get()));
             return;
         }
 
@@ -57,8 +58,16 @@ public class ServerBoundOpenUiPacketHandler implements ServerSidePacketHandler<S
         long dayTime = player.serverLevel().getDayTime();
         UiSession session = this.sessionRegistry.startOrReplaceSession(player, packet.channel(), packet.villagerEntityId(),
                 gameTime, this.channelDefinitions);
-        PacketDistributor.sendToPlayer(player, new ClientBoundOpenUiPacket(packet.channel(), session.getSessionId(), packet.villagerEntityId()));
-        definition.getSnapshotPublisher().onSessionOpened(session, player, villager, gameTime, dayTime);
+        // Snapshots must refer to a session ID already announced in the acknowledgment
+        PacketDistributor.sendToPlayer(player, ClientBoundOpenUiPacket.builder()
+                .channel(packet.channel())
+                .requestId(packet.requestId())
+                .sessionId(session.getSessionId())
+                .villagerEntityId(packet.villagerEntityId())
+                .build());
+        for (UiSnapshotPublisher publisher : definition.getSnapshotPublishers()) {
+            publisher.onSessionOpened(session, player, villager, gameTime, dayTime);
+        }
     }
 
 }

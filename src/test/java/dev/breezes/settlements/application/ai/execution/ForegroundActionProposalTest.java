@@ -7,6 +7,7 @@ import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
 import dev.breezes.settlements.domain.ai.planning.invocation.BehaviorInvocation;
 import dev.breezes.settlements.domain.ai.planning.invocation.InvocationArguments;
 import dev.breezes.settlements.domain.ai.situational.SituationalTier;
+import dev.breezes.settlements.domain.world.CivilDateTime;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -19,7 +20,7 @@ class ForegroundActionProposalTest {
             new BehaviorInvocation(BehaviorKey.of("test_behavior"), "", InvocationArguments.NONE);
     private static final PlannedOccurrence OCCURRENCE = new PlannedOccurrence() {
         @Override
-        public void reportAttemptStarted(long gameTime) {
+        public void reportAttemptStarted(long gameTime, CivilDateTime startedAt) {
         }
 
         @Override
@@ -31,14 +32,21 @@ class ForegroundActionProposalTest {
     void planned_whenOriginIsSituational_isRejected() {
         // Act and Assert
         assertThrows(IllegalArgumentException.class,
-                () -> new ForegroundActionProposal.Planned(INVOCATION, ExecutionOrigin.SITUATIONAL, OCCURRENCE));
+                () -> new ForegroundActionProposal.Planned(INVOCATION, ExecutionOrigin.SITUATIONAL, OCCURRENCE, 1));
+    }
+
+    @Test
+    void planned_whenInstallationSerialIsZero_isRejected() {
+        // Act and Assert
+        assertThrows(IllegalArgumentException.class,
+                () -> new ForegroundActionProposal.Planned(INVOCATION, ExecutionOrigin.PLANNED_BLOCK_ACTION, OCCURRENCE, 0));
     }
 
     @Test
     void planned_whenOriginIsGapFilling_isAccepted() {
         // Act and Assert
         assertDoesNotThrow(
-                () -> new ForegroundActionProposal.Planned(INVOCATION, ExecutionOrigin.PLANNED_GAP_FILLING, OCCURRENCE));
+                () -> new ForegroundActionProposal.Planned(INVOCATION, ExecutionOrigin.PLANNED_GAP_FILLING, OCCURRENCE, 1));
     }
 
     @Test

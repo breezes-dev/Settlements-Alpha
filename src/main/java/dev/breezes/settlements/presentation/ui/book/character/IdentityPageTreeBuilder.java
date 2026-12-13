@@ -8,14 +8,15 @@ import dev.breezes.settlements.presentation.ui.book.VillagerBookFacts;
 import dev.breezes.settlements.presentation.ui.book.VillagerSyncedFacts;
 import dev.breezes.settlements.presentation.ui.pages.PageBannerNode;
 import dev.breezes.settlements.presentation.ui.pages.PageColumn;
+import dev.breezes.settlements.presentation.ui.pages.PageIconRowNode;
 import dev.breezes.settlements.presentation.ui.pages.PageInks;
 import dev.breezes.settlements.presentation.ui.pages.PageKeyedLineNode;
 import dev.breezes.settlements.presentation.ui.pages.PageNode;
-import dev.breezes.settlements.presentation.ui.pages.PagePlaceRowNode;
 import dev.breezes.settlements.presentation.ui.pages.PageStackNode;
 import dev.breezes.settlements.presentation.ui.pages.PageTextLineNode;
 import dev.breezes.settlements.presentation.ui.pages.PageTitleNode;
 import dev.breezes.settlements.shared.annotations.functional.ClientSide;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -87,8 +88,8 @@ public final class IdentityPageTreeBuilder implements NodeTreePage.TreeBuilder {
         Component reputationScoreText = null;
         Component hungerWord = Component.empty();
         Component hungerPercentText = null;
-        PageNode bedRow = PagePlaceRowNode.withPositionNotYetKnown(new ItemStack(Items.RED_BED), text("place.bed"));
-        PageNode bellRow = PagePlaceRowNode.withPositionNotYetKnown(new ItemStack(Items.BELL), text("place.bell"));
+        PageNode bedRow = placeRowAwaitingPosition(new ItemStack(Items.RED_BED), text("place.bed"));
+        PageNode bellRow = placeRowAwaitingPosition(new ItemStack(Items.BELL), text("place.bell"));
         VillagerLiveFactsSnapshot liveFacts = facts.liveFacts();
         if (liveFacts != null) {
             originLine = text(originKeySuffix(liveFacts.origin()));
@@ -96,8 +97,8 @@ public final class IdentityPageTreeBuilder implements NodeTreePage.TreeBuilder {
             reputationScoreText = text("reputation.score", liveFacts.reputation());
             hungerWord = text(hungerKeySuffix(liveFacts.hungerCategory()));
             hungerPercentText = text("hunger.percent_full", liveFacts.hungerPercent());
-            bedRow = new PagePlaceRowNode(new ItemStack(Items.RED_BED), text("place.bed"), liveFacts.bedPos());
-            bellRow = new PagePlaceRowNode(new ItemStack(Items.BELL), text("place.bell"), liveFacts.bellPos());
+            bedRow = placeRow(new ItemStack(Items.RED_BED), text("place.bed"), liveFacts.bedPos());
+            bellRow = placeRow(new ItemStack(Items.BELL), text("place.bell"), liveFacts.bellPos());
         }
         PageNode jobSiteRow = jobSiteRow(syncedFacts, liveFacts);
 
@@ -193,17 +194,51 @@ public final class IdentityPageTreeBuilder implements NodeTreePage.TreeBuilder {
     private static PageNode jobSiteRow(@Nullable VillagerSyncedFacts syncedFacts,
                                        @Nullable VillagerLiveFactsSnapshot liveFacts) {
         if (syncedFacts == null) {
-            return PagePlaceRowNode.withIconAndPositionNotYetKnown(text("place.job_site"));
+            return PageIconRowNode.builder()
+                    .name(text("place.job_site"))
+                    .build();
         }
         if (syncedFacts.baby()) {
             // Ignore a reported job site because babies are too young to work
-            return new PagePlaceRowNode(new ItemStack(Items.DANDELION), text("place.job_site"), null);
+            return placeRow(new ItemStack(Items.DANDELION), text("place.job_site"), null);
         }
         ItemStack icon = new ItemStack(Objects.requireNonNullElse(syncedFacts.jobSiteIcon(), Items.PAPER));
         if (liveFacts == null) {
-            return PagePlaceRowNode.withPositionNotYetKnown(icon, text("place.job_site"));
+            return placeRowAwaitingPosition(icon, text("place.job_site"));
         }
-        return new PagePlaceRowNode(icon, text("place.job_site"), liveFacts.jobSitePos());
+        return placeRow(icon, text("place.job_site"), liveFacts.jobSitePos());
+    }
+
+    /**
+     * Builds a place row showing the position in primary ink, or the localized absence text in secondary ink when the
+     * place has none.
+     *
+     * @param position the place's position, or null if it has none
+     */
+    private static PageNode placeRow(@Nonnull ItemStack icon,
+                                     @Nonnull Component placeName,
+                                     @Nullable BlockPos position) {
+        if (position == null) {
+            return PageIconRowNode.builder()
+                    .icon(icon)
+                    .name(placeName)
+                    .value(text("place.none"))
+                    .valueInk(PageInks.SECONDARY)
+                    .build();
+        }
+        return PageIconRowNode.builder()
+                .icon(icon)
+                .name(placeName)
+                .value(Component.literal(position.getX() + ", " + position.getY() + ", " + position.getZ()))
+                .valueInk(PageInks.PRIMARY)
+                .build();
+    }
+
+    private static PageNode placeRowAwaitingPosition(@Nonnull ItemStack icon, @Nonnull Component placeName) {
+        return PageIconRowNode.builder()
+                .icon(icon)
+                .name(placeName)
+                .build();
     }
 
     private static Component text(@Nonnull String keySuffix, @Nonnull Object... arguments) {

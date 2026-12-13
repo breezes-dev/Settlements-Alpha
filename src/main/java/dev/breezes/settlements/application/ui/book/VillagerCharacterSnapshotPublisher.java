@@ -6,6 +6,7 @@ import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookLiveFactsPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookNaturePacket;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import jakarta.inject.Inject;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -14,8 +15,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
 /**
  * Publisher for the villager book's server-side Character snapshots. It sends every snapshot on session open, then
@@ -29,7 +28,10 @@ public final class VillagerCharacterSnapshotPublisher implements UiSnapshotPubli
     private static final int NATURE_CHECK_INTERVAL_TICKS = ClockTicks.seconds(5).getTicksAsInt();
 
     private final VillagerCharacterSnapshotBuilder snapshotBuilder;
-    private final ConcurrentMap<Long, CharacterPublishState> stateBySession = new ConcurrentHashMap<>();
+    /**
+     * Publish state by session ID. Not thread-safe; touched only on the server thread.
+     */
+    private final Long2ObjectOpenHashMap<CharacterPublishState> stateBySession = new Long2ObjectOpenHashMap<>();
 
     @Override
     public void onSessionOpened(@Nonnull UiSession session,
@@ -50,7 +52,7 @@ public final class VillagerCharacterSnapshotPublisher implements UiSnapshotPubli
                      long gameTime,
                      long dayTime) {
         CharacterPublishState state = this.stateBySession.computeIfAbsent(session.getSessionId(),
-                ignored -> new CharacterPublishState());
+                (long ignored) -> new CharacterPublishState());
         if (gameTime - state.lastLiveFactsCheckGameTime >= LIVE_FACTS_CHECK_INTERVAL_TICKS) {
             this.publishLiveFactsIfChanged(session, player, villager, gameTime, state);
         }

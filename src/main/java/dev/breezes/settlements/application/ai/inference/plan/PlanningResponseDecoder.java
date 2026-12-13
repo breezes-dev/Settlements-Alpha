@@ -18,7 +18,7 @@ import dev.breezes.settlements.domain.ai.planning.AgendaGapFilling.AmbientFillin
 import dev.breezes.settlements.domain.ai.planning.AgendaGapFilling.RepeatSequenceFilling;
 import dev.breezes.settlements.domain.ai.planning.AgendaGapFilling.WeightedFillingChoice;
 import dev.breezes.settlements.domain.ai.planning.AgendaGapFilling.WeightedRandomFilling;
-import dev.breezes.settlements.domain.ai.planning.DayPlanActivityContext;
+import dev.breezes.settlements.domain.ai.planning.BackgroundActivity;
 import dev.breezes.settlements.domain.ai.planning.DaySleepSchedule;
 import dev.breezes.settlements.domain.ai.planning.PlanAuthor;
 import dev.breezes.settlements.domain.ai.planning.PlanningBundle;
@@ -35,7 +35,6 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import net.minecraft.resources.ResourceLocation;
-import org.apache.commons.lang3.StringUtils;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -114,14 +113,14 @@ public final class PlanningResponseDecoder {
     }
 
     @Nullable
-    private static DayPlanActivityContext decodeIntention(@Nonnull JsonObject block, @Nonnull String blockPointer) {
+    private static BackgroundActivity decodeIntention(@Nonnull JsonObject block, @Nonnull String blockPointer) {
         JsonElement intention = presentMember(block, "intention");
         if (intention == null) {
             return null;
         }
 
-        Optional<DayPlanActivityContext> backgroundIntention = isString(intention)
-                ? constantNamed(DayPlanActivityContext.class, intention.getAsString())
+        Optional<BackgroundActivity> backgroundIntention = isString(intention)
+                ? constantNamed(BackgroundActivity.class, intention.getAsString())
                 : Optional.empty();
         return backgroundIntention.orElseThrow(() -> rejection(Reason.UNSUPPORTED_INTENTION,
                 blockPointer + "/intention", "The intention is not a defined background activity"));
@@ -423,7 +422,7 @@ public final class PlanningResponseDecoder {
             JsonObject block = element.getAsJsonObject();
             TimeOfDay at = requiredHalfHour(block, "at", blockPointer + "/at");
             int maxLatenessMinutes = decodeMaxLateness(block, blockPointer);
-            DayPlanActivityContext backgroundIntention = decodeIntention(block, blockPointer);
+            BackgroundActivity backgroundIntention = decodeIntention(block, blockPointer);
             BlockContents contents = this.decodeBlockContents(block, blockPointer);
             try {
                 return AgendaBlock.builder()
@@ -638,7 +637,9 @@ public final class PlanningResponseDecoder {
         }
 
         private EntryDecoding decodeBehavior(@Nonnull JsonObject invocation, @Nonnull String id, @Nonnull InvocationUse use) {
-            BehaviorOption option = StringUtils.isBlank(id) ? null : this.capture.menu().get(BehaviorKey.of(id));
+            BehaviorOption option = BehaviorKey.isValidId(id)
+                    ? this.capture.menu().get(BehaviorKey.of(id))
+                    : null;
             if (option == null) {
                 return new BehaviorDefect("The behavior " + id + " is not on the menu");
             }

@@ -8,6 +8,7 @@ import dev.breezes.settlements.domain.ai.catalog.BehaviorDisplayMetadata;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorKey;
 import dev.breezes.settlements.domain.ai.execution.CadenceFactKind;
 import dev.breezes.settlements.domain.ai.execution.CadenceMark;
+import dev.breezes.settlements.domain.ai.execution.EndedAction;
 import dev.breezes.settlements.domain.ai.execution.ExecutionEndingReason;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOrigin;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
@@ -17,6 +18,7 @@ import dev.breezes.settlements.domain.ai.planning.invocation.InvocationArguments
 import dev.breezes.settlements.domain.ai.situational.SituationalTier;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.CivilDateTime;
+import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -45,7 +47,13 @@ class ForegroundActionExecutionStateTest {
     private static final CivilDateTime START_CIVIL = new CivilDateTime(50_000L);
     private static final ForegroundRunId RUN_ID = new ForegroundRunId(1);
     private static final BehaviorDisplayMetadata DISPLAY_INFO =
-            BehaviorDisplayMetadata.builder().displayNameKey("test.display").build();
+            BehaviorDisplayMetadata.builder()
+                    .displayNameKey("test.display")
+                    .iconItemId(ResourceLocation.withDefaultNamespace("stick"))
+                    .build();
+
+    private static final String REASON = "the garden needs tending";
+    private static final int INSTALLATION_SERIAL = 3;
 
     private static final long SEED = 7L;
 
@@ -112,7 +120,7 @@ class ForegroundActionExecutionStateTest {
         // Assert
         assertNotNull(ending);
         assertEquals(ExecutionEndingReason.COMPLETED, ending.endingReason());
-        ExecutionOutcome outcome = ending.outcome();
+        ExecutionOutcome outcome = ending.endedAction().outcome();
         assertNotNull(outcome);
         assertEquals(KEY, outcome.behaviorKey());
         assertEquals(ExecutionOrigin.PLANNED_BLOCK_ACTION, outcome.origin());
@@ -141,7 +149,7 @@ class ForegroundActionExecutionStateTest {
         assertNull(beforeCeiling);
         assertNotNull(atCeiling);
         assertEquals(ExecutionEndingReason.RUN_CEILING_REACHED, atCeiling.endingReason());
-        assertEquals(ExecutionEndingReason.RUN_CEILING_REACHED, atCeiling.outcome().endingReason());
+        assertEquals(ExecutionEndingReason.RUN_CEILING_REACHED, atCeiling.endedAction().outcome().endingReason());
         assertEquals(1, action.ticks);
         assertEquals(1, action.stops);
         assertEquals(1, occurrence.reported.size());
@@ -162,7 +170,7 @@ class ForegroundActionExecutionStateTest {
         assertNull(beforeCap);
         assertNotNull(atCap);
         assertEquals(ExecutionEndingReason.BLOCK_BOUNDARY_CAP_REACHED, atCap.endingReason());
-        assertEquals(cap, atCap.outcome().endedAt());
+        assertEquals(cap, atCap.endedAction().outcome().endedAt());
         assertEquals(1, action.ticks);
         assertEquals(1, action.stops);
     }
@@ -254,7 +262,7 @@ class ForegroundActionExecutionStateTest {
         assertEquals(ExecutionEndingReason.EXCEPTION_WHILE_RUNNING, ending.endingReason());
         assertSame(failure, ending.actionFailure());
         assertNull(ending.stopFailure());
-        assertEquals(ExecutionEndingReason.EXCEPTION_WHILE_RUNNING, ending.outcome().endingReason());
+        assertEquals(ExecutionEndingReason.EXCEPTION_WHILE_RUNNING, ending.endedAction().outcome().endingReason());
         assertEquals(1, action.stops);
         assertFalse(this.state.hasInstalledRun());
         assertEquals(1, occurrence.reported.size());
@@ -293,9 +301,9 @@ class ForegroundActionExecutionStateTest {
 
         // Assert
         assertNotNull(ending);
-        assertEquals(ExecutionOrigin.SITUATIONAL, ending.outcome().origin());
-        assertEquals(SituationalTier.DUTY, ending.outcome().situationalTier());
-        assertEquals(KEY, ending.outcome().behaviorKey());
+        assertEquals(ExecutionOrigin.SITUATIONAL, ending.endedAction().outcome().origin());
+        assertEquals(SituationalTier.DUTY, ending.endedAction().outcome().situationalTier());
+        assertEquals(KEY, ending.endedAction().outcome().behaviorKey());
     }
 
     @Test
@@ -314,7 +322,7 @@ class ForegroundActionExecutionStateTest {
         assertTrue(result.wasInstalled());
         assertNotNull(ending);
         assertEquals(ExecutionEndingReason.COMPLETED, ending.endingReason());
-        assertNull(ending.outcome());
+        assertNull(ending.endedAction());
         assertEquals(1, action.stops);
         assertFalse(this.state.hasInstalledRun());
     }
@@ -352,10 +360,10 @@ class ForegroundActionExecutionStateTest {
         // Assert
         assertNotNull(ending);
         assertEquals(reason, ending.endingReason());
-        assertEquals(reason, ending.outcome().endingReason());
-        assertEquals(START_CIVIL, ending.outcome().startedAt());
-        assertEquals(stopNow, ending.outcome().endedAt());
-        assertNull(ending.outcome().displacingBehaviorKey());
+        assertEquals(reason, ending.endedAction().outcome().endingReason());
+        assertEquals(START_CIVIL, ending.endedAction().outcome().startedAt());
+        assertEquals(stopNow, ending.endedAction().outcome().endedAt());
+        assertNull(ending.endedAction().outcome().displacingBehaviorKey());
         assertEquals(1, action.stops);
         assertFalse(this.state.hasInstalledRun());
         assertEquals(1, occurrence.reported.size());
@@ -373,8 +381,8 @@ class ForegroundActionExecutionStateTest {
 
         // Assert
         assertNotNull(ending);
-        assertEquals(ExecutionEndingReason.DISPLACED_BY_ANOTHER_ACTION, ending.outcome().endingReason());
-        assertEquals(OTHER_KEY, ending.outcome().displacingBehaviorKey());
+        assertEquals(ExecutionEndingReason.DISPLACED_BY_ANOTHER_ACTION, ending.endedAction().outcome().endingReason());
+        assertEquals(OTHER_KEY, ending.endedAction().outcome().displacingBehaviorKey());
     }
 
     @ParameterizedTest
@@ -589,7 +597,7 @@ class ForegroundActionExecutionStateTest {
         assertTrue(result.wasInstalled());
         assertEquals(Set.of(BehaviorChannel.MOVEMENT, BehaviorChannel.SOCIAL), channelsWhileRunning);
         assertTrue(this.state.occupiedChannels().isEmpty());
-        assertTrue(this.state.displayInfo().isEmpty());
+        assertNull(this.state.displayInfo());
     }
 
     @Test
@@ -683,7 +691,7 @@ class ForegroundActionExecutionStateTest {
 
         // Assert
         assertEquals(ForegroundActionInstallStatus.MISSING_FROM_CATALOG, result.status());
-        assertNull(result.outcome());
+        assertNull(result.endedAction());
         assertFalse(this.state.hasInstalledRun());
     }
 
@@ -698,7 +706,7 @@ class ForegroundActionExecutionStateTest {
 
         // Assert
         assertEquals(ForegroundActionInstallStatus.PRECONDITIONS_FAILED, result.status());
-        assertNull(result.outcome());
+        assertNull(result.endedAction());
         assertFalse(this.state.hasInstalledRun());
         assertEquals(0, action.stops);
     }
@@ -716,7 +724,7 @@ class ForegroundActionExecutionStateTest {
         // Assert
         assertEquals(ForegroundActionInstallStatus.PRECONDITIONS_THREW, result.status());
         assertSame(failure, result.failure());
-        assertNull(result.outcome());
+        assertNull(result.endedAction());
         assertFalse(this.state.hasInstalledRun());
     }
 
@@ -731,8 +739,8 @@ class ForegroundActionExecutionStateTest {
 
         // Assert
         assertEquals(ForegroundActionInstallStatus.START_THREW, result.status());
-        ExecutionOutcome outcome = result.outcome();
-        assertNotNull(outcome);
+        assertNotNull(result.endedAction());
+        ExecutionOutcome outcome = result.endedAction().outcome();
         assertEquals(ExecutionEndingReason.EXCEPTION_BEFORE_START, outcome.endingReason());
         assertEquals(ExecutionOrigin.SITUATIONAL, outcome.origin());
         assertEquals(SituationalTier.REACTIVE, outcome.situationalTier());
@@ -754,7 +762,7 @@ class ForegroundActionExecutionStateTest {
 
         // Assert
         assertEquals(ForegroundActionInstallStatus.START_THREW, result.status());
-        assertNull(result.outcome());
+        assertNull(result.endedAction());
         assertEquals(0, action.stops);
     }
 
@@ -871,8 +879,8 @@ class ForegroundActionExecutionStateTest {
         assertSame(candidate, this.state.installedRun().getAction());
         ForegroundRunEnding displaced = this.replacedRunEndings.getFirst();
         assertEquals(ExecutionEndingReason.DISPLACED_BY_ANOTHER_ACTION, displaced.endingReason());
-        assertEquals(OTHER_KEY, displaced.outcome().displacingBehaviorKey());
-        assertEquals(List.of(displaced.outcome()), occurrence.reported);
+        assertEquals(OTHER_KEY, displaced.endedAction().outcome().displacingBehaviorKey());
+        assertEquals(List.of(displaced.endedAction().outcome()), occurrence.reported);
     }
 
     @Test
@@ -921,7 +929,7 @@ class ForegroundActionExecutionStateTest {
 
         // Assert
         assertTrue(result.wasInstalled());
-        assertNull(this.replacedRunEndings.getFirst().outcome().displacingBehaviorKey());
+        assertNull(this.replacedRunEndings.getFirst().endedAction().outcome().displacingBehaviorKey());
     }
 
     @Test
@@ -1029,12 +1037,14 @@ class ForegroundActionExecutionStateTest {
         this.installPlanned(action, occurrence);
         action.finished = true;
         long endGameTime = START_GAME_TIME + 40;
+        CivilDateTime endCivil = new CivilDateTime(START_CIVIL.dayTime() + 40);
 
         // Act
-        this.state.advance(endGameTime, START_CIVIL);
+        this.state.advance(endGameTime, endCivil);
 
         // Assert
         assertEquals(List.of(START_GAME_TIME), occurrence.startedGameTimes);
+        assertEquals(List.of(START_CIVIL), occurrence.reportedCivilStartTimes);
         assertEquals(List.of(endGameTime), occurrence.endedGameTimes);
     }
 
@@ -1296,7 +1306,197 @@ class ForegroundActionExecutionStateTest {
         }
     }
 
+    // ---- ended action facts ----
+
+    @Test
+    void endedAction_whenPlannedRunCompletes_carriesReasonAndSerialWithoutRecipient() {
+        // Arrange
+        FakeAction action = new FakeAction();
+        this.installPlanned(action, new RecordingOccurrence(this.state));
+        action.finished = true;
+
+        // Act
+        ForegroundRunEnding ending = this.state.advance(START_GAME_TIME + 1, START_CIVIL);
+
+        // Assert
+        assertNotNull(ending);
+        assertPlannedFacts(ending.endedAction());
+    }
+
+    @Test
+    void endedAction_whenPlannedRunReachesItsCap_carriesReasonAndSerialWithoutRecipient() {
+        // Arrange
+        CivilDateTime cap = new CivilDateTime(START_CIVIL.dayTime() + 30);
+        this.installPlannedWithCap(new FakeAction(), cap);
+
+        // Act
+        ForegroundRunEnding ending = this.state.advance(START_GAME_TIME + 1, cap);
+
+        // Assert
+        assertNotNull(ending);
+        assertEquals(ExecutionEndingReason.BLOCK_BOUNDARY_CAP_REACHED, ending.endedAction().outcome().endingReason());
+        assertPlannedFacts(ending.endedAction());
+    }
+
+    @Test
+    void endedAction_whenPlannedRunReachesItsCeiling_carriesReasonAndSerialWithoutRecipient() {
+        // Arrange
+        this.installPlanned(new FakeAction(), new RecordingOccurrence(this.state));
+
+        // Act
+        ForegroundRunEnding ending = this.state.advance(START_GAME_TIME + RUN_CEILING.getTicks(), START_CIVIL);
+
+        // Assert
+        assertNotNull(ending);
+        assertEquals(ExecutionEndingReason.RUN_CEILING_REACHED, ending.endedAction().outcome().endingReason());
+        assertPlannedFacts(ending.endedAction());
+    }
+
+    @Test
+    void endedAction_whenPlannedRunThrowsWhileRunning_carriesReasonAndSerialWithoutRecipient() {
+        // Arrange
+        FakeAction action = new FakeAction();
+        this.installPlanned(action, new RecordingOccurrence(this.state));
+        action.tickFailure = new IllegalStateException("tick failed");
+
+        // Act
+        ForegroundRunEnding ending = this.state.advance(START_GAME_TIME + 1, START_CIVIL);
+
+        // Assert
+        assertNotNull(ending);
+        assertPlannedFacts(ending.endedAction());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ExecutionEndingReason.class,
+            names = {"DISPLACED_BY_ANOTHER_ACTION", "ACTIVITY_NO_LONGER_ADMITS", "CLOCK_JUMP_DETECTED", "RUNTIME_RETIRED"})
+    void endedAction_whenPlannedRunIsStoppedExternally_carriesReasonAndSerialWithoutRecipient(ExecutionEndingReason reason) {
+        // Arrange
+        this.installPlanned(new FakeAction(), new RecordingOccurrence(this.state));
+
+        // Act
+        ForegroundRunEnding ending = this.state.stopInstalledRun(reason, null, START_GAME_TIME, START_CIVIL);
+
+        // Assert
+        assertNotNull(ending);
+        assertPlannedFacts(ending.endedAction());
+    }
+
+    @Test
+    void endedAction_whenPlannedPreconditionsFail_carriesReasonAndSerialWithoutRecipient() {
+        // Arrange
+        FakeAction action = new FakeAction();
+        action.preconditionsMet = false;
+
+        // Act
+        ForegroundActionInstallResult result = this.installPlanned(action, new RecordingOccurrence(this.state));
+
+        // Assert
+        assertPlannedFacts(result.endedAction());
+    }
+
+    @Test
+    void endedAction_whenPlannedPreconditionsThrow_carriesReasonAndSerialWithoutRecipient() {
+        // Arrange
+        FakeAction action = new FakeAction();
+        action.preconditionsFailure = new IllegalStateException("preconditions failed");
+
+        // Act
+        ForegroundActionInstallResult result = this.installPlanned(action, new RecordingOccurrence(this.state));
+
+        // Assert
+        assertPlannedFacts(result.endedAction());
+    }
+
+    @Test
+    void endedAction_whenPlannedStartThrows_carriesReasonAndSerialWithoutRecipient() {
+        // Arrange
+        FakeAction action = new FakeAction();
+        action.startFailure = new IllegalStateException("start failed");
+
+        // Act
+        ForegroundActionInstallResult result = this.installPlanned(action, new RecordingOccurrence(this.state));
+
+        // Assert
+        assertPlannedFacts(result.endedAction());
+    }
+
+    @Test
+    void endedAction_whenPlannedKeyIsMissingFromCatalog_carriesReasonAndSerialWithoutRecipient() {
+        // Act
+        ForegroundActionInstallResult result = this.state.rejectMissingCatalogBehavior(
+                this.plannedProposal(new RecordingOccurrence(this.state)), START_GAME_TIME, START_CIVIL);
+
+        // Assert
+        assertPlannedFacts(result.endedAction());
+    }
+
+    @Test
+    void endedAction_whenSituationalIntentionRunEnds_carriesItsReasonAndNoSerialOrRecipient() {
+        // Arrange
+        FakeAction action = new FakeAction();
+        action.finished = true;
+        this.state.tryInstall(RUN_ID, this.situationalProposal(SituationalTier.OPPORTUNISTIC, REASON), action,
+                RUN_CEILING, null, START_GAME_TIME, START_CIVIL);
+
+        // Act
+        ForegroundRunEnding ending = this.state.advance(START_GAME_TIME + 1, START_CIVIL);
+
+        // Assert
+        assertNotNull(ending);
+        assertSituationalFacts(ending.endedAction(), REASON);
+    }
+
+    @Test
+    void endedAction_whenSituationalStartThrows_carriesItsReasonAndNoSerialOrRecipient() {
+        // Arrange
+        FakeAction action = new FakeAction();
+        action.startFailure = new IllegalStateException("start failed");
+
+        // Act
+        ForegroundActionInstallResult result = this.state.tryInstall(RUN_ID,
+                this.situationalProposal(SituationalTier.REACTIVE, REASON), action, RUN_CEILING, null,
+                START_GAME_TIME, START_CIVIL);
+
+        // Assert
+        assertSituationalFacts(result.endedAction(), REASON);
+    }
+
+    @Test
+    void endedAction_whenSituationalRunIsDisplaced_carriesTheOutgoingRunsFacts() {
+        // Arrange
+        this.state.tryInstall(RUN_ID, this.situationalProposal(SituationalTier.OPPORTUNISTIC, REASON), new FakeAction(),
+                RUN_CEILING, null, START_GAME_TIME, START_CIVIL);
+
+        // Act
+        this.displaceWith(new FakeAction(), SituationalTier.EMERGENCY);
+
+        // Assert
+        EndedAction displaced = this.replacedRunEndings.getFirst().endedAction();
+        assertSituationalFacts(displaced, REASON);
+        assertEquals(ExecutionEndingReason.DISPLACED_BY_ANOTHER_ACTION, displaced.outcome().endingReason());
+    }
+
     // ---- helpers ----
+
+    private static void assertPlannedFacts(@Nullable EndedAction endedAction) {
+        assertNotNull(endedAction);
+        assertEquals(REASON, endedAction.reason());
+        assertEquals(INSTALLATION_SERIAL, endedAction.installationSerial());
+        assertNull(endedAction.recipient());
+    }
+
+    private static void assertSituationalFacts(@Nullable EndedAction endedAction, String expectedReason) {
+        assertNotNull(endedAction);
+        assertEquals(expectedReason, endedAction.reason());
+        assertEquals(EndedAction.NO_INSTALLATION_SERIAL, endedAction.installationSerial());
+        assertNull(endedAction.recipient());
+    }
+
+    private ForegroundActionProposal situationalProposal(SituationalTier tier, String reason) {
+        return new ForegroundActionProposal.SituationalCatalog(rule(tier),
+                new BehaviorInvocation(KEY, reason, InvocationArguments.NONE), null);
+    }
 
     private ForegroundActionInstallResult install(FakeAction action, boolean planned) {
         return planned
@@ -1340,7 +1540,7 @@ class ForegroundActionExecutionStateTest {
     }
 
     private ForegroundActionProposal plannedProposal(RecordingOccurrence occurrence) {
-        return new ForegroundActionProposal.Planned(invocation(), ExecutionOrigin.PLANNED_BLOCK_ACTION, occurrence);
+        return new ForegroundActionProposal.Planned(invocation(), ExecutionOrigin.PLANNED_BLOCK_ACTION, occurrence, INSTALLATION_SERIAL);
     }
 
     private ForegroundActionProposal situationalProposal(SituationalTier tier) {
@@ -1348,13 +1548,13 @@ class ForegroundActionExecutionStateTest {
     }
 
     private static BehaviorInvocation invocation() {
-        return new BehaviorInvocation(KEY, "", InvocationArguments.NONE);
+        return new BehaviorInvocation(KEY, REASON, InvocationArguments.NONE);
     }
 
     private void assertSingleFailedStartOutcome(ForegroundActionInstallResult result,
                                                 RecordingOccurrence occurrence,
                                                 ExecutionEndingReason expectedReason) {
-        ExecutionOutcome outcome = result.outcome();
+        ExecutionOutcome outcome = result.endedAction().outcome();
         assertNotNull(outcome);
         assertEquals(expectedReason, outcome.endingReason());
         assertEquals(KEY, outcome.behaviorKey());
@@ -1500,6 +1700,7 @@ class ForegroundActionExecutionStateTest {
 
         int started;
         final List<Long> startedGameTimes = new ArrayList<>();
+        final List<CivilDateTime> reportedCivilStartTimes = new ArrayList<>();
         final List<Long> endedGameTimes = new ArrayList<>();
         final List<ExecutionOutcome> reported = new ArrayList<>();
         final List<Boolean> runInstalledWhenTold = new ArrayList<>();
@@ -1510,9 +1711,10 @@ class ForegroundActionExecutionStateTest {
         }
 
         @Override
-        public void reportAttemptStarted(long gameTime) {
+        public void reportAttemptStarted(long gameTime, CivilDateTime startedAt) {
             this.started++;
             this.startedGameTimes.add(gameTime);
+            this.reportedCivilStartTimes.add(startedAt);
         }
 
         @Override

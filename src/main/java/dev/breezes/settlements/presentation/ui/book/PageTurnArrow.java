@@ -20,9 +20,11 @@ import javax.annotation.Nullable;
 enum PageTurnArrow {
 
     BACK(PageSide.LEFT, -1, ResourceLocationUtil.mod("book/page_backward"),
-            ResourceLocationUtil.mod("book/page_backward_highlighted")),
+            ResourceLocationUtil.mod("book/page_backward_highlighted"),
+            ResourceLocationUtil.mod("book/page_backward_disabled")),
     FORWARD(PageSide.RIGHT, 1, ResourceLocationUtil.mod("book/page_forward"),
-            ResourceLocationUtil.mod("book/page_forward_highlighted"));
+            ResourceLocationUtil.mod("book/page_forward_highlighted"),
+            ResourceLocationUtil.mod("book/page_forward_disabled"));
 
     /**
      * The arrow's width in GUI pixels, matching the vanilla book widget.
@@ -68,16 +70,24 @@ enum PageTurnArrow {
     private final ResourceLocation highlightedSprite;
 
     /**
+     * The GUI sprite for the arrow while the spread it turns to cannot be opened.
+     */
+    @Getter
+    private final ResourceLocation disabledSprite;
+
+    /**
      * @param side the side of the gutter its page lies on
      */
     PageTurnArrow(@Nonnull PageSide side,
                   int spreadStep,
                   @Nonnull ResourceLocation restingSprite,
-                  @Nonnull ResourceLocation highlightedSprite) {
+                  @Nonnull ResourceLocation highlightedSprite,
+                  @Nonnull ResourceLocation disabledSprite) {
         this.spreadStep = spreadStep;
         this.pageLeft = side == PageSide.LEFT ? PageColumn.LEFT : PageColumn.LEFT + PageColumn.WIDTH - WIDTH;
         this.restingSprite = restingSprite;
         this.highlightedSprite = highlightedSprite;
+        this.disabledSprite = disabledSprite;
     }
 
     /**

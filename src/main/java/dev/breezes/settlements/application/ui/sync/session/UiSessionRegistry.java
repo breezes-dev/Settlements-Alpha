@@ -1,6 +1,7 @@
 package dev.breezes.settlements.application.ui.sync.session;
 
 import dev.breezes.settlements.application.ui.sync.UiServerChannelDefinition;
+import dev.breezes.settlements.application.ui.sync.UiSnapshotPublisher;
 import dev.breezes.settlements.di.ServerScope;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
@@ -12,11 +13,10 @@ import lombok.CustomLog;
 import lombok.NoArgsConstructor;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nonnull;
-import java.util.Collection;
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,7 +59,7 @@ public final class UiSessionRegistry {
         } else {
             log.debug("Replaced ui session player={} oldSessionId={} newSessionId={} channel={} villagerEntityId={}",
                     playerUuid, previousSession.getSessionId(), sessionId, channel, villagerEntityId);
-            getDefinition(previousSession, channelDefinitions).getSnapshotPublisher().onSessionClosed(previousSession);
+            notifyPublishersOfSessionClose(previousSession, channelDefinitions);
         }
 
         return nextSession;
@@ -78,7 +78,7 @@ public final class UiSessionRegistry {
             if (currentSession.getSessionId() != sessionId) {
                 return currentSession;
             }
-            getDefinition(currentSession, channelDefinitions).getSnapshotPublisher().onSessionClosed(currentSession);
+            notifyPublishersOfSessionClose(currentSession, channelDefinitions);
             return null;
         });
     }
@@ -96,51 +96,78 @@ public final class UiSessionRegistry {
         return Optional.ofNullable(this.sessionsByPlayer.get(playerUuid));
     }
 
-    public Collection<UiSession> getAllSessions() {
-        return List.copyOf(this.sessionsByPlayer.values());
-    }
-
-    public Collection<UiSession> getSessionsByChannel(@Nonnull UiChannel channel) {
-        return this.getAllSessions().stream()
-                .filter(session -> session.getChannel() == channel)
-                .toList();
-    }
-
-    public void cleanupInvalidSessions(@Nonnull MinecraftServer server,
-                                       long gameTime,
-                                       @Nonnull Map<UiChannel, UiServerChannelDefinition> channelDefinitions) {
-        for (UiSession session : this.getAllSessions()) {
-            String unavailableReasonKey;
+    /**
+     * Ends invalid sessions and sends the reason to their players if still online. Ticks the publishers of remaining
+     * sessions.
+     */
+    public void tickSessions(@Nonnull MinecraftServer server,
+                             long gameTime,
+                             long dayTime,
+                             @Nonnull Map<UiChannel, UiServerChannelDefinition> channelDefinitions) {
+        for (UiSession session : this.sessionsByPlayer.values()) {
+            UiServerChannelDefinition definition = getDefinition(session, channelDefinitions);
             ServerPlayer player = server.getPlayerList().getPlayer(session.getPlayerUuid());
+            BaseVillager villager = findLiveVillager(player, session.getVillagerEntityId());
 
-            if (isSessionTimedOut(session, gameTime)) {
-                unavailableReasonKey = getDefinition(session, channelDefinitions).getDefaultUnavailableReasonKey();
-            } else if (player == null) {
-                unavailableReasonKey = getDefinition(session, channelDefinitions).getDefaultUnavailableReasonKey();
-            } else {
-                Entity entity = player.serverLevel().getEntity(session.getVillagerEntityId());
-                if (!(entity instanceof BaseVillager villager) || !villager.isAlive() || villager.isRemoved()) {
-                    unavailableReasonKey = getDefinition(session, channelDefinitions).getDefaultUnavailableReasonKey();
-                } else {
-                    unavailableReasonKey = getDefinition(session, channelDefinitions).getValidator().validate(villager).orElse(null);
-                }
-            }
-
-            if (unavailableReasonKey == null) {
+            String endReasonKey = findEndReasonKey(session, definition, gameTime, player, villager);
+            if (endReasonKey != null) {
+                this.endSession(session, player, endReasonKey, channelDefinitions);
                 continue;
             }
 
-            boolean removed = this.sessionsByPlayer.remove(session.getPlayerUuid(), session);
-            if (!removed) {
-                continue;
+            // Avoid allocating a publisher iterator for each active session on every server tick
+            List<UiSnapshotPublisher> publishers = definition.getSnapshotPublishers();
+            for (int index = 0; index < publishers.size(); index++) {
+                publishers.get(index).tick(session, player, villager, gameTime, dayTime);
             }
+        }
+    }
 
-            log.debug("Removed ui sessionId={} channel={} player={}", session.getSessionId(), session.getChannel(), session.getPlayerUuid());
-            getDefinition(session, channelDefinitions).getSnapshotPublisher().onSessionClosed(session);
-            if (player != null) {
-                PacketDistributor.sendToPlayer(player,
-                        new ClientBoundUiUnavailablePacket(session.getChannel(), session.getSessionId(), unavailableReasonKey));
-            }
+    private void endSession(@Nonnull UiSession session,
+                            @Nullable ServerPlayer player,
+                            @Nonnull String unavailableReasonKey,
+                            @Nonnull Map<UiChannel, UiServerChannelDefinition> channelDefinitions) {
+        if (!this.sessionsByPlayer.remove(session.getPlayerUuid(), session)) {
+            return;
+        }
+
+        log.debug("Removed ui sessionId={} channel={} player={}", session.getSessionId(), session.getChannel(), session.getPlayerUuid());
+        notifyPublishersOfSessionClose(session, channelDefinitions);
+        if (player != null) {
+            PacketDistributor.sendToPlayer(player,
+                    new ClientBoundUiUnavailablePacket(session.getChannel(), session.getSessionId(), unavailableReasonKey));
+        }
+    }
+
+    @Nullable
+    private static String findEndReasonKey(@Nonnull UiSession session,
+                                           @Nonnull UiServerChannelDefinition definition,
+                                           long gameTime,
+                                           @Nullable ServerPlayer player,
+                                           @Nullable BaseVillager villager) {
+        if (isSessionTimedOut(session, gameTime) || player == null || villager == null) {
+            return definition.getDefaultUnavailableReasonKey();
+        }
+
+        return definition.getValidator().validate(villager).orElse(null);
+    }
+
+    @Nullable
+    private static BaseVillager findLiveVillager(@Nullable ServerPlayer player, int villagerEntityId) {
+        if (player == null) {
+            return null;
+        }
+        if (player.serverLevel().getEntity(villagerEntityId) instanceof BaseVillager villager
+                && villager.isAlive() && !villager.isRemoved()) {
+            return villager;
+        }
+        return null;
+    }
+
+    private static void notifyPublishersOfSessionClose(@Nonnull UiSession session,
+                                                       @Nonnull Map<UiChannel, UiServerChannelDefinition> definitions) {
+        for (UiSnapshotPublisher publisher : getDefinition(session, definitions).getSnapshotPublishers()) {
+            publisher.onSessionClosed(session);
         }
     }
 

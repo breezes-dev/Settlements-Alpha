@@ -28,7 +28,11 @@ public class ClientBoundOpenUiPacketHandler implements ClientSidePacketHandler<C
             log.warn("Received open ack for unregistered ui channel {}", packet.channel());
             return;
         }
-        this.uiClientState.openSession(packet.channel(), packet.sessionId(), packet.villagerEntityId());
+        if (!this.uiClientState.applyOpenAcknowledgment(packet.channel(), packet.requestId(), packet.sessionId(), packet.villagerEntityId())) {
+            // The open was replaced or abandoned, so no screen wants this session
+            this.uiClientState.closeSession(packet.channel(), packet.sessionId());
+            return;
+        }
         definition.getScreenOpener().openScreen(packet.sessionId(), packet.villagerEntityId());
     }
 

@@ -22,6 +22,11 @@ public final class PageInks {
     public static final int SECONDARY = 0xFF6D573B;
 
     /**
+     * The villager's own words, such as the reasons it gives.
+     */
+    public static final int REASON = 0xFF6B4423;
+
+    /**
      * Banner labels, the one text drawn on leather rather than paper.
      */
     public static final int BANNER_LABEL = 0xFFF0E2B6;

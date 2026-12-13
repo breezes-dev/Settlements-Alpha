@@ -2,6 +2,8 @@ package dev.breezes.settlements.domain.time;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Locale;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -151,6 +153,24 @@ class CivilTimeTest {
         // Assert
         assertNotEquals(CivilTime.formatClock(TimeOfDay.TICKS_PER_DAY - 1), rendered);
         assertTrue(rendered.contains("-1"));
+    }
+
+    @Test
+    void displayedMinuteOfDay_everyTickAgreesWithTheClockFormatClockShows() {
+        // Arrange, Act, Assert: ordering by this minute can never disagree with what the clock displays
+        for (int tick = 0; tick < TimeOfDay.TICKS_PER_DAY; tick++) {
+            int minuteOfDay = CivilTime.displayedMinuteOfDay(tick);
+            assertEquals(String.format(Locale.ROOT, "%02d:%02d", minuteOfDay / 60, minuteOfDay % 60), CivilTime.formatClock(tick),
+                    "tick " + tick);
+        }
+    }
+
+    @Test
+    void displayedMinuteOfDay_ticksWithinOneDisplayedMinuteShareIt() {
+        // Act, Assert
+        assertEquals(CivilTime.displayedMinuteOfDay(6_000), CivilTime.displayedMinuteOfDay(6_016));
+        assertNotEquals(CivilTime.displayedMinuteOfDay(6_016), CivilTime.displayedMinuteOfDay(6_017));
+        assertEquals(6 * 60, CivilTime.displayedMinuteOfDay(6_000));
     }
 
 }

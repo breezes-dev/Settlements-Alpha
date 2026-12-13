@@ -18,16 +18,16 @@ import javax.annotation.Nullable;
 import java.util.Optional;
 
 /**
- * Client-side state for the active UI sync session and the latest tracked open request. Liveness checks use elapsed
- * time so their deadlines can expire even when a stalled server stops the world clock.
+ * Client-side state for UI sessions and one pending open at a time. An open reply applies at most once and only to
+ * the pending request it identifies.
  */
 @ClientSide
 @ClientScope
 @NoArgsConstructor(onConstructor_ = @Inject)
 public final class UiClientState implements ClientSessionResettable {
 
+    // Liveness deadlines use elapsed time so they can expire while world ticks are stalled
     private static final long HEARTBEAT_INTERVAL_MILLIS = ClientMonotonicClock.millisIn(ClockTicks.seconds(2));
-    private static final long SNAPSHOT_STALE_THRESHOLD_MILLIS = ClientMonotonicClock.millisIn(ClockTicks.seconds(4));
     private static final long HEARTBEAT_ACK_STALE_THRESHOLD_MILLIS = ClientMonotonicClock.millisIn(ClockTicks.seconds(6));
 
     private long activeSessionId = -1L;
@@ -41,22 +41,17 @@ public final class UiClientState implements ClientSessionResettable {
     private boolean sessionTerminalUnavailable = false;
 
     /**
-     * The channel of the latest tracked open request. Tracking survives session changes on the same channel. Null
-     * before a request is tracked, after disconnect, or when a different channel opens a session.
+     * The positive ID of the pending open request, or zero while no open is pending.
      */
+    private long pendingOpenRequestId = 0L;
     @Nullable
     private UiChannel pendingOpenChannel;
     private long pendingOpenStartedAtMillis = 0L;
+    private long nextOpenRequestId = 1L;
     private long nextHeartbeatAtMillis = 0L;
-    private long lastSnapshotReceivedAtMillis = 0L;
     private long lastHeartbeatAckReceivedAtMillis = 0L;
-    private int snapshotReceiveCount = 0;
 
-    public void openSession(UiChannel channel, long sessionId, int villagerEntityId) {
-        // Discard the old request so a delayed refusal cannot mark the new channel's session unavailable
-        if (channel != this.pendingOpenChannel) {
-            this.pendingOpenChannel = null;
-        }
+    private void openSession(UiChannel channel, long sessionId, int villagerEntityId) {
         this.activeChannel = channel;
         this.activeSessionId = sessionId;
         this.activeVillagerEntityId = villagerEntityId;
@@ -64,18 +59,63 @@ public final class UiClientState implements ClientSessionResettable {
         this.sessionTerminalUnavailable = false;
         long now = ClientMonotonicClock.nowMillis();
         this.nextHeartbeatAtMillis = now;
-        this.lastSnapshotReceivedAtMillis = now;
         this.lastHeartbeatAckReceivedAtMillis = now;
-        this.snapshotReceiveCount = 0;
     }
 
     /**
-     * Starts tracking an open request on the channel and clears the previous local session and its unavailability.
+     * Records a new pending open on the channel, replacing any earlier one, and clears the previous local session and
+     * its unavailability.
+     *
+     * @return the new request's positive ID
      */
-    public void beginPendingOpen(UiChannel channel) {
+    public long beginPendingOpen(UiChannel channel) {
         this.resetSessionState();
+        long requestId = this.nextOpenRequestId;
+        // Wrap before overflow because request IDs must be positive on the wire
+        this.nextOpenRequestId = requestId == Long.MAX_VALUE ? 1L : requestId + 1L;
+        this.pendingOpenRequestId = requestId;
         this.pendingOpenChannel = channel;
         this.pendingOpenStartedAtMillis = ClientMonotonicClock.nowMillis();
+        return requestId;
+    }
+
+    /**
+     * Consumes the pending open and opens the session when the acknowledgment names it. Leaves all state unchanged
+     * otherwise.
+     *
+     * @return whether the session was opened
+     */
+    public boolean applyOpenAcknowledgment(UiChannel channel, long requestId, long sessionId, int villagerEntityId) {
+        if (!this.matchesPendingOpenRequest(channel, requestId)) {
+            return false;
+        }
+        this.clearPendingOpenState();
+        this.openSession(channel, sessionId, villagerEntityId);
+        return true;
+    }
+
+    /**
+     * Consumes the pending open and records the refusal reason as terminal unavailability when the refusal names it.
+     * Leaves all state unchanged otherwise.
+     *
+     * @return whether the reason was recorded
+     */
+    public boolean applyOpenRefusal(UiChannel channel, long requestId, String reasonKey) {
+        if (!this.matchesPendingOpenRequest(channel, requestId)) {
+            return false;
+        }
+        this.clearPendingOpenState();
+        this.recordTerminalUnavailability(reasonKey);
+        return true;
+    }
+
+    /**
+     * Clears the pending open only if its request ID matches the given ID.
+     */
+    public void clearPendingOpen(long requestId) {
+        if (requestId == this.pendingOpenRequestId) {
+            this.clearPendingOpenState();
+        }
     }
 
     /**
@@ -96,15 +136,6 @@ public final class UiClientState implements ClientSessionResettable {
         this.resetSessionState();
     }
 
-    public boolean recordSnapshotReceived(long sessionId) {
-        if (sessionId != this.activeSessionId) {
-            return false;
-        }
-        this.lastSnapshotReceivedAtMillis = ClientMonotonicClock.nowMillis();
-        this.snapshotReceiveCount++;
-        return true;
-    }
-
     public boolean recordHeartbeatAck(long sessionId) {
         if (sessionId != this.activeSessionId) {
             return false;
@@ -114,21 +145,15 @@ public final class UiClientState implements ClientSessionResettable {
     }
 
     /**
-     * Records terminal unavailability for a matching session or open request. A positive session ID must match the
-     * active session. A nonpositive ID identifies an open refusal, which must match the active or tracked channel
-     * because it has no session ID to match.
+     * Records terminal unavailability when the session ID is the active session's.
      *
-     * @return true if the reason was recorded
+     * @return whether the reason was recorded
      */
-    public boolean markUnavailable(UiChannel channel, long sessionId, String reasonKey) {
-        boolean matchesSessionOrOpenRequest = sessionId > 0
-                ? sessionId == this.activeSessionId
-                : channel == this.activeChannel || channel == this.pendingOpenChannel;
-        if (!matchesSessionOrOpenRequest) {
+    public boolean markSessionUnavailable(long sessionId, String reasonKey) {
+        if (sessionId <= 0 || sessionId != this.activeSessionId) {
             return false;
         }
-        this.unavailableReasonKey = reasonKey;
-        this.sessionTerminalUnavailable = true;
+        this.recordTerminalUnavailability(reasonKey);
         return true;
     }
 
@@ -144,13 +169,6 @@ public final class UiClientState implements ClientSessionResettable {
         this.nextHeartbeatAtMillis = now + HEARTBEAT_INTERVAL_MILLIS;
     }
 
-    public boolean isSnapshotUpdateStale(long screenSessionId) {
-        if (screenSessionId <= 0 || screenSessionId != this.activeSessionId || this.snapshotReceiveCount == 0) {
-            return false;
-        }
-        return ClientMonotonicClock.nowMillis() - this.lastSnapshotReceivedAtMillis > SNAPSHOT_STALE_THRESHOLD_MILLIS;
-    }
-
     public boolean isHeartbeatAckStale(long screenSessionId) {
         if (screenSessionId <= 0 || screenSessionId != this.activeSessionId) {
             return false;
@@ -159,10 +177,11 @@ public final class UiClientState implements ClientSessionResettable {
     }
 
     /**
-     * Returns whether the given channel's tracked open request is older than the heartbeat acknowledgment window.
+     * Returns whether the open with the given request ID is still pending and older than the heartbeat acknowledgment
+     * window.
      */
-    public boolean isPendingOpenStale(UiChannel channel) {
-        if (channel != this.pendingOpenChannel) {
+    public boolean isPendingOpenStale(long requestId) {
+        if (requestId <= 0 || requestId != this.pendingOpenRequestId) {
             return false;
         }
         long unansweredMillis = ClientMonotonicClock.nowMillis() - this.pendingOpenStartedAtMillis;
@@ -188,10 +207,23 @@ public final class UiClientState implements ClientSessionResettable {
 
     @Override
     public void onClientSessionEnded() {
-        // Unconditional, unlike clearSession: there is no surviving session whose id could still match, and a
-        // session left open here would have the next connection's first screen adopt its liveness timers.
+        // Discard pending requests and liveness deadlines so they cannot affect the next connection
         this.resetSessionState();
+        this.clearPendingOpenState();
+    }
+
+    private boolean matchesPendingOpenRequest(UiChannel channel, long requestId) {
+        return requestId > 0 && requestId == this.pendingOpenRequestId && channel == this.pendingOpenChannel;
+    }
+
+    private void clearPendingOpenState() {
+        this.pendingOpenRequestId = 0L;
         this.pendingOpenChannel = null;
+    }
+
+    private void recordTerminalUnavailability(String reasonKey) {
+        this.unavailableReasonKey = reasonKey;
+        this.sessionTerminalUnavailable = true;
     }
 
     private void resetSessionState() {
@@ -201,9 +233,7 @@ public final class UiClientState implements ClientSessionResettable {
         this.unavailableReasonKey = null;
         this.sessionTerminalUnavailable = false;
         this.nextHeartbeatAtMillis = 0L;
-        this.lastSnapshotReceivedAtMillis = 0L;
         this.lastHeartbeatAckReceivedAtMillis = 0L;
-        this.snapshotReceiveCount = 0;
     }
 
 }

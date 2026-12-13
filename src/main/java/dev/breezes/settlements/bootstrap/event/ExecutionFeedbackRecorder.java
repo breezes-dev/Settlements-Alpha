@@ -18,7 +18,7 @@ public final class ExecutionFeedbackRecorder {
 
     @SubscribeEvent
     public void onVillagerActionEnded(VillagerActionEndedEvent event) {
-        event.getVillager().getSettlementsBrain().executionFeedback().append(event.getOutcome());
+        event.getVillager().getSettlementsBrain().executionFeedback().append(event.getEndedAction().outcome());
     }
 
 }

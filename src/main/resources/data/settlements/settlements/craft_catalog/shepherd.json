@@ -6,7 +6,7 @@
       "inputs": [
         {
           "match": {
-            "tag": "c:wools"
+            "tag": "minecraft:wool"
           },
           "count": 4
         }
@@ -21,7 +21,7 @@
       "inputs": [
         {
           "match": {
-            "tag": "c:wools"
+            "tag": "minecraft:wool"
           },
           "count": 3
         },
@@ -42,7 +42,7 @@
       "inputs": [
         {
           "match": {
-            "tag": "c:wools"
+            "tag": "minecraft:wool"
           },
           "count": 2
         }

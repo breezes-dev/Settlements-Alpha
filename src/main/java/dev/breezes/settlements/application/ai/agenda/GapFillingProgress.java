@@ -2,6 +2,7 @@ package dev.breezes.settlements.application.ai.agenda;
 
 import dev.breezes.settlements.application.ai.execution.ForegroundActionProposal;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOrigin;
+import dev.breezes.settlements.domain.ai.planning.AgendaGapFillingMode;
 import dev.breezes.settlements.domain.ai.planning.invocation.AmbientInvocation;
 import dev.breezes.settlements.domain.ai.planning.invocation.BehaviorInvocation;
 import dev.breezes.settlements.domain.time.ClockTicks;
@@ -28,6 +29,7 @@ final class GapFillingProgress {
     private final long blockEndDayTime;
     private final ClockTicks minimumBreak;
     private final Random random;
+    private final int installationSerial;
 
     /**
      * Index of the repeat-sequence entry to offer next; unused by the other modes.
@@ -44,11 +46,16 @@ final class GapFillingProgress {
     private long heldPickId;
     private long lastIssuedPickId;
 
-    GapFillingProgress(@Nonnull GapFillingPlan plan, long blockEndDayTime, @Nonnull ClockTicks minimumBreak, @Nonnull Random random) {
+    GapFillingProgress(@Nonnull GapFillingPlan plan,
+                       long blockEndDayTime,
+                       @Nonnull ClockTicks minimumBreak,
+                       @Nonnull Random random,
+                       int installationSerial) {
         this.plan = plan;
         this.blockEndDayTime = blockEndDayTime;
         this.minimumBreak = minimumBreak;
         this.random = random;
+        this.installationSerial = installationSerial;
     }
 
     /**
@@ -63,7 +70,7 @@ final class GapFillingProgress {
      */
     @Nullable
     ForegroundActionProposal.Planned proposalAt(long gameTime, long dayTime) {
-        if (this.plan.mode() == GapFillingPlan.Mode.AMBIENT
+        if (this.plan.mode() == AgendaGapFillingMode.AMBIENT
                 || this.ambientEndGameTime != NONE
                 || (this.heldPick != null && this.heldPickStarted)
                 || this.isSkipPauseActive(gameTime)) {
@@ -143,7 +150,7 @@ final class GapFillingProgress {
 
     @Nullable
     private ForegroundActionProposal.Planned evaluate(long gameTime, long dayTime) {
-        int entryIndex = this.plan.mode() == GapFillingPlan.Mode.REPEAT_SEQUENCE
+        int entryIndex = this.plan.mode() == AgendaGapFillingMode.REPEAT_SEQUENCE
                 ? this.cycleIndex
                 : this.drawWeightedEntry(dayTime);
         if (entryIndex < 0 || !this.fits(entryIndex, dayTime)) {
@@ -161,7 +168,7 @@ final class GapFillingProgress {
         this.heldPickId = this.lastIssuedPickId;
         this.heldPickStarted = false;
         this.heldPick = new ForegroundActionProposal.Planned((BehaviorInvocation) this.plan.entry(entryIndex),
-                ExecutionOrigin.PLANNED_GAP_FILLING, new GapFillingOccurrence(this, this.heldPickId));
+                ExecutionOrigin.PLANNED_GAP_FILLING, new GapFillingOccurrence(this, this.heldPickId), this.installationSerial);
         return this.heldPick;
     }
 
@@ -201,7 +208,7 @@ final class GapFillingProgress {
     }
 
     private void advanceCycle() {
-        if (this.plan.mode() == GapFillingPlan.Mode.REPEAT_SEQUENCE) {
+        if (this.plan.mode() == AgendaGapFillingMode.REPEAT_SEQUENCE) {
             this.cycleIndex = (this.cycleIndex + 1) % this.plan.entryCount();
         }
     }

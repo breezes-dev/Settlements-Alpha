@@ -30,7 +30,7 @@ import dev.breezes.settlements.domain.ai.planning.AgendaGapFilling.AmbientFillin
 import dev.breezes.settlements.domain.ai.planning.AgendaGapFilling.RepeatSequenceFilling;
 import dev.breezes.settlements.domain.ai.planning.AgendaGapFilling.WeightedFillingChoice;
 import dev.breezes.settlements.domain.ai.planning.AgendaGapFilling.WeightedRandomFilling;
-import dev.breezes.settlements.domain.ai.planning.DayPlanActivityContext;
+import dev.breezes.settlements.domain.ai.planning.BackgroundActivity;
 import dev.breezes.settlements.domain.ai.planning.DaySleepSchedule;
 import dev.breezes.settlements.domain.ai.planning.PlanAuthor;
 import dev.breezes.settlements.domain.ai.planning.PlanningBundle;
@@ -362,7 +362,7 @@ class PlanningWireContractTest {
                 Map.entry("situationalTier", constantNames(SituationalTier.class)),
                 Map.entry("result", constantNames(PlanningOutcomeResult.class)),
                 Map.entry("mode", Set.of("AMBIENT", "REPEAT_SEQUENCE", "WEIGHTED_RANDOM")),
-                Map.entry("intention", constantNames(DayPlanActivityContext.class)),
+                Map.entry("intention", constantNames(BackgroundActivity.class)),
                 Map.entry("reasonCode", constantNames(InferenceFailureReasonCode.class)));
     }
 
@@ -417,19 +417,19 @@ class PlanningWireContractTest {
                                         new WeightedFillingChoice(40, behavior(BehaviorKey.FISHING)),
                                         new WeightedFillingChoice(10, ambient(60)))))
                                 .maxLatenessMinutes(45)
-                                .backgroundIntention(DayPlanActivityContext.WORK)
+                                .backgroundIntention(BackgroundActivity.WORK)
                                 .build(),
                         blockAt(TimeOfDay.AT_12_00)
                                 .action(behavior(BehaviorKey.EAT_FOOD))
                                 .gapFilling(new RepeatSequenceFilling(List.of(behavior(BehaviorKey.FISHING), ambient(30))))
-                                .backgroundIntention(DayPlanActivityContext.REST)
+                                .backgroundIntention(BackgroundActivity.REST)
                                 .build(),
                         blockAt(TimeOfDay.AT_17_00)
                                 .action(behavior(BehaviorKey.CHART_RAIDERS, "Raiders were seen nearby."))
-                                .backgroundIntention(DayPlanActivityContext.MEET)
+                                .backgroundIntention(BackgroundActivity.MEET)
                                 .build(),
                         blockAt(TimeOfDay.AT_19_30)
-                                .backgroundIntention(DayPlanActivityContext.IDLE)
+                                .backgroundIntention(BackgroundActivity.IDLE)
                                 .build()),
                 List.of(
                         new BehaviorInvocation(BehaviorKey.PET_ANIMAL, "Cats and dogs are good company.",
@@ -571,7 +571,7 @@ class PlanningWireContractTest {
                 farmerBundle(
                         List.of(blockAt(TimeOfDay.AT_08_00)
                                 .maxLatenessMinutes(30)
-                                .backgroundIntention(DayPlanActivityContext.WORK)
+                                .backgroundIntention(BackgroundActivity.WORK)
                                 .build()),
                         List.of()),
                 recovery(Kind.BLOCK_CONTENTS_REPLACED_WITH_AMBIENT, "/plan/agenda/0")));
@@ -579,7 +579,7 @@ class PlanningWireContractTest {
                 farmerBundle(
                         List.of(blockAt(TimeOfDay.AT_08_00)
                                 .maxLatenessMinutes(45)
-                                .backgroundIntention(DayPlanActivityContext.WORK)
+                                .backgroundIntention(BackgroundActivity.WORK)
                                 .build()),
                         List.of()),
                 recovery(Kind.BLOCK_CONTENTS_REPLACED_WITH_AMBIENT, "/plan/agenda/0")));
@@ -817,7 +817,7 @@ class PlanningWireContractTest {
                 farmerBundle(
                         List.of(blockAt(TimeOfDay.AT_08_00)
                                 .maxLatenessMinutes(45)
-                                .backgroundIntention(DayPlanActivityContext.WORK)
+                                .backgroundIntention(BackgroundActivity.WORK)
                                 .build()),
                         List.of()),
                 recovery(Kind.BLOCK_CONTENTS_REPLACED_WITH_AMBIENT, "/plan/agenda/0"));

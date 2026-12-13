@@ -29,26 +29,26 @@ public final class PlannedBehaviorSource {
     }
 
     /**
-     * Advances the villager's block windows and pauses to the given moments and publishes the outcomes of behaviors
-     * whose start windows have ended. Updates progress even when the activity excludes planned work or civil time
-     * has not advanced.
+     * Advances the villager's block windows and pauses to the supplied simulation and civil times. Publishes queued
+     * endings of block actions whose start windows expired. Updates progress even when the activity excludes planned
+     * work or civil time has not advanced.
      *
      * @param activityReactive whether the villager's current activity responds to danger, a raid, or a bell
      */
-    public void advanceAgendaAndPublishExpiredOutcomes(@Nonnull BaseVillager villager,
-                                                       long gameTime,
-                                                       long dayTime,
-                                                       boolean activityReactive) {
+    public void advanceAgendaAndPublishExpiredActions(@Nonnull BaseVillager villager,
+                                                      long gameTime,
+                                                      long dayTime,
+                                                      boolean activityReactive) {
         IVillagerBrain brain = villager.getSettlementsBrain();
         AgendaExecutionState agenda = brain.agendaExecution();
         agenda.advanceBlocksAndPauses(gameTime, dayTime, originOf(brain.foregroundExecution().installedRun()),
                 brain.foregroundExecution().lastEndedRun(), activityReactive);
-        this.executor.publishOutcomes(villager, agenda.takeExpiredOutcomes());
+        this.executor.publishEndedActions(villager, agenda.takeExpiredActions());
     }
 
     /**
      * Returns whether the current block has a pending action whose window has begun and the current activity
-     * admits planned work. The action remains due during selection breaks. Call after {@link #advanceAgendaAndPublishExpiredOutcomes}.
+     * admits planned work. The action remains due during selection breaks. Requires agenda progress through dayTime.
      *
      * @param activityAdmitsPlanned whether the villager's current activity admits planned work
      */
@@ -57,8 +57,8 @@ public final class PlannedBehaviorSource {
     }
 
     /**
-     * Returns the next eligible planned proposal, or null when none is available. The villager must have no foreground
-     * run installed. Call after {@link #advanceAgendaAndPublishExpiredOutcomes}.
+     * The next eligible planned proposal, or null when none is available. Requires agenda progress through the supplied
+     * times and no installed foreground run.
      *
      * @param activityAdmitsPlanned whether the villager's current activity admits planned work
      */

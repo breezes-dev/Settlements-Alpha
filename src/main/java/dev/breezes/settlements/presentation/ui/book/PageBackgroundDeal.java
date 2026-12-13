@@ -64,8 +64,8 @@ public final class PageBackgroundDeal {
     }
 
     /**
-     * Draws a background over the whole page. A left page draws it mirrored, so its gutter shading lies along that
-     * page's gutter.
+     * Draws a background over the whole page as the canvas's ground. A left page draws it mirrored, so its gutter
+     * shading lies along that page's gutter.
      *
      * @param backgroundTexture a background as the deal deals it
      * @param side              which side of the gutter the page lies on
@@ -73,12 +73,7 @@ public final class PageBackgroundDeal {
     public static void drawBackground(@Nonnull PageCanvas canvas,
                                       @Nonnull ResourceLocation backgroundTexture,
                                       @Nonnull PageSide side) {
-        // A negative u width samples the texture leftward from its right edge, mirroring the paper texel for texel
-        boolean mirrored = side == PageSide.LEFT;
-        float u = mirrored ? BookPage.WIDTH : 0.0F;
-        int uWidth = mirrored ? -BookPage.WIDTH : BookPage.WIDTH;
-        canvas.blit(backgroundTexture, 0, 0, BookPage.WIDTH, BookPage.HEIGHT, u, 0.0F, uWidth, BookPage.HEIGHT,
-                BookPage.WIDTH, BookPage.HEIGHT);
+        canvas.drawGround(backgroundTexture, side == PageSide.LEFT);
     }
 
 }

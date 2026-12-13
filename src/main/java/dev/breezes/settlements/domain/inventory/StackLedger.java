@@ -4,6 +4,7 @@ import dev.breezes.settlements.domain.economy.catalog.ItemMatch;
 import dev.breezes.settlements.domain.economy.catalog.ItemMatches;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenCustomHashMap;
+import lombok.Getter;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemStackLinkedSet;
@@ -25,6 +26,9 @@ public class StackLedger implements IVillagerBackpack {
     private final Object2IntOpenCustomHashMap<ItemStack> counts =
             new Object2IntOpenCustomHashMap<>(ItemStackLinkedSet.TYPE_AND_TAG);
 
+    @Getter
+    private int version;
+
     @Override
     public void add(@Nonnull ItemStack stack) {
         if (stack.isEmpty() || stack.getCount() <= 0) {
@@ -32,11 +36,16 @@ public class StackLedger implements IVillagerBackpack {
         }
 
         this.counts.addTo(stack.copyWithCount(1), stack.getCount());
+        this.version++;
     }
 
     @Override
     public void clear() {
+        if (this.counts.isEmpty()) {
+            return;
+        }
         this.counts.clear();
+        this.version++;
     }
 
     @Override
@@ -188,6 +197,9 @@ public class StackLedger implements IVillagerBackpack {
             } else {
                 this.counts.put(key, newCount);
             }
+        }
+        if (remaining < amount) {
+            this.version++;
         }
         return amount - remaining;
     }

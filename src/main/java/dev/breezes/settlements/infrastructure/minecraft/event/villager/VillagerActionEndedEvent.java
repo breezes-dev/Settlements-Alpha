@@ -1,6 +1,6 @@
 package dev.breezes.settlements.infrastructure.minecraft.event.villager;
 
-import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
+import dev.breezes.settlements.domain.ai.execution.EndedAction;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import lombok.Getter;
 import net.neoforged.bus.api.Event;
@@ -15,11 +15,11 @@ import javax.annotation.Nonnull;
 public final class VillagerActionEndedEvent extends Event {
 
     private final BaseVillager villager;
-    private final ExecutionOutcome outcome;
+    private final EndedAction endedAction;
 
-    public VillagerActionEndedEvent(@Nonnull BaseVillager villager, @Nonnull ExecutionOutcome outcome) {
+    public VillagerActionEndedEvent(@Nonnull BaseVillager villager, @Nonnull EndedAction endedAction) {
         this.villager = villager;
-        this.outcome = outcome;
+        this.endedAction = endedAction;
     }
 
 }

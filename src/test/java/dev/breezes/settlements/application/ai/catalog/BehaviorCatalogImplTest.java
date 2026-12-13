@@ -6,6 +6,7 @@ import dev.breezes.settlements.domain.ai.catalog.BehaviorKey;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorPlanningMetadata;
 import dev.breezes.settlements.domain.ai.planning.invocation.AmbientInvocation;
 import dev.breezes.settlements.domain.time.GameTicks;
+import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -46,7 +47,10 @@ class BehaviorCatalogImplTest {
                 .build();
         return BehaviorCatalogEntry.builder()
                 .descriptor(descriptor)
-                .displayInfo(BehaviorDisplayMetadata.builder().displayNameKey(key.displayNameKey()).build())
+                .displayInfo(BehaviorDisplayMetadata.builder()
+                        .displayNameKey(key.displayNameKey())
+                        .iconItemId(ResourceLocation.withDefaultNamespace("stick"))
+                        .build())
                 .factory(request -> {
                     throw new UnsupportedOperationException("Behaviors are not created in this test");
                 })

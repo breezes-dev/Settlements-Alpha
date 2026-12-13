@@ -4,7 +4,8 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * The kind of producer that authored a villager's plan.
+ * The kind of producer that authored a villager's plan. Day wire values are the constants' ordinals, so adding,
+ * removing, or reordering constants changes the format.
  */
 @AllArgsConstructor
 @Getter

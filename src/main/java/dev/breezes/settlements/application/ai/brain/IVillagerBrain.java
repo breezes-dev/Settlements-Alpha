@@ -9,6 +9,7 @@ import dev.breezes.settlements.application.ai.situational.SituationalProbeClocks
 import dev.breezes.settlements.application.ai.threat.IThreatResponse;
 import dev.breezes.settlements.domain.ai.brain.IBrain;
 import dev.breezes.settlements.domain.ai.execution.ExecutionFeedbackLog;
+import dev.breezes.settlements.domain.ai.execution.VillagerDayRecord;
 
 /**
  * A villager's brain: the shared brain contract plus the cognition only villagers have.
@@ -21,6 +22,11 @@ public interface IVillagerBrain extends IBrain {
      * Returns the villager's foreground execution state.
      */
     ForegroundActionExecutionState foregroundExecution();
+
+    /**
+     * The villager's activity arbiter. Server thread only.
+     */
+    ActivityArbiter activity();
 
     /**
      * Returns the villager's agenda execution state.
@@ -51,5 +57,10 @@ public interface IVillagerBrain extends IBrain {
      * Returns the log of the villager's recent execution outcomes.
      */
     ExecutionFeedbackLog executionFeedback();
+
+    /**
+     * The day record owned by this brain.
+     */
+    VillagerDayRecord dayRecord();
 
 }

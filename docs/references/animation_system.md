@@ -459,8 +459,7 @@ decided clip by clip, as [Animation Import](animation_import_blockbench.md) desc
 | World render | Advance if the sample key is new; otherwise reuse the snapshot |
 | Repeat render at the same key, such as a shader mod's shadow pass | Reuse the snapshot |
 | Outline pass, marked by `SupplementaryEntityPass` (**P8**) | The same rule as a world render; the mark only suppresses decoration, such as speech bubbles |
-| Stats preview | Observational: evaluated into the renderer's own snapshot with the followers settled on the preview's observation, advancing and committing nothing; its attachments read that snapshot |
-| Render that is not a live sample, such as another mod's inventory preview of a live villager | Observational, as the stats preview |
+| Render that is not a live sample, such as another mod's inventory preview of a live villager | Observational: evaluated into the renderer's own snapshot with the followers settled on the preview's observation, advancing and committing nothing; its attachments read that snapshot |
 | Render with no client session, such as another mod's out-of-world preview | The look through a head trail settled on it and the unhappy shake alone, through [StatelessVillagerAnimator](../../src/main/java/dev/breezes/settlements/domain/animation/StatelessVillagerAnimator.java); arms crossed and carried props hidden |
 
 The outline pass runs after the frame's own entity pass, so within a frame it never comes first. It can come alone: it
@@ -473,10 +472,8 @@ tick of one, which reads as a newer sample. Every villager render made while
 [ObservationalVillagerRenderFlag](../../src/main/java/dev/breezes/settlements/infrastructure/rendering/animation/ObservationalVillagerRenderFlag.java)
 is raised evaluates without committing. The renderer raises it around any render that is not a live sample, by
 [VillagerAnimator.isLiveSample](../../src/main/java/dev/breezes/settlements/domain/animation/VillagerAnimator.java),
-which catches another mod's preview. Under a tick freeze a live render also samples at a whole tick, so the stats
-preview, whose key would then equal the live one, raises the flag around vanilla's inventory render itself. The flag
-needs no copy of vanilla's inventory-render code and carries over to later render APIs, which marking the buffer source
-would not.
+which catches another mod's preview. The flag needs no copy of vanilla's inventory-render code and carries over to
+later render APIs, which marking the buffer source would not.
 
 ### Motion replay and action lifetime
 
@@ -860,12 +857,11 @@ Run the full suite before handoff:
 ```
 
 Visual verification is still required for authored motion, socket placement, clipping, Euler rotation behavior,
-head-worn items, the stats preview, the outline pass, and transitions involving geometry visibility. Check the head
-trail, the nose lag, and the brow reaction on sharp turns, on riding and upside-down villagers, and on waking; the brow
-under each gait and under actions that hold the head; a group of villagers for brows that move together; the pupils at
-rest, under the wide-eyed gaits, through an idle animation's blend, and under work expressions; and the gaze leading
-sharp turns and recentering, carrying the look under actions that hold the head, on upside-down villagers, and in the
-stats preview.
+head-worn items, the outline pass, and transitions involving geometry visibility. Check the head trail, the nose lag,
+and the brow reaction on sharp turns, on riding and upside-down villagers, and on waking; the brow under each gait and
+under actions that hold the head; a group of villagers for brows that move together; the pupils at rest, under the
+wide-eyed gaits, through an idle animation's blend, and under work expressions; and the gaze leading sharp turns and
+recentering, carrying the look under actions that hold the head, and on upside-down villagers.
 
 Check a street of villagers at nightfall and dawn for staggered lantern gestures and pops at their peaks, rain for the
 umbrella swap and return, and daytime rain ending for a return that stays hidden. Exercise work motions, shown hand

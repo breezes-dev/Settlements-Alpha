@@ -3,18 +3,19 @@ package dev.breezes.settlements.application.ai.agenda;
 import dev.breezes.settlements.application.ai.execution.EndedForegroundRun;
 import dev.breezes.settlements.application.ai.execution.ForegroundActionProposal;
 import dev.breezes.settlements.domain.ai.catalog.IBehaviorCatalog;
+import dev.breezes.settlements.domain.ai.execution.EndedAction;
 import dev.breezes.settlements.domain.ai.execution.ExecutionEndingReason;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOrigin;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
 import dev.breezes.settlements.domain.ai.execution.StartWindowExpiryCause;
-import dev.breezes.settlements.domain.ai.planning.AgendaBlock;
-import dev.breezes.settlements.domain.ai.planning.DayPlanActivityContext;
+import dev.breezes.settlements.domain.ai.planning.BackgroundActivity;
 import dev.breezes.settlements.domain.ai.planning.PlanningBundle;
 import dev.breezes.settlements.domain.ai.planning.invocation.BehaviorInvocation;
 import dev.breezes.settlements.domain.ai.schedule.BackgroundActivityRhythm;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.CivilDateTime;
 import dev.breezes.settlements.domain.world.WorldCalendar;
+import lombok.Getter;
 import org.apache.commons.lang3.Validate;
 
 import javax.annotation.Nonnull;
@@ -34,11 +35,20 @@ import java.util.Random;
  */
 public final class AgendaExecutionState {
 
-    private final List<ExecutionOutcome> expiredOutcomes = new ArrayList<>();
+    private final List<EndedAction> expiredActions = new ArrayList<>();
     private final Random random;
 
+    /**
+     * The installed agenda, or null before the first installation.
+     */
+    @Getter
     @Nullable
-    private InstalledAgenda agenda;
+    private InstalledAgenda installedAgenda;
+
+    /**
+     * Counter used to issue installation serials. Zero before the first serial is issued.
+     */
+    private int installationSerial;
 
     /**
      * Creates execution state with no installed agenda.
@@ -51,9 +61,9 @@ public final class AgendaExecutionState {
     }
 
     /**
-     * Installs the bundle's agenda with fresh progress, replacing any installed agenda. Blocks whose end is at or
-     * before dayTime are skipped without expiry outcomes. A block whose start window contains dayTime becomes
-     * current immediately. Previously accumulated expiry outcomes are retained.
+     * Installs the bundle's agenda with fresh progress, replacing any installed agenda. Skips blocks ending at or
+     * before dayTime without queuing their actions as expired. A block whose start window contains dayTime becomes
+     * current immediately. Retains any actions already queued by start-window expiry.
      * <p>
      * Gap-filling fit checks use duration estimates captured from the catalog at installation. Behaviors without a
      * catalog descriptor have no minimum fit requirement.
@@ -80,15 +90,17 @@ public final class AgendaExecutionState {
                 "Background rhythm wake %d and bedtime %d must match the bundle's exact wake and bedtime",
                 rhythm.wakeCivil(), rhythm.bedtimeCivil());
 
-        InstalledAgenda installed = new InstalledAgenda(bundle, catalog, rhythm, minimumBreak, dayTime);
-        this.agenda = installed;
+        InstalledAgenda installed = new InstalledAgenda(bundle, catalog, rhythm, minimumBreak, dayTime,
+                ++this.installationSerial);
+        this.installedAgenda = installed;
         this.activateBlockHoldingNow(installed, gameTime, dayTime);
     }
 
     /**
-     * Updates block progress and ambient-pause completion for the supplied simulation and civil times. Records one
-     * start-window expiry outcome for each resolved block with an unstarted action. A block resolves at its end even
-     * if it never became current; all unresolved blocks end by the exact bedtime. Does not stop foreground behaviors.
+     * Updates block progress and ambient-pause completion for the supplied simulation and civil times. Records an
+     * expiry outcome and queues an ended action for each resolved block with an unstarted action. A block resolves at
+     * its end even if it never became current. All unresolved blocks end by the exact bedtime. Does not stop
+     * foreground behaviors.
      * <p>
      * Does nothing when no agenda is installed. An advance at or past the exact bedtime ends the day for
      * {@link #hasAdvancedToBedtime}.
@@ -104,30 +116,30 @@ public final class AgendaExecutionState {
                                        @Nullable ExecutionOrigin installedRunOrigin,
                                        @Nullable EndedForegroundRun lastEndedRun,
                                        boolean activityReactive) {
-        InstalledAgenda installed = this.agenda;
+        InstalledAgenda installed = this.installedAgenda;
         if (installed == null) {
             return;
         }
 
-        BlockProgress currentBlock = installed.currentBlock;
+        BlockProgress currentBlock = installed.getCurrentBlock();
         if (currentBlock != null) {
             currentBlock.getGapFilling().endElapsedAmbientPause(gameTime);
         }
 
-        while (installed.firstUnresolvedBlock < installed.blockCount) {
-            int blockIndex = installed.firstUnresolvedBlock;
-            BlockProgress activeBlock = installed.currentBlock;
+        while (installed.getFirstUnresolvedBlockIndex() < installed.getBlockCount()) {
+            int blockIndex = installed.getFirstUnresolvedBlockIndex();
+            BlockProgress activeBlock = installed.getCurrentBlock();
             if (activeBlock != null) {
-                if (dayTime < installed.blockEndDayTimes[blockIndex]) {
+                if (dayTime < installed.windowEndDayTime(blockIndex)) {
                     return;
                 }
 
-                this.expireCurrentBlock(activeBlock, gameTime, dayTime, installedRunOrigin, lastEndedRun, activityReactive);
-                installed.currentBlock = null;
-                installed.firstUnresolvedBlock++;
-            } else if (dayTime >= installed.blockEndDayTimes[blockIndex]) {
+                this.expireCurrentBlock(installed, blockIndex, activeBlock, gameTime, dayTime, installedRunOrigin,
+                        lastEndedRun, activityReactive);
+                installed.resolveFirstUnresolvedBlock();
+            } else if (dayTime >= installed.windowEndDayTime(blockIndex)) {
                 this.expireBlockThatNeverBecameCurrent(installed, blockIndex, dayTime);
-                installed.firstUnresolvedBlock++;
+                installed.resolveFirstUnresolvedBlock();
             } else {
                 this.activateBlockHoldingNow(installed, gameTime, dayTime);
                 return;
@@ -135,8 +147,8 @@ public final class AgendaExecutionState {
         }
 
         // Every block ends by the bedtime, so no early return above happens at or past it: every block has resolved
-        if (dayTime >= installed.bedtimeDayTime) {
-            installed.advancedToBedtime = true;
+        if (dayTime >= installed.getBedtimeDayTime()) {
+            installed.markAdvancedToBedtime();
         }
     }
 
@@ -166,12 +178,12 @@ public final class AgendaExecutionState {
                                                          @Nullable ExecutionOrigin installedRunOrigin,
                                                          @Nullable EndedForegroundRun lastEndedRun,
                                                          boolean activityAdmitsPlanned) {
-        InstalledAgenda installed = this.agenda;
+        InstalledAgenda installed = this.installedAgenda;
         if (installed == null) {
             return null;
         }
 
-        BlockProgress currentBlock = installed.currentBlock;
+        BlockProgress currentBlock = installed.getCurrentBlock();
         if (currentBlock == null || installedRunOrigin != null || !activityAdmitsPlanned
                 || installed.isBeforeCurrentBlockWindow(dayTime)) {
             return null;
@@ -201,25 +213,26 @@ public final class AgendaExecutionState {
      * @param activityAdmitsPlanned whether the villager's current activity admits planned work
      */
     public boolean isBlockActionDue(long dayTime, boolean activityAdmitsPlanned) {
-        InstalledAgenda installed = this.agenda;
+        InstalledAgenda installed = this.installedAgenda;
         if (installed == null || !activityAdmitsPlanned || installed.isBeforeCurrentBlockWindow(dayTime)) {
             return false;
         }
 
-        BlockProgress currentBlock = installed.currentBlock;
+        BlockProgress currentBlock = installed.getCurrentBlock();
         return currentBlock != null && currentBlock.isActionPending();
     }
 
     /**
-     * Removes and returns accumulated start-window expiry outcomes as an immutable list, in expiry order.
+     * Removes queued actions whose start windows expired. Returns an immutable list in expiry order, empty when
+     * nothing was queued.
      */
-    public List<ExecutionOutcome> takeExpiredOutcomes() {
-        if (this.expiredOutcomes.isEmpty()) {
+    public List<EndedAction> takeExpiredActions() {
+        if (this.expiredActions.isEmpty()) {
             return List.of();
         }
 
-        List<ExecutionOutcome> taken = List.copyOf(this.expiredOutcomes);
-        this.expiredOutcomes.clear();
+        List<EndedAction> taken = List.copyOf(this.expiredActions);
+        this.expiredActions.clear();
         return taken;
     }
 
@@ -227,7 +240,7 @@ public final class AgendaExecutionState {
      * Returns whether an agenda is installed.
      */
     public boolean hasInstalledAgenda() {
-        return this.agenda != null;
+        return this.installedAgenda != null;
     }
 
     /**
@@ -239,8 +252,8 @@ public final class AgendaExecutionState {
      * @param dayTime civil time, in world day-time ticks
      */
     public boolean isWithinWakingWindow(long dayTime) {
-        InstalledAgenda installed = this.agenda;
-        return installed != null && dayTime >= installed.wakeDayTime && dayTime < installed.bedtimeDayTime;
+        InstalledAgenda installed = this.installedAgenda;
+        return installed != null && dayTime >= installed.getWakeDayTime() && dayTime < installed.getBedtimeDayTime();
     }
 
     /**
@@ -256,18 +269,18 @@ public final class AgendaExecutionState {
      * @param dayTime civil time within the waking window, in world day-time ticks
      */
     @Nullable
-    public DayPlanActivityContext backgroundContextAt(long dayTime) {
-        InstalledAgenda installed = this.agenda;
+    public BackgroundActivity backgroundActivityAt(long dayTime) {
+        InstalledAgenda installed = this.installedAgenda;
         if (installed == null) {
             return null;
         }
 
-        int nextBlockIndex = installed.firstAnchorAfter(dayTime);
-        int containingBlockIndex = (nextBlockIndex < 0 ? installed.blockCount : nextBlockIndex) - 1;
-        DayPlanActivityContext intention = containingBlockIndex < 0 ? null : installed.backgroundIntentions[containingBlockIndex];
+        int nextBlockIndex = installed.firstBlockIndexAnchoredAfter(dayTime);
+        int containingBlockIndex = (nextBlockIndex < 0 ? installed.getBlockCount() : nextBlockIndex) - 1;
+        BackgroundActivity intention = containingBlockIndex < 0 ? null : installed.backgroundIntention(containingBlockIndex);
         return intention != null
                 ? intention
-                : installed.rhythm.contextAt(WorldCalendar.civilOffsetWithin(installed.calendarDay, dayTime));
+                : installed.getRhythm().activityAt(WorldCalendar.civilOffsetWithin(installed.getCalendarDay(), dayTime));
     }
 
     /**
@@ -275,8 +288,8 @@ public final class AgendaExecutionState {
      * the next installation. Allocates nothing.
      */
     public boolean hasAdvancedToBedtime() {
-        InstalledAgenda installed = this.agenda;
-        return installed != null && installed.advancedToBedtime;
+        InstalledAgenda installed = this.installedAgenda;
+        return installed != null && installed.isAdvancedToBedtime();
     }
 
     /**
@@ -290,22 +303,22 @@ public final class AgendaExecutionState {
      */
     @Nullable
     public CivilDateTime ordinaryRunCapStartingAt(long startDayTime) {
-        InstalledAgenda installed = this.agenda;
+        InstalledAgenda installed = this.installedAgenda;
         if (installed == null) {
             return null;
         }
         // Anchors after bedtime must not impose an already-expired cap on work started at night
-        if (startDayTime >= installed.bedtimeDayTime) {
+        if (startDayTime >= installed.getBedtimeDayTime()) {
             return null;
         }
 
-        int blockIndex = installed.firstLimitingBlockAfter(startDayTime);
+        int blockIndex = installed.firstLimitingBlockIndexAfter(startDayTime);
         if (blockIndex < 0) {
-            return new CivilDateTime(installed.bedtimeDayTime);
+            return new CivilDateTime(installed.getBedtimeDayTime());
         }
 
-        long anchorCap = installed.bundle.ordinaryRunCapAtAnchor(blockIndex).dayTime();
-        return new CivilDateTime(Math.max(anchorCap, installed.windowStartDayTimes[blockIndex]));
+        long anchorCap = installed.getBundle().ordinaryRunCapAtAnchor(blockIndex).dayTime();
+        return new CivilDateTime(Math.max(anchorCap, installed.windowStartDayTime(blockIndex)));
     }
 
     /**
@@ -318,64 +331,75 @@ public final class AgendaExecutionState {
      * @param estimatedTicks the work's estimated duration, in ticks
      */
     public boolean fitsBeforeNextLimit(long dayTime, long estimatedTicks) {
-        InstalledAgenda installed = this.agenda;
-        if (installed == null || dayTime >= installed.bedtimeDayTime) {
+        InstalledAgenda installed = this.installedAgenda;
+        if (installed == null || dayTime >= installed.getBedtimeDayTime()) {
             return true;
         }
 
-        int blockIndex = installed.firstLimitingBlockAfter(dayTime);
-        long limit = blockIndex >= 0 ? installed.windowStartDayTimes[blockIndex] : installed.bedtimeDayTime;
+        int blockIndex = installed.firstLimitingBlockIndexAfter(dayTime);
+        long limit = blockIndex >= 0 ? installed.windowStartDayTime(blockIndex) : installed.getBedtimeDayTime();
         return dayTime + estimatedTicks <= limit;
     }
 
     private void activateBlockHoldingNow(InstalledAgenda installed, long gameTime, long dayTime) {
-        int blockIndex = installed.firstUnresolvedBlock;
-        if (blockIndex >= installed.blockCount) {
+        int blockIndex = installed.getFirstUnresolvedBlockIndex();
+        if (blockIndex >= installed.getBlockCount()) {
             return;
         }
 
-        boolean windowHoldsNow = installed.windowStartDayTimes[blockIndex] <= dayTime
-                && dayTime < installed.blockEndDayTimes[blockIndex];
+        boolean windowHoldsNow = installed.windowStartDayTime(blockIndex) <= dayTime
+                && dayTime < installed.windowEndDayTime(blockIndex);
         if (windowHoldsNow) {
-            AgendaBlock block = installed.bundle.agenda().get(blockIndex);
-            installed.currentBlock = new BlockProgress(block.action(), gameTime,
-                    installed.gapFillingPlans[blockIndex], installed.blockEndDayTimes[blockIndex], installed.minimumBreak, this.random);
+            installed.activateBlock(new BlockProgress(installed, blockIndex, gameTime, this.random));
         }
     }
 
-    private void expireCurrentBlock(BlockProgress block,
+    private void expireCurrentBlock(InstalledAgenda installed,
+                                    int blockIndex,
+                                    BlockProgress block,
                                     long gameTime,
                                     long dayTime,
                                     @Nullable ExecutionOrigin installedRunOrigin,
                                     @Nullable EndedForegroundRun lastEndedRun,
                                     boolean activityReactive) {
-        BehaviorInvocation unstartedAction = block.endBlock();
+        BehaviorInvocation unstartedAction = block.closeStartWindow();
         if (unstartedAction != null) {
             StartWindowExpiryCause cause = expiryCauseFor(block, gameTime, installedRunOrigin, lastEndedRun, activityReactive);
-            this.expiredOutcomes.add(startWindowExpiredOutcome(unstartedAction, new CivilDateTime(dayTime), cause));
+            this.expireBlockAction(installed, blockIndex, unstartedAction, dayTime, cause);
         }
     }
 
     private void expireBlockThatNeverBecameCurrent(InstalledAgenda installed, int blockIndex, long dayTime) {
-        StartWindowExpiryCause cause = installed.windowStartDayTimes[blockIndex] < installed.blockEndDayTimes[blockIndex]
+        StartWindowExpiryCause cause = installed.windowStartDayTime(blockIndex) < installed.windowEndDayTime(blockIndex)
                 ? StartWindowExpiryCause.CLOCK_ADVANCED_PAST_BLOCK
                 : StartWindowExpiryCause.OUTSIDE_WAKING_WINDOW;
-        BehaviorInvocation action = installed.bundle.agenda().get(blockIndex).action();
+        BehaviorInvocation action = installed.getBundle().agenda().get(blockIndex).action();
         if (action != null) {
-            this.expiredOutcomes.add(startWindowExpiredOutcome(action, new CivilDateTime(dayTime), cause));
+            this.expireBlockAction(installed, blockIndex, action, dayTime, cause);
         }
     }
 
-    private static ExecutionOutcome startWindowExpiredOutcome(BehaviorInvocation invocation,
-                                                              CivilDateTime endedAt,
-                                                              StartWindowExpiryCause cause) {
-        return ExecutionOutcome.builder()
-                .behaviorKey(invocation.behaviorKey())
+    /**
+     * Ends the block's unstarted action and queues its ending with the same outcome recorded for the block.
+     */
+    private void expireBlockAction(InstalledAgenda installed,
+                                   int blockIndex,
+                                   BehaviorInvocation action,
+                                   long dayTime,
+                                   StartWindowExpiryCause cause) {
+        ExecutionOutcome outcome = ExecutionOutcome.builder()
+                .behaviorKey(action.behaviorKey())
                 .origin(ExecutionOrigin.PLANNED_BLOCK_ACTION)
-                .endedAt(endedAt)
+                .endedAt(new CivilDateTime(dayTime))
                 .endingReason(ExecutionEndingReason.START_WINDOW_EXPIRED)
                 .startWindowExpiryCause(cause)
                 .build();
+        installed.recordActionEnded(blockIndex, outcome);
+        this.expiredActions.add(EndedAction.builder()
+                .outcome(outcome)
+                .reason(action.reason())
+                .installationSerial(installed.getInstallationSerial())
+                .build());
     }
 
     private static StartWindowExpiryCause expiryCauseFor(BlockProgress block,
@@ -399,103 +423,6 @@ public final class AgendaExecutionState {
 
         // A blocker may have cleared by observation time, but an expiry still requires a cause
         return StartWindowExpiryCause.EARLIER_PLANNED_WORK;
-    }
-
-    /**
-     * Installed plan and execution progress. A current block, when present, is the first unresolved block.
-     */
-    private static final class InstalledAgenda {
-
-        private final PlanningBundle bundle;
-        private final BackgroundActivityRhythm rhythm;
-        private final long calendarDay;
-        private final int blockCount;
-        private final long[] anchorDayTimes;
-        private final long[] windowStartDayTimes;
-        private final long[] blockEndDayTimes;
-        private final GapFillingPlan[] gapFillingPlans;
-        private final DayPlanActivityContext[] backgroundIntentions;
-        private final long wakeDayTime;
-        private final long bedtimeDayTime;
-        private final ClockTicks minimumBreak;
-
-        /**
-         * Index of the first unresolved block, or blockCount when all blocks are resolved.
-         */
-        private int firstUnresolvedBlock;
-        @Nullable
-        private BlockProgress currentBlock;
-        private boolean advancedToBedtime;
-
-        private InstalledAgenda(PlanningBundle bundle,
-                                IBehaviorCatalog catalog,
-                                BackgroundActivityRhythm rhythm,
-                                ClockTicks minimumBreak,
-                                long installDayTime) {
-            this.bundle = bundle;
-            this.rhythm = rhythm;
-            this.minimumBreak = minimumBreak;
-            this.calendarDay = bundle.calendarDay();
-            this.blockCount = bundle.agenda().size();
-            this.anchorDayTimes = new long[this.blockCount];
-            this.windowStartDayTimes = new long[this.blockCount];
-            this.blockEndDayTimes = new long[this.blockCount];
-            this.gapFillingPlans = new GapFillingPlan[this.blockCount];
-            this.backgroundIntentions = new DayPlanActivityContext[this.blockCount];
-            this.bedtimeDayTime = bundle.datedBedtime().dayTime();
-            this.wakeDayTime = bundle.datedWake().dayTime();
-            for (int blockIndex = 0; blockIndex < this.blockCount; blockIndex++) {
-                long anchor = bundle.datedAnchor(blockIndex).dayTime();
-                long blockEnd = bundle.blockEnd(blockIndex).dayTime();
-                this.anchorDayTimes[blockIndex] = anchor;
-                this.windowStartDayTimes[blockIndex] = Math.max(anchor, this.wakeDayTime);
-                this.blockEndDayTimes[blockIndex] = blockEnd;
-                this.backgroundIntentions[blockIndex] = bundle.agenda().get(blockIndex).backgroundIntention();
-                this.gapFillingPlans[blockIndex] = GapFillingPlan.resolve(bundle.agenda().get(blockIndex).gapFilling(), catalog);
-            }
-            // Bedtime can end a block before its anchor; those blocks are also past when installing at or after bedtime
-            while (this.firstUnresolvedBlock < this.blockCount
-                    && this.blockEndDayTimes[this.firstUnresolvedBlock] <= installDayTime) {
-                this.firstUnresolvedBlock++;
-            }
-        }
-
-        /**
-         * Returns whether the moment precedes the current block's window. Returns false when no block is current.
-         */
-        private boolean isBeforeCurrentBlockWindow(long dayTime) {
-            return this.currentBlock != null && dayTime < this.windowStartDayTimes[this.firstUnresolvedBlock];
-        }
-
-        /**
-         * Returns the index of the first unresolved block whose window begins strictly after the moment and that does
-         * not lie wholly outside the waking window, or -1 when none does.
-         */
-        private int firstLimitingBlockAfter(long dayTime) {
-            for (int blockIndex = this.firstUnresolvedBlock; blockIndex < this.blockCount; blockIndex++) {
-                long windowStart = this.windowStartDayTimes[blockIndex];
-                if (windowStart > dayTime && windowStart < this.blockEndDayTimes[blockIndex]) {
-                    return blockIndex;
-                }
-            }
-
-            return -1;
-        }
-
-        /**
-         * Returns the index of the first block anchored strictly after the moment, over every block, or -1 when none
-         * is.
-         */
-        private int firstAnchorAfter(long dayTime) {
-            for (int blockIndex = 0; blockIndex < this.blockCount; blockIndex++) {
-                if (this.anchorDayTimes[blockIndex] > dayTime) {
-                    return blockIndex;
-                }
-            }
-
-            return -1;
-        }
-
     }
 
 }

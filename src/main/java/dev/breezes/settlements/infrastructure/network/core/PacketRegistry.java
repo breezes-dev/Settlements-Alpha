@@ -8,22 +8,23 @@ import dev.breezes.settlements.infrastructure.network.features.farming.packet.Cl
 import dev.breezes.settlements.infrastructure.network.features.flare.packet.ClientBoundFlarePacket;
 import dev.breezes.settlements.infrastructure.network.features.raid.packet.ClientBoundRaidWaveBeamPacket;
 import dev.breezes.settlements.infrastructure.network.features.schedule.packet.ClientBoundVillageDayTypePacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookBelongingsPacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookSupplyDemandPacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookDayPlanPacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookDayProgressPacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookDayRecordPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookLiveFactsPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookNaturePacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.bubble.packet.ClientBoundBubbleSnapshotPacket;
-import dev.breezes.settlements.infrastructure.network.features.ui.dayplan.packet.ClientBoundDayPlanSnapshotPacket;
-import dev.breezes.settlements.infrastructure.network.features.ui.stats.packet.ClientBoundVillagerDemandSnapshotPacket;
-import dev.breezes.settlements.infrastructure.network.features.ui.stats.packet.ClientBoundVillagerInventorySnapshotPacket;
-import dev.breezes.settlements.infrastructure.network.features.ui.stats.packet.ClientBoundVillagerStatsSnapshotPacket;
-import dev.breezes.settlements.infrastructure.network.features.ui.stats.packet.ClientBoundVillagerTradeCatalogSnapshotPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ClientBoundHeartbeatAckUiPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ClientBoundOpenUiPacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ClientBoundUiOpenRefusedPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ClientBoundUiUnavailablePacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ServerBoundCloseUiPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ServerBoundHeartbeatUiPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ServerBoundOpenUiPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.toss.packet.ClientBoundItemTossPacket;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -37,7 +38,7 @@ public class PacketRegistry {
      * Wire-format compatibility version for Settlements payloads, synced attachments, and synced entity data.
      * Shared payload channels require matching values on the client and server.
      */
-    private static final String NETWORK_VERSION = "9";
+    private static final String NETWORK_VERSION = "15";
 
     public static void bindPacketHandlers(@Nonnull RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(NETWORK_VERSION).optional();
@@ -59,20 +60,21 @@ public class PacketRegistry {
 
         registerClient(registrar, ClientBoundOpenUiPacket.ID, ClientBoundOpenUiPacket.CODEC);
         registerClient(registrar, ClientBoundHeartbeatAckUiPacket.ID, ClientBoundHeartbeatAckUiPacket.CODEC);
+        registerClient(registrar, ClientBoundUiOpenRefusedPacket.ID, ClientBoundUiOpenRefusedPacket.CODEC);
         registerClient(registrar, ClientBoundUiUnavailablePacket.ID, ClientBoundUiUnavailablePacket.CODEC);
-        registerClient(registrar, ClientBoundDayPlanSnapshotPacket.ID, ClientBoundDayPlanSnapshotPacket.CODEC);
 
         registerClient(registrar, ClientBoundVillagerBookLiveFactsPacket.ID, ClientBoundVillagerBookLiveFactsPacket.CODEC);
         registerClient(registrar, ClientBoundVillagerBookNaturePacket.ID, ClientBoundVillagerBookNaturePacket.CODEC);
-        registerClient(registrar, ClientBoundVillagerStatsSnapshotPacket.ID, ClientBoundVillagerStatsSnapshotPacket.CODEC);
-        registerClient(registrar, ClientBoundVillagerInventorySnapshotPacket.ID, ClientBoundVillagerInventorySnapshotPacket.CODEC);
-        registerClient(registrar, ClientBoundVillagerTradeCatalogSnapshotPacket.ID, ClientBoundVillagerTradeCatalogSnapshotPacket.CODEC);
-        registerClient(registrar, ClientBoundVillagerDemandSnapshotPacket.ID, ClientBoundVillagerDemandSnapshotPacket.CODEC);
+        registerClient(registrar, ClientBoundVillagerBookDayPlanPacket.ID, ClientBoundVillagerBookDayPlanPacket.CODEC);
+        registerClient(registrar, ClientBoundVillagerBookDayProgressPacket.ID, ClientBoundVillagerBookDayProgressPacket.CODEC);
+        registerClient(registrar, ClientBoundVillagerBookDayRecordPacket.ID, ClientBoundVillagerBookDayRecordPacket.CODEC);
+        registerClient(registrar, ClientBoundVillagerBookBelongingsPacket.ID, ClientBoundVillagerBookBelongingsPacket.CODEC);
+        registerClient(registrar, ClientBoundVillagerBookSupplyDemandPacket.ID, ClientBoundVillagerBookSupplyDemandPacket.CODEC);
     }
 
     private static <T extends ClientBoundPacket> void registerClient(@Nonnull PayloadRegistrar registrar,
                                                                      @Nonnull CustomPacketPayload.Type<T> packetId,
-                                                                     @Nonnull StreamCodec<FriendlyByteBuf, T> codec) {
+                                                                     @Nonnull StreamCodec<? super RegistryFriendlyByteBuf, T> codec) {
         // The client component may not exist at registration, so resolve the receiver when a packet arrives
         registrar.playToClient(packetId, codec,
                 (packet, context) -> SettlementsDagger.client().clientSidePacketReceiver().onReceivePacket(packet, context));
@@ -80,7 +82,7 @@ public class PacketRegistry {
 
     private static <T extends ServerBoundPacket> void registerServer(@Nonnull PayloadRegistrar registrar,
                                                                      @Nonnull CustomPacketPayload.Type<T> packetId,
-                                                                     @Nonnull StreamCodec<FriendlyByteBuf, T> codec) {
+                                                                     @Nonnull StreamCodec<? super RegistryFriendlyByteBuf, T> codec) {
         // The server component belongs to a world session, so resolve the current receiver when a packet arrives
         registrar.playToServer(packetId, codec,
                 (packet, context) -> SettlementsDagger.serverOrThrow().serverSidePacketReceiver().onReceivePacket(packet, context));

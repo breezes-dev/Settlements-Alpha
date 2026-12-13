@@ -4,11 +4,14 @@ import dev.breezes.settlements.di.ServerScope;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorKey;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorPlanningMetadata;
 import dev.breezes.settlements.domain.ai.catalog.IBehaviorCatalog;
+import dev.breezes.settlements.domain.ai.planning.invocation.BehaviorInvocation;
 import dev.breezes.settlements.domain.ai.planning.invocation.InvocationUse;
 import jakarta.inject.Inject;
+import net.minecraft.world.entity.schedule.Activity;
 import org.apache.commons.lang3.Validate;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +43,26 @@ public final class SituationalIntentionRules {
                     "SITUATIONAL catalog descriptor for %s requires a situational intention rule", descriptor.getKey());
         }
         this.rulesByBehavior = Map.copyOf(byBehavior);
+    }
+
+    /**
+     * An unmodifiable list of admission flags in the supplied intention order. An intention is admitted only when
+     * both its tier and its rule allow the activity. A behavior with no rule yields false.
+     *
+     * @param intentions       non-null intentions in the order to evaluate
+     * @param activity         the activity, or null when none is active
+     * @param activityReactive whether to apply the reactive activity tier restriction
+     */
+    public List<Boolean> admittedDuringActivity(List<BehaviorInvocation> intentions,
+                                                @Nullable Activity activity,
+                                                boolean activityReactive) {
+        List<Boolean> admitted = new ArrayList<>(intentions.size());
+        for (BehaviorInvocation intention : intentions) {
+            IntentionSituationalRule rule = this.rulesByBehavior.get(intention.behaviorKey());
+            admitted.add(rule != null
+                    && SituationalBehaviorSource.isAdmissibleDuring(rule, activity, activityReactive));
+        }
+        return List.copyOf(admitted);
     }
 
     @Nullable

@@ -7,12 +7,12 @@ import lombok.Getter;
 @Getter
 public enum GeneType {
 
-    STRENGTH("STR", "ui.settlements.gene.strength.desc"),
-    CONSTITUTION("CON", "ui.settlements.gene.constitution.desc"),
-    AGILITY("AGI", "ui.settlements.gene.agility.desc"),
-    INTELLIGENCE("INT", "ui.settlements.gene.intelligence.desc"),
-    WILL("WIL", "ui.settlements.gene.will.desc"),
-    CHARISMA("CHA", "ui.settlements.gene.charisma.desc"),
+    STRENGTH("STR"),
+    CONSTITUTION("CON"),
+    AGILITY("AGI"),
+    INTELLIGENCE("INT"),
+    WILL("WIL"),
+    CHARISMA("CHA"),
     ;
 
     /**
@@ -21,6 +21,5 @@ public enum GeneType {
     public static final GeneType[] VALUES = values();
 
     private final String abbreviation;
-    private final String descriptionKey;
 
 }

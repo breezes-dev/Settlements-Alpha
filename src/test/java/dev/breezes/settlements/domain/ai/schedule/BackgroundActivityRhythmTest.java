@@ -1,6 +1,6 @@
 package dev.breezes.settlements.domain.ai.schedule;
 
-import dev.breezes.settlements.domain.ai.planning.DayPlanActivityContext;
+import dev.breezes.settlements.domain.ai.planning.BackgroundActivity;
 import dev.breezes.settlements.domain.entities.VillagerProfessionKey;
 import dev.breezes.settlements.domain.time.CivilTime;
 import dev.breezes.settlements.domain.time.TimeOfDay;
@@ -25,10 +25,10 @@ class BackgroundActivityRhythmTest {
         BackgroundActivityRhythm rhythm = derive(workerProfile(), PlanDayType.WORK_DAY, NEUTRAL_WILL);
 
         // Act
-        List<DayPlanActivityContext> contexts = contextsInOrder(rhythm, WAKE, BEDTIME);
+        List<BackgroundActivity> activities = activitiesInOrder(rhythm, WAKE, BEDTIME);
 
         // Assert
-        assertEquals(List.of(DayPlanActivityContext.IDLE, DayPlanActivityContext.WORK, DayPlanActivityContext.MEET), contexts);
+        assertEquals(List.of(BackgroundActivity.IDLE, BackgroundActivity.WORK, BackgroundActivity.MEET), activities);
     }
 
     @Test
@@ -37,10 +37,10 @@ class BackgroundActivityRhythmTest {
         BackgroundActivityRhythm rhythm = derive(workerProfile(), PlanDayType.WORK_DAY, NEUTRAL_WILL);
 
         // Act, Assert
-        assertEquals(DayPlanActivityContext.IDLE, rhythm.contextAt(rhythm.idleEndCivil() - 1));
-        assertEquals(DayPlanActivityContext.WORK, rhythm.contextAt(rhythm.idleEndCivil()));
-        assertEquals(DayPlanActivityContext.WORK, rhythm.contextAt(rhythm.meetStartCivil() - 1));
-        assertEquals(DayPlanActivityContext.MEET, rhythm.contextAt(rhythm.meetStartCivil()));
+        assertEquals(BackgroundActivity.IDLE, rhythm.activityAt(rhythm.idleEndCivil() - 1));
+        assertEquals(BackgroundActivity.WORK, rhythm.activityAt(rhythm.idleEndCivil()));
+        assertEquals(BackgroundActivity.WORK, rhythm.activityAt(rhythm.meetStartCivil() - 1));
+        assertEquals(BackgroundActivity.MEET, rhythm.activityAt(rhythm.meetStartCivil()));
     }
 
     @Test
@@ -49,10 +49,10 @@ class BackgroundActivityRhythmTest {
         BackgroundActivityRhythm rhythm = derive(workerProfile(), PlanDayType.REST_DAY, NEUTRAL_WILL);
 
         // Act
-        List<DayPlanActivityContext> contexts = contextsInOrder(rhythm, WAKE, BEDTIME);
+        List<BackgroundActivity> activities = activitiesInOrder(rhythm, WAKE, BEDTIME);
 
         // Assert
-        assertFalse(contexts.contains(DayPlanActivityContext.WORK));
+        assertFalse(activities.contains(BackgroundActivity.WORK));
     }
 
     @Test
@@ -65,7 +65,7 @@ class BackgroundActivityRhythmTest {
         BackgroundActivityRhythm rhythm = derive(noWorkHours, PlanDayType.WORK_DAY, NEUTRAL_WILL);
 
         // Assert
-        assertFalse(contextsInOrder(rhythm, WAKE, BEDTIME).contains(DayPlanActivityContext.WORK));
+        assertFalse(activitiesInOrder(rhythm, WAKE, BEDTIME).contains(BackgroundActivity.WORK));
     }
 
     @Test
@@ -79,7 +79,7 @@ class BackgroundActivityRhythmTest {
         BackgroundActivityRhythm rhythm = BackgroundActivityRhythm.derive(unemployed, PlanDayType.WORK_DAY, NEUTRAL_WILL, wakeCivil, bedtimeCivil);
 
         // Assert
-        assertFalse(contextsInOrder(rhythm, wakeCivil, bedtimeCivil).contains(DayPlanActivityContext.WORK));
+        assertFalse(activitiesInOrder(rhythm, wakeCivil, bedtimeCivil).contains(BackgroundActivity.WORK));
     }
 
     @Test
@@ -119,7 +119,7 @@ class BackgroundActivityRhythmTest {
         BackgroundActivityRhythm rhythm = BackgroundActivityRhythm.derive(workerProfile(), PlanDayType.WORK_DAY, NEUTRAL_WILL, WAKE, bedtimeAtWorkStart);
 
         // Assert
-        assertTrue(contextsInOrder(rhythm, WAKE, bedtimeAtWorkStart).contains(DayPlanActivityContext.WORK));
+        assertTrue(activitiesInOrder(rhythm, WAKE, bedtimeAtWorkStart).contains(BackgroundActivity.WORK));
     }
 
     @Test
@@ -176,7 +176,7 @@ class BackgroundActivityRhythmTest {
 
         // Assert
         assertTrue(rhythm.idleEndCivil() > lateWake);
-        assertEquals(DayPlanActivityContext.IDLE, rhythm.contextAt(lateWake));
+        assertEquals(BackgroundActivity.IDLE, rhythm.activityAt(lateWake));
     }
 
     @Test
@@ -189,7 +189,7 @@ class BackgroundActivityRhythmTest {
         BackgroundActivityRhythm rhythm = BackgroundActivityRhythm.derive(workerProfile(), PlanDayType.REST_DAY, NEUTRAL_WILL, sleepInWake, bedtime);
 
         // Assert
-        assertEquals(List.of(DayPlanActivityContext.MEET), contextsInOrder(rhythm, sleepInWake, bedtime));
+        assertEquals(List.of(BackgroundActivity.MEET), activitiesInOrder(rhythm, sleepInWake, bedtime));
     }
 
     @Test
@@ -205,15 +205,15 @@ class BackgroundActivityRhythmTest {
     /**
      * Returns the distinct stretches met while walking every civil tick from the wake up to the bedtime, in order.
      */
-    private static List<DayPlanActivityContext> contextsInOrder(BackgroundActivityRhythm rhythm, int wakeCivil, int bedtimeCivil) {
-        List<DayPlanActivityContext> contexts = new ArrayList<>();
+    private static List<BackgroundActivity> activitiesInOrder(BackgroundActivityRhythm rhythm, int wakeCivil, int bedtimeCivil) {
+        List<BackgroundActivity> activities = new ArrayList<>();
         for (int civilTick = wakeCivil; civilTick < bedtimeCivil; civilTick++) {
-            DayPlanActivityContext context = rhythm.contextAt(civilTick);
-            if (contexts.isEmpty() || contexts.getLast() != context) {
-                contexts.add(context);
+            BackgroundActivity activity = rhythm.activityAt(civilTick);
+            if (activities.isEmpty() || activities.getLast() != activity) {
+                activities.add(activity);
             }
         }
-        return contexts;
+        return activities;
     }
 
     private static BackgroundActivityRhythm derive(ScheduleProfile profile, PlanDayType dayType, double will) {

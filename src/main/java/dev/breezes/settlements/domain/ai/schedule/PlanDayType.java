@@ -1,7 +1,8 @@
 package dev.breezes.settlements.domain.ai.schedule;
 
 /**
- * The two types of days in the village's work rhythm
+ * The type of day in the village's work rhythm. Day wire values are the constants' ordinals, so adding, removing,
+ * or reordering constants changes the format.
  */
 public enum PlanDayType {
 

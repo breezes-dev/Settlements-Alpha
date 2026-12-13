@@ -4,11 +4,12 @@ import dev.breezes.settlements.application.ai.agenda.AgendaExecutionState;
 import dev.breezes.settlements.application.ai.execution.InstalledForegroundRun;
 import dev.breezes.settlements.bootstrap.registry.activities.ActivityRegistry;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOrigin;
-import dev.breezes.settlements.domain.ai.planning.DayPlanActivityContext;
+import dev.breezes.settlements.domain.ai.planning.BackgroundActivity;
 import dev.breezes.settlements.domain.ai.threat.ThreatVerdict;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.time.Tickable;
 import dev.breezes.settlements.domain.time.TimeOfDay;
+import dev.breezes.settlements.domain.world.CivilDateTime;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.Brain;
@@ -50,11 +51,8 @@ public final class ActivityArbiter {
     @Nullable
     private ThreatVerdict lastEvaluatedVerdict;
 
-    /**
-     * The active non-core activity right after the last evaluation; null before the first evaluation.
-     */
-    @Nullable
-    private Activity activityAfterLastEvaluation;
+    private final ObservedStateStartTracker<Activity> activityObservation = new ObservedStateStartTracker<>();
+    private final ObservedStateStartTracker<Boolean> sleepingObservation = new ObservedStateStartTracker<>();
 
     @Nullable
     private InstalledForegroundRun lastSeenInstalledRun;
@@ -97,6 +95,36 @@ public final class ActivityArbiter {
     }
 
     /**
+     * The active non-core activity at the end of the last evaluation, or null before the first evaluation or when no
+     * non-core activity was active.
+     */
+    @Nullable
+    public Activity getRecordedActivity() {
+        return this.activityObservation.getValue();
+    }
+
+    /**
+     * The civil time of the last observed activity change, including a change to no non-core activity. Null until
+     * the first observed change.
+     */
+    @Nullable
+    public CivilDateTime getRecordedActivityStart() {
+        return this.activityObservation.getStart();
+    }
+
+    /**
+     * The civil time of the first asleep observation since the last awake observation. Null before the first
+     * evaluation, when last observed awake, or when the villager has been observed asleep at every evaluation.
+     */
+    @Nullable
+    public CivilDateTime getSleepStart() {
+        if (!Boolean.TRUE.equals(this.sleepingObservation.getValue())) {
+            return null;
+        }
+        return this.sleepingObservation.getStart();
+    }
+
+    /**
      * Re-derives and asserts the villager's activity if needed.
      * Must be called once per server tick.
      *
@@ -107,8 +135,8 @@ public final class ActivityArbiter {
 
         boolean cadenceElapsed = this.cadence.tickCheckAndReset(1);
         boolean verdictChanged = verdict != this.lastEvaluatedVerdict;
-        boolean changedByAnotherWriter = this.activityAfterLastEvaluation == null
-                || !brain.isActive(this.activityAfterLastEvaluation);
+        Activity recordedActivity = this.activityObservation.getValue();
+        boolean changedByAnotherWriter = recordedActivity == null || !brain.isActive(recordedActivity);
         InstalledForegroundRun installedRun = this.villager.getSettlementsBrain().foregroundExecution().installedRun();
         // Compared by reference: a run installed during the previous tick must set its activity before its first advance
         boolean installedRunChanged = installedRun != this.lastSeenInstalledRun;
@@ -139,8 +167,10 @@ public final class ActivityArbiter {
         }
 
         this.lastEvaluatedVerdict = verdict;
-        // Record the activity actually selected so an unmet request is not mistaken for another writer's change on every tick
-        this.activityAfterLastEvaluation = brain.getActiveNonCoreActivity().orElse(null);
+        long dayTime = level.getDayTime();
+        // Using the requested activity would force reevaluation on every tick if a different activity stayed active
+        this.activityObservation.observe(brain.getActiveNonCoreActivity().orElse(null), dayTime);
+        this.sleepingObservation.observe(this.villager.isSleeping(), dayTime);
     }
 
     private Activity determineDesiredActivity(@Nonnull ServerLevel level, @Nonnull ThreatVerdict verdict) {
@@ -212,13 +242,13 @@ public final class ActivityArbiter {
             return Activity.REST;
         }
 
-        // A running action needs matching ambient behavior even when the background names a different context
+        // A running action needs matching ambient behavior even when the background names a different activity
         Activity foregroundActivity = this.foregroundActivityOf(settlementsBrain.foregroundExecution().installedRun());
         if (foregroundActivity != null) {
             return foregroundActivity;
         }
 
-        return toMinecraftActivity(Objects.requireNonNull(agenda.backgroundContextAt(dayTime)));
+        return toMinecraftActivity(Objects.requireNonNull(agenda.backgroundActivityAt(dayTime)));
     }
 
     /**
@@ -252,8 +282,8 @@ public final class ActivityArbiter {
                 : null;
     }
 
-    private static Activity toMinecraftActivity(@Nonnull DayPlanActivityContext context) {
-        return switch (context) {
+    private static Activity toMinecraftActivity(@Nonnull BackgroundActivity backgroundActivity) {
+        return switch (backgroundActivity) {
             case WORK -> Activity.WORK;
             case MEET -> Activity.MEET;
             case IDLE -> Activity.IDLE;

@@ -163,21 +163,4 @@ public final class DemandSignalService {
         }
     }
 
-    public int getVersion(@Nonnull BaseVillager villager) {
-        return this.pruneAndGetState(villager, villager.level().getGameTime()).version();
-    }
-
-    private DemandSignalState pruneAndGetState(@Nonnull BaseVillager villager, long currentGameTime) {
-        DemandSignalState currentState = villager.getData(AttachmentRegistry.VILLAGER_DEMAND_SIGNALS);
-        DemandSignalSet current = currentState.demandSignalSet();
-        DemandSignalSet pruned = current.removeStale(currentGameTime, STALE_SIGNAL_CUTOFF.getTicks());
-        if (pruned.equals(current)) {
-            return currentState;
-        }
-
-        DemandSignalState updatedState = currentState.withDemandSignalSet(pruned);
-        villager.setData(AttachmentRegistry.VILLAGER_DEMAND_SIGNALS, updatedState);
-        return updatedState;
-    }
-
 }

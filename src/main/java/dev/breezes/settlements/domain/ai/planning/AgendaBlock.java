@@ -25,7 +25,7 @@ public record AgendaBlock(
         @Nullable BehaviorInvocation action,
         AgendaGapFilling gapFilling,
         int maxLatenessMinutes,
-        @Nullable DayPlanActivityContext backgroundIntention
+        @Nullable BackgroundActivity backgroundIntention
 ) {
 
     /**

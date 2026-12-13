@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import dev.breezes.settlements.application.ai.inference.InferenceFailureReasonCode;
 import dev.breezes.settlements.application.ai.inference.plan.PlanningResponseRejection.Reason;
+import dev.breezes.settlements.domain.ai.catalog.BehaviorKey;
 import dev.breezes.settlements.domain.ai.planning.PlanningGeneration;
 import dev.breezes.settlements.domain.time.GameTicks;
 import dev.breezes.settlements.domain.time.TimeOfDay;
@@ -19,6 +20,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 class PlanningResponseDecoderTest {
@@ -40,6 +42,25 @@ class PlanningResponseDecoderTest {
 
         // Assert
         assertEquals(new PlanningLineDecoding.Failed(EARLY_RISER_ID, InferenceFailureReasonCode.DEADLINE_EXCEEDED), decoding);
+    }
+
+    @Test
+    void decodeLine_dropsAnActionWhoseIdIsLongerThanABehaviorKeyAllows() {
+        // Arrange
+        String longId = "a".repeat(BehaviorKey.MAX_ID_LENGTH + 1);
+        String line = "{\"villagerId\":\"00000000-0000-0000-0000-00000000000a\",\"plan\":{"
+                + "\"sleep\":{\"bedtime\":\"21:00\",\"wakeTomorrow\":\"06:00\"},"
+                + "\"agenda\":[{\"at\":\"08:00\",\"action\":{\"id\":\"" + longId + "\"}}],"
+                + "\"situational\":[]}}";
+
+        // Act
+        PlanningLineDecoding decoding = PlanningResponseDecoder.decodeLine(line, CAPTURES);
+
+        // Assert
+        PlanningLineDecoding.Accepted accepted = assertInstanceOf(PlanningLineDecoding.Accepted.class, decoding);
+        assertEquals(PlanningResponseRecovery.Kind.INVOCATION_DROPPED, accepted.recoveries().getFirst().kind());
+        assertEquals("/plan/agenda/0/action", accepted.recoveries().getFirst().jsonPointer());
+        assertNull(accepted.bundle().agenda().getFirst().action());
     }
 
     @Test

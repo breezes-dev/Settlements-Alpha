@@ -186,7 +186,7 @@ makes when it updates from its schedule. Baby packages therefore carry no `Updat
 | Now is outside the installed agenda's exact waking window (before the wake or at or past the bedtime) | `Activity.REST` |
 | A planned run is installed | the activity of its `BehaviorCategory`: `WORK` to `WORK`, `SOCIAL` to `MEET`, `LEISURE` to `IDLE`; `COMBAT` holds none |
 | A situational run is installed | the daily activity that was active when it was installed, held until the installed run changes; none when it was installed during a reactive activity |
-| Otherwise | the installed agenda's background context at now, below |
+| Otherwise | the installed agenda's background activity at now, below |
 
 Every adult has an installed agenda here, because the planning lifecycle adopts a bundle before the activity is derived;
 an adult without one is a state error. The first row comes before the installed run, so bedtime owns the boundary and a
@@ -205,22 +205,10 @@ and answers the activity at a civil time. A rest day or a nitwit's day has no WO
 derives one from the nominal wake and bedtime to lay out its agenda, and an installed agenda holds the one derived from
 its bundle's exact wake and bedtime.
 
-**Agenda background.** An agenda block may name a background intention. The background context at a moment is the
+**Agenda background.** An agenda block may name a background intention. The background activity at a moment is the
 intention of the block containing it (the last block anchored at or before the moment) when that block names one,
 otherwise the rhythm's activity. It depends only on the moment, so it agrees with anchors whatever the observation
 timing. A block anchored before the exact wake contains the moments after the wake until the next anchor.
-
-### DayPlanSchedule and DayPlanActivityBlock
-
-`DayPlanSchedule` (`domain/ai/planning/DayPlanSchedule.java`) is the authored day's frame — a `wakeTick`, a
-`bedtimeTick`, and an ordered list of `DayPlanActivityBlock` — and it is the frame a `DayPlan` holds. Both boundaries
-are civil ticks, and the record rejects a schedule whose bedtime is not strictly after its wake; a day that appears to
-wrap midnight is a construction error, not a case to handle.
-
-A `DayPlanActivityBlock` is a half-open `[startTick, endTick)` civil range plus its
-`DayPlanActivityContext`. `DayPlan` validates on construction that the blocks do not overlap.
-
-TODO: remove `DayPlanSchedule` and `DayPlan` with the Day Plan screen, their only consumer; no production code constructs either.
 
 ### FOREGROUND_ACTION_ACTIVE Memory
 
@@ -239,9 +227,8 @@ Deriving it from current state, rather than setting and clearing it where work s
 displacement, a failed start, an abort — that can strand it set and shut ambient life off.
 
 Ambient behaviors wrapped by `AmbientBehaviors.gated(...)` require `FOREGROUND_ACTION_ACTIVE:
-VALUE_ABSENT` as a precondition. This means they only activate while the foreground is free — between planned slots,
-or while a run is not installed — and they never compete with a run for walk targets, look targets, or interaction
-locks.
+VALUE_ABSENT` as a precondition. This means they only activate while no run is installed, at any point in a block,
+and they never compete with a run for walk targets, look targets, or interaction locks.
 
 **Explicit design decision:** the flag is binary (occupied / not occupied) rather than per-channel. Per-channel gating —
 where, for example, an ambient movement behavior could run alongside a run that claims only
@@ -339,8 +326,9 @@ A source only proposes; it never starts, ticks, or stops a behavior.
 The executor installs a proposal as the villager's run. Every run advances one step per server tick in simulation time,
 so frozen daylight does not pause it and a forward clock jump does not feed it one large step. Every run has a ceiling
 in simulation time, and every ending, whether completion, a ceiling, an exception, a displacement, or a retirement, maps
-to one ending reason and produces at most one outcome, published as `VillagerActionEndedEvent` after the run is
-cleared. A planned occurrence is told how its attempt ended, and nothing requeues it, so a finished attempt is not
+to one ending reason and produces at most one outcome. The outcome is published after the run is cleared, as an
+`EndedAction` on `VillagerActionEndedEvent`, beside the facts only the proposal knows: the villager's reason, whom the
+action was for, and a planned action's agenda installation. A planned occurrence is told how its attempt ended, and nothing requeues it, so a finished attempt is not
 repeated. The execution state also records when and how every installed run ended, which the agenda uses to space the
 next planned action. A run that never started installs nothing and is not recorded.
 
@@ -745,8 +733,8 @@ stop cancels the batches still open.
 | Permission to interrupt is separate from priority | A `WHEN_FREE` or `MAY_INTERRUPT` mode on each rule, independent of its tier | The tier determines precedence among eligible rules. Checking admission before evaluating the trigger skips rules that cannot start. |
 | Every run is bounded in time | Per-behavior ceiling for catalog behaviors; a rule-chosen ceiling for a prepared action | A wedged run (e.g. mirroring a session that never closes) must not freeze the villager. A fight that outlasts its ceiling is admitted again by its rule's next probe, so the bound ends one run, not the fight. |
 | Probe clocks are shared by entries for one rule | One clock per rule per villager | Repeated invocations share an evaluation interval and keep their individual priorities. |
-| Trade initiation is a situational rule, not a plan slot | `OPPORTUNISTIC`, `WHEN_FREE` rule on a seller the sensor remembers, outside every behavior pool | Its precondition is an encounter: a perceived villager selling what this one wants. A plan is generated before that encounter can be forecast, so a planned trade slot mostly fails its precondition while the villager walks past real chances between slots. A fall-through leaves seller and want unchanged, so the rule's cadence spaces attempts from the end of each run. |
-| Golem repair is a situational opportunity, not a plan slot | A `DUTY` rule for the pre-wave window and an `OPPORTUNISTIC`, `WHEN_FREE` rule for peacetime, outside every behavior pool | Its precondition is an encounter with a hurt golem, which a plan generated ahead of the day cannot forecast. The rules discover the golem and the missing iron together, so one place decides when demand is posted and removed. |
+| Trade initiation is a situational rule, not a planned block | `OPPORTUNISTIC`, `WHEN_FREE` rule on a seller the sensor remembers, outside every behavior pool | Its precondition is an encounter: a perceived villager selling what this one wants. A plan is generated before that encounter can be forecast, so a planned trade block mostly fails its precondition while the villager walks past real chances the rest of the day. A fall-through leaves seller and want unchanged, so the rule's cadence spaces attempts from the end of each run. |
+| Golem repair is a situational opportunity, not a planned block | A `DUTY` rule for the pre-wave window and an `OPPORTUNISTIC`, `WHEN_FREE` rule for peacetime, outside every behavior pool | Its precondition is an encounter with a hurt golem, which a plan generated ahead of the day cannot forecast. The rules discover the golem and the missing iron together, so one place decides when demand is posted and removed. |
 | Waits are the rule's, read from facts the executor records | A rule declares spacing and throttle; one writer records effect, run-ending, and failed-attempt marks per behavior in villager brain state | A behavior-owned timer would be written from several places and could differ between planned and situational runs of one behavior. One writer keeps every anchor on the moment the lifecycle observed. |
 | Probe clocks are throttled and staggered | A per-rule interval and a random per-villager phase | Evaluating every rule every tick for every villager is pure overhead on the peaceful path; the installed run still advances every tick so it never feels laggy. |
 | Activity selection | One level-triggered `ActivityArbiter` | Per-villager schedules vary by profession and authored plan blocks, which a static `Schedule` cannot represent. Deriving every activity, reactive ones included, from current state in one place leaves no exit behavior to miss and one list of which activities are reactive. |

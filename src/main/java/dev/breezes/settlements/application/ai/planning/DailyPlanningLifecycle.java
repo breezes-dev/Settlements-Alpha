@@ -27,6 +27,7 @@ import dev.breezes.settlements.domain.genetics.GeneticsProfile;
 import dev.breezes.settlements.domain.time.CivilTimeOfDay;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.time.TimeOfDay;
+import dev.breezes.settlements.domain.world.CivilDateTime;
 import dev.breezes.settlements.domain.world.WorldCalendar;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.infrastructure.minecraft.event.villager.VillagerPlanAdoptedEvent;
@@ -133,7 +134,8 @@ public final class DailyPlanningLifecycle {
         if (adopted != adoptedBefore) {
             log.debug("Adopted plan (entity: {}, day: {}, generation: {}, author: {})", villager.getUUID(),
                     adopted.calendarDay(), adopted.generation().sequence(), adopted.author());
-            NeoForge.EVENT_BUS.post(new VillagerPlanAdoptedEvent(villager, adopted, adoptedBefore));
+            NeoForge.EVENT_BUS.post(new VillagerPlanAdoptedEvent(villager, adopted, adoptedBefore,
+                    new CivilDateTime(dayTime)));
         }
 
         // Indexed, since an enhanced for over the shared empty list still allocates an iterator

@@ -6,21 +6,20 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import dev.breezes.settlements.shared.annotations.functional.ClientSide;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import org.apache.commons.lang3.Validate;
+import net.neoforged.neoforge.client.ItemDecoratorHandler;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 import org.lwjgl.opengl.GL11;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.Objects;
+import java.util.Arrays;
 import java.util.function.Consumer;
 
 /**
@@ -33,10 +32,28 @@ import java.util.function.Consumer;
 @ClientSide
 public final class PageCanvas extends GuiGraphics {
 
+    private static final int EDGES_PER_CLIP = 4;
+    private static final int INITIAL_CLIP_STACK_CAPACITY = 4;
+
     private final RenderTarget target;
     private final int pageWidth;
     private final int pageHeight;
-    private final Deque<ScreenRectangle> clipStack = new ArrayDeque<>();
+
+    /**
+     * The active clips in page-local GUI px, innermost last. Each clip stores its left, top, right, and bottom edges
+     * in that order. Capacity grows only when the next clip would exceed it.
+     */
+    private int[] clipEdges = new int[EDGES_PER_CLIP * INITIAL_CLIP_STACK_CAPACITY];
+
+    private int clipDepth;
+
+    /**
+     * The texture of the ground last drawn on this canvas, or null before one is drawn.
+     */
+    @Nullable
+    private ResourceLocation groundTexture;
+
+    private boolean groundMirrored;
 
     private PageCanvas(@Nonnull Minecraft minecraft,
                        @Nonnull MultiBufferSource.BufferSource bufferSource,
@@ -122,13 +139,33 @@ public final class PageCanvas extends GuiGraphics {
      */
     @Override
     public void enableScissor(int minX, int minY, int maxX, int maxY) {
-        ScreenRectangle requested = new ScreenRectangle(minX, minY, maxX - minX, maxY - minY);
-        ScreenRectangle enclosingClip = this.clipStack.peekLast();
-        ScreenRectangle clip = enclosingClip == null
-                ? requested
-                : Objects.requireNonNullElse(requested.intersection(enclosingClip), ScreenRectangle.empty());
-        this.clipStack.addLast(clip);
-        this.applyClip(clip);
+        int left = minX;
+        int top = minY;
+        int right = maxX;
+        int bottom = maxY;
+        if (this.clipDepth > 0) {
+            int enclosingClipEdgeOffset = EDGES_PER_CLIP * (this.clipDepth - 1);
+            left = Math.max(left, this.clipEdges[enclosingClipEdgeOffset]);
+            top = Math.max(top, this.clipEdges[enclosingClipEdgeOffset + 1]);
+            right = Math.min(right, this.clipEdges[enclosingClipEdgeOffset + 2]);
+            bottom = Math.min(bottom, this.clipEdges[enclosingClipEdgeOffset + 3]);
+            if (left >= right || top >= bottom) {
+                left = 0;
+                top = 0;
+                right = 0;
+                bottom = 0;
+            }
+        }
+        if (EDGES_PER_CLIP * (this.clipDepth + 1) > this.clipEdges.length) {
+            this.clipEdges = Arrays.copyOf(this.clipEdges, this.clipEdges.length * 2);
+        }
+        int newClipEdgeOffset = EDGES_PER_CLIP * this.clipDepth;
+        this.clipEdges[newClipEdgeOffset] = left;
+        this.clipEdges[newClipEdgeOffset + 1] = top;
+        this.clipEdges[newClipEdgeOffset + 2] = right;
+        this.clipEdges[newClipEdgeOffset + 3] = bottom;
+        this.clipDepth++;
+        this.applyClip();
     }
 
     /**
@@ -138,9 +175,12 @@ public final class PageCanvas extends GuiGraphics {
      */
     @Override
     public void disableScissor() {
-        Validate.validState(!this.clipStack.isEmpty(), "Page canvas clip stack underflow");
-        this.clipStack.removeLast();
-        this.applyClip(this.clipStack.peekLast());
+        // A direct check avoids allocating an empty varargs array on each pop
+        if (this.clipDepth == 0) {
+            throw new IllegalStateException("Page canvas clip stack underflow");
+        }
+        this.clipDepth--;
+        this.applyClip();
     }
 
     /**
@@ -170,27 +210,106 @@ public final class PageCanvas extends GuiGraphics {
         this.target.bindWrite(true);
     }
 
-    @Override
-    public boolean containsPointInScissor(int x, int y) {
-        ScreenRectangle clip = this.clipStack.peekLast();
-        return clip == null || clip.containsPoint(x, y);
+    /**
+     * Draws a durability bar where vanilla draws one, then the item decorators NeoForge registers for the item. It
+     * draws neither the stack's count nor the local player's cooldown on it. Leaves the page target bound for writing
+     * with its viewport.
+     */
+    public void renderItemBarAndDecorators(@Nonnull Font font, @Nonnull ItemStack stack, int x, int y) {
+        if (stack.isBarVisible()) {
+            int barLeft = x + 2;
+            int barTop = y + 13;
+            this.fill(RenderType.guiOverlay(), barLeft, barTop, barLeft + 13, barTop + 2, 0xFF000000);
+            this.fill(RenderType.guiOverlay(), barLeft, barTop, barLeft + stack.getBarWidth(), barTop + 1,
+                    stack.getBarColor() | 0xFF000000);
+        }
+        ItemDecoratorHandler.of(stack).render(this, font, stack, x, y);
+        // A decorator can leave the main target bound and divert later page draws
+        this.target.bindWrite(true);
     }
 
-    private void applyClip(@Nullable ScreenRectangle clip) {
+    /**
+     * Draws the page's ground over the whole page and remembers it for {@link #fadeTowardGround}.
+     *
+     * @param texture  the ground's texture, as large as the page
+     * @param mirrored whether the ground is flipped left to right
+     */
+    public void drawGround(@Nonnull ResourceLocation texture, boolean mirrored) {
+        this.groundTexture = texture;
+        this.groundMirrored = mirrored;
+        this.blitGround();
+    }
+
+    /**
+     * Lays the ground drawn by {@link #drawGround} back over a page rectangle, fading whatever was drawn there toward
+     * it. Bare ground in the rectangle keeps its color, because each of its pixels is blended with itself. Leaves the
+     * default blend function selected, blending disabled, the shader color white, and depth testing on.
+     *
+     * @param groundOpacity how much of the ground covers the rectangle, from 0 (no change) to 1 (the ground alone)
+     * @throws IllegalStateException if no ground has been drawn on this canvas
+     */
+    public void fadeTowardGround(int left, int top, int right, int bottom, float groundOpacity) {
+        // A direct check avoids allocating an empty varargs array on each fade
+        if (this.groundTexture == null) {
+            throw new IllegalStateException("No ground has been drawn on this page canvas");
+        }
+        // Setting the clip also flushes batched drawing, so the fade lands on top of it
+        this.enableScissor(left, top, right, bottom);
+        RenderSystem.enableBlend();
+        // The default alpha factors would replace the page's alpha with the fade's alpha
+        RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA,
+                GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SourceFactor.ONE,
+                GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+        // The ground sits at depth zero, beneath the depth the items already drawn here have written
+        RenderSystem.disableDepthTest();
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, groundOpacity);
+        this.blitGround();
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.enableDepthTest();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableBlend();
+        this.disableScissor();
+    }
+
+    @Override
+    public boolean containsPointInScissor(int x, int y) {
+        if (this.clipDepth == 0) {
+            return true;
+        }
+        int innermostClipEdgeOffset = EDGES_PER_CLIP * (this.clipDepth - 1);
+        return x >= this.clipEdges[innermostClipEdgeOffset] && x < this.clipEdges[innermostClipEdgeOffset + 2]
+                && y >= this.clipEdges[innermostClipEdgeOffset + 1] && y < this.clipEdges[innermostClipEdgeOffset + 3];
+    }
+
+    private void blitGround() {
+        // A negative u width samples the texture leftward from its right edge, mirroring the paper texel for texel
+        float u = this.groundMirrored ? this.pageWidth : 0.0F;
+        int uWidth = this.groundMirrored ? -this.pageWidth : this.pageWidth;
+        this.blit(this.groundTexture, 0, 0, this.pageWidth, this.pageHeight, u, 0.0F, uWidth, this.pageHeight,
+                this.pageWidth, this.pageHeight);
+    }
+
+    /**
+     * Applies the innermost clip or disables scissoring when no clip is in force.
+     */
+    private void applyClip() {
         // Drawing already batched was made under the previous clip
         this.flush();
-        if (clip == null) {
+        if (this.clipDepth == 0) {
             RenderSystem.disableScissor();
             return;
         }
 
         double devicePixelsPerUnitX = (double) this.target.width / this.pageWidth;
         double devicePixelsPerUnitY = (double) this.target.height / this.pageHeight;
-        int left = (int) Math.round(clip.left() * devicePixelsPerUnitX);
-        int right = (int) Math.round(clip.right() * devicePixelsPerUnitX);
+        int innermostClipEdgeOffset = EDGES_PER_CLIP * (this.clipDepth - 1);
+        int left = (int) Math.round(this.clipEdges[innermostClipEdgeOffset] * devicePixelsPerUnitX);
+        int right = (int) Math.round(this.clipEdges[innermostClipEdgeOffset + 2] * devicePixelsPerUnitX);
         // GL counts scissor rows up from the target's bottom edge
-        int bottom = this.target.height - (int) Math.round(clip.bottom() * devicePixelsPerUnitY);
-        int top = this.target.height - (int) Math.round(clip.top() * devicePixelsPerUnitY);
+        int bottom = this.target.height
+                - (int) Math.round(this.clipEdges[innermostClipEdgeOffset + 3] * devicePixelsPerUnitY);
+        int top = this.target.height
+                - (int) Math.round(this.clipEdges[innermostClipEdgeOffset + 1] * devicePixelsPerUnitY);
         RenderSystem.enableScissor(left, bottom, Math.max(0, right - left), Math.max(0, top - bottom));
     }
 

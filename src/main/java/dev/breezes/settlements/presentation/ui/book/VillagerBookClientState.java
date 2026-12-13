@@ -3,6 +3,12 @@ package dev.breezes.settlements.presentation.ui.book;
 import com.mojang.blaze3d.platform.Window;
 import dev.breezes.settlements.application.ui.book.VillagerLiveFactsSnapshot;
 import dev.breezes.settlements.application.ui.book.VillagerNatureSnapshot;
+import dev.breezes.settlements.application.ui.book.day.VillagerDayPlanSnapshot;
+import dev.breezes.settlements.application.ui.book.day.VillagerDayProgressSnapshot;
+import dev.breezes.settlements.application.ui.book.day.VillagerDayRecordSnapshot;
+import dev.breezes.settlements.application.ui.book.goods.VillagerBelongingsSnapshot;
+import dev.breezes.settlements.application.ui.book.goods.VillagerSupplyDemandSnapshot;
+import dev.breezes.settlements.bootstrap.registry.sounds.SoundEventRegistry;
 import dev.breezes.settlements.di.ClientScope;
 import dev.breezes.settlements.di.ClientSessionResettable;
 import dev.breezes.settlements.presentation.ui.pages.PageColumn;
@@ -26,6 +32,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
@@ -112,6 +119,11 @@ public final class VillagerBookClientState implements ClientSessionResettable {
     private final PageTurnArrow[] restingPageArrows = new PageTurnArrow[PAGE_SIDES.length];
 
     /**
+     * Whether each resting page carries an arrow that turns to an unavailable spread, in page-side ordinal order.
+     */
+    private final boolean[] restingPageArrowDisabled = new boolean[PAGE_SIDES.length];
+
+    /**
      * Each turning sheet's frame to the book's, in start order; those of the turning sheets are placed for the moment
      * last advanced.
      */
@@ -122,6 +134,11 @@ public final class VillagerBookClientState implements ClientSessionResettable {
     private final PageFace[] turningPageFaces = new PageFace[MOST_TURNING_PAGES];
     private final Matrix4f[] turningPageToBook = newMatrices(MOST_TURNING_PAGES);
     private final PageTurnArrow[] turningPageArrows = new PageTurnArrow[MOST_TURNING_PAGES];
+
+    /**
+     * Whether each turning face carries an arrow that turns to an unavailable spread, in the turning pages' order.
+     */
+    private final boolean[] turningPageArrowDisabled = new boolean[MOST_TURNING_PAGES];
 
     /**
      * How many turning sheet faces the moment last advanced shows, two per sheet.
@@ -188,8 +205,13 @@ public final class VillagerBookClientState implements ClientSessionResettable {
     private BookPageState pageState = BookPageState.AVAILABLE;
 
     /**
-     * The latest facts for the visible book. Each group stays null until first received or read, and the value is
-     * {@link VillagerBookFacts#NONE} while no book is visible.
+     * Whether an item tag reload is waiting for the visible book's data to become available. False while no book is
+     * visible.
+     */
+    private boolean tagReloadPending;
+
+    /**
+     * The latest facts for the visible book, or {@link VillagerBookFacts#NONE} while no book is visible.
      */
     @Getter(AccessLevel.PACKAGE)
     private VillagerBookFacts latestFacts = VillagerBookFacts.NONE;
@@ -384,7 +406,9 @@ public final class VillagerBookClientState implements ClientSessionResettable {
 
     /**
      * Advances the book to the present moment and updates its render state. Forgets a book once its exit animation
-     * ends or another screen takes over the view. Requires the render thread before drawing. It allocates nothing.
+     * ends or another screen takes over the view. At rest, applies the latest spread availability and starts a turn
+     * to the chapter's first spread if the open spread is unavailable. Requires the render thread before drawing.
+     * Advancing a visible book allocates only when the automatic turn starts.
      *
      * @param canvasWidth   the positive, finite GUI width in GUI pixels before rounding
      * @param canvasHeight  the positive, finite GUI height in GUI pixels before rounding, used to scale the rise
@@ -404,6 +428,10 @@ public final class VillagerBookClientState implements ClientSessionResettable {
         if (!this.motion.isVisible()) {
             this.forget();
             return false;
+        }
+        // Apply before sampling so the pose and pick targets both reflect any new turn on this frame
+        if (!this.motion.isAnimating()) {
+            this.applyAvailabilityAtRest();
         }
         this.motion.samplePose(this.pose);
         this.animatingAtLastAdvance = this.motion.isAnimating();
@@ -437,6 +465,7 @@ public final class VillagerBookClientState implements ClientSessionResettable {
         this.binding = null;
         this.villagerName = null;
         this.pageState = BookPageState.AVAILABLE;
+        this.tagReloadPending = false;
         this.latestFacts = VillagerBookFacts.NONE;
         for (PageFace face : this.pageFaces) {
             face.release();
@@ -450,6 +479,8 @@ public final class VillagerBookClientState implements ClientSessionResettable {
         Arrays.fill(this.turningPageFaces, null);
         Arrays.fill(this.turningPageArrows, null);
         Arrays.fill(this.restingPageArrows, null);
+        Arrays.fill(this.restingPageArrowDisabled, false);
+        Arrays.fill(this.turningPageArrowDisabled, false);
         Arrays.fill(this.facedPages, null);
         this.turningPageCount = 0;
         for (ChapterRibbon ribbon : this.ribbons) {
@@ -482,12 +513,34 @@ public final class VillagerBookClientState implements ClientSessionResettable {
 
         this.pageState = pageState;
         switch (pageState.kind()) {
-            case AVAILABLE -> this.pageSequence.showFacts(this.latestFacts);
+            case AVAILABLE -> {
+                this.pageSequence.showFacts(this.latestFacts);
+                if (this.tagReloadPending) {
+                    this.tagReloadPending = false;
+                    this.pageSequence.markItemTagsReloaded();
+                }
+            }
             case LOADING -> this.pageSequence.showFacts(VillagerBookFacts.NONE);
             case UNAVAILABLE -> {
                 // Keep the existing page content so it remains readable when the data becomes unavailable
             }
         }
+    }
+
+    /**
+     * Marks the visible book's pages that depend on item tags for a rebuild. If the book's data is unavailable,
+     * defers marking the pages until the data is available. Does nothing when no book is visible. Requires the
+     * render thread.
+     */
+    public void markItemTagsReloaded() {
+        if (this.pageSequence == null) {
+            return;
+        }
+        if (this.pageState.isUnavailable()) {
+            this.tagReloadPending = true;
+            return;
+        }
+        this.pageSequence.markItemTagsReloaded();
     }
 
     /**
@@ -510,6 +563,72 @@ public final class VillagerBookClientState implements ClientSessionResettable {
             return;
         }
         this.replaceLatestFacts(this.latestFacts.withNature(nature));
+    }
+
+    /**
+     * Applies a Day plan snapshot to the visible book's stored facts and updates the content immediately if page data
+     * is available. Does nothing when no book is visible. Requires the render thread.
+     */
+    public void applyDayPlan(@Nonnull VillagerDayPlanSnapshot plan) {
+        if (this.pageSequence == null) {
+            return;
+        }
+        this.replaceLatestFacts(this.latestFacts.withDayPlan(plan));
+    }
+
+    /**
+     * Applies a Day progress snapshot to the visible book's stored facts and updates the content immediately if page
+     * data is available. Does nothing when no book is visible. Requires the render thread.
+     */
+    public void applyDayProgress(@Nonnull VillagerDayProgressSnapshot progress) {
+        if (this.pageSequence == null) {
+            return;
+        }
+        this.replaceLatestFacts(this.latestFacts.withDayProgress(progress));
+    }
+
+    /**
+     * Applies a Day record snapshot to the visible book's stored facts and updates the content immediately if page
+     * data is available. Does nothing when no book is visible. Requires the render thread.
+     */
+    public void applyDayRecord(@Nonnull VillagerDayRecordSnapshot record) {
+        if (this.pageSequence == null) {
+            return;
+        }
+        this.replaceLatestFacts(this.latestFacts.withDayRecord(record));
+    }
+
+    /**
+     * Applies a belongings snapshot to the visible book's stored facts and updates the content immediately if page
+     * data is available. Does nothing when no book is visible. Requires the render thread.
+     */
+    public void applyBelongings(@Nonnull VillagerBelongingsSnapshot belongings) {
+        if (this.pageSequence == null) {
+            return;
+        }
+        this.replaceLatestFacts(this.latestFacts.withBelongings(belongings));
+    }
+
+    /**
+     * Applies a supply and demand snapshot to the visible book's stored facts and updates the content immediately if
+     * page data is available. Does nothing when no book is visible. Requires the render thread.
+     */
+    public void applySupplyDemand(@Nonnull VillagerSupplyDemandSnapshot supplyDemand) {
+        if (this.pageSequence == null) {
+            return;
+        }
+        this.replaceLatestFacts(this.latestFacts.withSupplyDemand(supplyDemand));
+    }
+
+    /**
+     * Clears the visible book's stored Day and Goods facts and updates the content immediately if page data is
+     * available. Does nothing when no book is visible. Requires the render thread.
+     */
+    public void clearSessionFacts() {
+        if (this.pageSequence == null) {
+            return;
+        }
+        this.replaceLatestFacts(this.latestFacts.withoutDayFacts().withoutBelongings().withoutSupplyDemand());
     }
 
     /**
@@ -562,6 +681,19 @@ public final class VillagerBookClientState implements ClientSessionResettable {
     }
 
     /**
+     * The item whose own tooltip is the hover box of the target last found under the cursor. It allocates nothing.
+     *
+     * @return the item; null where the hover box is text alone or absent
+     */
+    @Nullable
+    ItemStack getHoverItem() {
+        if (this.hoveredPageHit == null) {
+            return null;
+        }
+        return this.hoveredPageHit.hoverItem();
+    }
+
+    /**
      * The hover box text of the target last found under the cursor. It allocates nothing.
      *
      * @return the text; null where nothing is hovered or what is hovered needs no box
@@ -574,11 +706,32 @@ public final class VillagerBookClientState implements ClientSessionResettable {
         }
         return switch (target.getKind()) {
             case PAGE -> this.hoveredPageHit == null ? null : this.hoveredPageHit.hoverText();
-            // Arrows and ribbons have no text labels, so their hover text names the destination
-            case ARROW -> this.spreadNameTurnedToBy(ARROWS[target.getIndex()]);
+            // Unlabeled arrows and ribbons rely on hover to identify the destination or explain a refusal
+            case ARROW -> {
+                PageTurnArrow arrow = ARROWS[target.getIndex()];
+                Component reason = this.unavailableReasonOfSpreadTurnedToBy(arrow);
+                if (reason == null) {
+                    yield this.spreadNameTurnedToBy(arrow);
+                }
+                yield reason;
+            }
             case RIBBON -> this.chapterNames.get(target.getIndex());
             case CLASP -> this.claspHoverText;
         };
+    }
+
+    /**
+     * The text that ends the hover box of the page target last found under the cursor while advanced tooltips are on.
+     * It allocates nothing.
+     *
+     * @return the text; null where nothing on a page is hovered or the hovered part has none
+     */
+    @Nullable
+    Component getAdvancedHoverText() {
+        if (this.hoveredPageHit == null) {
+            return null;
+        }
+        return this.hoveredPageHit.advancedHoverText();
     }
 
     /**
@@ -593,7 +746,15 @@ public final class VillagerBookClientState implements ClientSessionResettable {
         }
         return switch (target.getKind()) {
             case PAGE -> Optional.ofNullable(this.hoveredPageHit).map(PageHit::narration);
-            case ARROW -> Optional.of(this.spreadNameTurnedToBy(ARROWS[target.getIndex()]));
+            case ARROW -> {
+                PageTurnArrow arrow = ARROWS[target.getIndex()];
+                Component spreadName = this.spreadNameTurnedToBy(arrow);
+                Component reason = this.unavailableReasonOfSpreadTurnedToBy(arrow);
+                if (reason == null) {
+                    yield Optional.of(spreadName);
+                }
+                yield Optional.of(CommonComponents.joinForNarration(spreadName, reason));
+            }
             case RIBBON -> Optional.of(this.chapterNames.get(target.getIndex()));
             case CLASP -> Optional.ofNullable(this.claspHoverText);
         };
@@ -637,10 +798,11 @@ public final class VillagerBookClientState implements ClientSessionResettable {
     }
 
     /**
-     * Handles a click on a resting book. An arrow starts a turn of one spread in its direction, a linen ribbon starts a
-     * riffle to its chapter's first spread, and the clasp starts the close.
+     * Handles a click on a resting book. A page arrow turns one spread in its direction, a linen ribbon starts a
+     * riffle to its chapter's first spread, and the clasp starts the close. An arrow to an unavailable spread plays
+     * the interaction-fail sound and leaves the book at rest.
      *
-     * @return whether the book took the request
+     * @return whether the book consumed the click, including a click on an arrow to an unavailable spread
      */
     boolean clickUnderCursor() {
         BookPickTarget target = this.pickUnderCursor();
@@ -648,16 +810,25 @@ public final class VillagerBookClientState implements ClientSessionResettable {
             return false;
         }
 
-        boolean started = switch (target.getKind()) {
+        boolean disabledArrow = target.getKind() == BookPickTarget.Kind.ARROW
+                && this.unavailableReasonOfSpreadTurnedToBy(ARROWS[target.getIndex()]) != null;
+        if (disabledArrow) {
+            // The book stays at rest, so its pick targets and hover remain valid
+            Minecraft.getInstance().getSoundManager()
+                    .play(SimpleSoundInstance.forUI(SoundEventRegistry.INTERACTION_FAIL.get(), 1.0F));
+            return true;
+        }
+
+        boolean startedMotion = switch (target.getKind()) {
             case ARROW -> this.requestPageTurn(ARROWS[target.getIndex()]);
             case RIBBON -> this.requestRiffle(target.getIndex());
             case CLASP -> this.motion.requestClaspClose(ClientMonotonicClock.nowMillis());
             case PAGE -> false;
         };
-        if (started) {
+        if (startedMotion) {
             this.stopPicking();
         }
-        return started;
+        return startedMotion;
     }
 
     /**
@@ -747,6 +918,17 @@ public final class VillagerBookClientState implements ClientSessionResettable {
     }
 
     /**
+     * The spread the book is open at, or the one it is turning to. Null when no book is visible.
+     */
+    @Nullable
+    BookSpread getOpenSpread() {
+        if (this.motion == null) {
+            return null;
+        }
+        return this.spreadsOf(this.motion.getOpenChapterIndex()).get(this.motion.getOpenSpreadIndex());
+    }
+
+    /**
      * The page lying on the side's block, as last advanced.
      *
      * @throws IllegalStateException if no book is visible
@@ -774,6 +956,13 @@ public final class VillagerBookClientState implements ClientSessionResettable {
     @Nullable
     PageTurnArrow getRestingPageArrow(@Nonnull PageSide side) {
         return this.restingPageArrows[side.ordinal()];
+    }
+
+    /**
+     * Whether the resting page carries an arrow to an unavailable spread in the last sampled frame.
+     */
+    boolean isRestingPageArrowDisabled(@Nonnull PageSide side) {
+        return this.restingPageArrowDisabled[side.ordinal()];
     }
 
     /**
@@ -830,6 +1019,17 @@ public final class VillagerBookClientState implements ClientSessionResettable {
     PageTurnArrow getTurningPageArrow(int turningPageIndex) {
         this.requireTurningPage(turningPageIndex);
         return this.turningPageArrows[turningPageIndex];
+    }
+
+    /**
+     * Whether the turning face carries an arrow to an unavailable spread in the last sampled frame.
+     *
+     * @param turningPageIndex the zero-based face index, in sheet start order with each recto before its verso
+     * @throws IndexOutOfBoundsException if turningPageIndex is negative or at least the turning page count
+     */
+    boolean isTurningPageArrowDisabled(int turningPageIndex) {
+        this.requireTurningPage(turningPageIndex);
+        return this.turningPageArrowDisabled[turningPageIndex];
     }
 
     /**
@@ -932,11 +1132,15 @@ public final class VillagerBookClientState implements ClientSessionResettable {
     private void assignPageFaces(@Nonnull BookMotionSequencer bookMotion) {
         int facedCount = 0;
         for (PageSide side : PAGE_SIDES) {
-            List<BookSpread> spreads = this.spreadsOf(bookMotion.shownChapterIndex(side));
+            int chapterIndex = bookMotion.shownChapterIndex(side);
+            List<BookSpread> spreads = this.spreadsOf(chapterIndex);
             int spreadIndex = bookMotion.shownSpreadIndex(side);
             this.facedPages[facedCount] = spreads.get(spreadIndex).pageOn(side);
             this.turningPageIndexOfFacedPage[facedCount] = RESTING;
-            this.restingPageArrows[side.ordinal()] = PageTurnArrow.carriedBy(side, spreadIndex, spreads.size());
+            PageTurnArrow restingArrow = PageTurnArrow.carriedBy(side, spreadIndex, spreads.size());
+            this.restingPageArrows[side.ordinal()] = restingArrow;
+            this.restingPageArrowDisabled[side.ordinal()] = restingArrow != null
+                    && this.isSpreadUnavailable(chapterIndex, restingArrow.spreadIndexTurnedTo(spreadIndex));
             facedCount++;
         }
 
@@ -955,19 +1159,24 @@ public final class VillagerBookClientState implements ClientSessionResettable {
                 this.turningPages[turningPageIndex] = this.riffleSheets.get(riffleSheetIndex);
                 this.turningPageFaces[turningPageIndex] = this.riffleSheetFaces.get(riffleSheetIndex);
                 this.turningPageArrows[turningPageIndex] = null;
+                this.turningPageArrowDisabled[turningPageIndex] = false;
                 continue;
             }
 
-            List<BookSpread> spreads = this.spreadsOf(carriesDepartingPage
+            int chapterIndex = carriesDepartingPage
                     ? bookMotion.getDepartedChapterIndex()
-                    : bookMotion.getOpenChapterIndex());
+                    : bookMotion.getOpenChapterIndex();
+            List<BookSpread> spreads = this.spreadsOf(chapterIndex);
             int spreadIndex = carriesDepartingPage
                     ? bookMotion.getDepartedSpreadIndex()
                     : bookMotion.getOpenSpreadIndex();
             BookPage spreadPage = spreads.get(spreadIndex).pageOn(side);
             // Only the first and last sheets carry spreads' pages, so those never outnumber the page faces
             this.turningPages[turningPageIndex] = spreadPage;
-            this.turningPageArrows[turningPageIndex] = PageTurnArrow.carriedBy(side, spreadIndex, spreads.size());
+            PageTurnArrow turningArrow = PageTurnArrow.carriedBy(side, spreadIndex, spreads.size());
+            this.turningPageArrows[turningPageIndex] = turningArrow;
+            this.turningPageArrowDisabled[turningPageIndex] = turningArrow != null
+                    && this.isSpreadUnavailable(chapterIndex, turningArrow.spreadIndexTurnedTo(spreadIndex));
             this.facedPages[facedCount] = spreadPage;
             this.turningPageIndexOfFacedPage[facedCount] = turningPageIndex;
             facedCount++;
@@ -1034,6 +1243,58 @@ public final class VillagerBookClientState implements ClientSessionResettable {
         return this.spreadsOf(this.motion.getOpenChapterIndex())
                 .get(arrow.spreadIndexTurnedTo(this.motion.getOpenSpreadIndex()))
                 .name();
+    }
+
+    /**
+     * Whether the applied availability prevents opening the spread. Allocation-free for a visible book.
+     *
+     * @throws IllegalStateException     if no book is visible
+     * @throws IndexOutOfBoundsException if the chapter or spread index is out of range
+     */
+    private boolean isSpreadUnavailable(int chapterIndex, int spreadIndex) {
+        if (this.pageSequence == null) {
+            throw new IllegalStateException("No book is visible");
+        }
+        return this.pageSequence.getAppliedUnavailableReason(CHAPTERS[chapterIndex], spreadIndex) != null;
+    }
+
+    /**
+     * The applied reason the arrow's destination cannot be opened, or null if it can. Allocation-free for a visible
+     * book.
+     *
+     * @param arrow an arrow carried by the open spread
+     * @throws IllegalStateException if no book is visible
+     */
+    @Nullable
+    private Component unavailableReasonOfSpreadTurnedToBy(@Nonnull PageTurnArrow arrow) {
+        if (this.motion == null || this.pageSequence == null) {
+            throw new IllegalStateException("No book is visible");
+        }
+        return this.pageSequence.getAppliedUnavailableReason(CHAPTERS[this.motion.getOpenChapterIndex()],
+                arrow.spreadIndexTurnedTo(this.motion.getOpenSpreadIndex()));
+    }
+
+    /**
+     * Applies the latest spread availability and invalidates pick targets if a reason changes. Starts a turn to the
+     * chapter's first spread if the open spread is unavailable. Requires a resting book and does nothing when no book
+     * is visible. Allocates only when the turn starts.
+     */
+    private void applyAvailabilityAtRest() {
+        BookPageSequence sequence = this.pageSequence;
+        BookMotionSequencer bookMotion = this.motion;
+        if (sequence == null || bookMotion == null) {
+            return;
+        }
+        if (sequence.applyLatestAvailability()) {
+            this.pickTargetsBuilt = false;
+        }
+        BookChapter openChapter = CHAPTERS[bookMotion.getOpenChapterIndex()];
+        // The first spread is always available, so this turn cannot trigger another fallback
+        if (sequence.getAppliedUnavailableReason(openChapter, bookMotion.getOpenSpreadIndex()) != null
+                && bookMotion.requestTurn(ClientMonotonicClock.nowMillis(), 0)) {
+            playPageTurnSound();
+            this.stopPicking();
+        }
     }
 
     private void requireTurningPage(int turningPageIndex) {
@@ -1138,8 +1399,6 @@ public final class VillagerBookClientState implements ClientSessionResettable {
             targets.add(BookPickTarget.Kind.PAGE, side.ordinal(), false, pageToScene, BookPage.WIDTH, BookPage.HEIGHT);
             PageTurnArrow arrow = this.restingPageArrows[side.ordinal()];
             if (arrow != null) {
-                // TODO: When a destination spread is unavailable, gray its arrow, add the reason to the hover
-                //  box and narration, and make its click refuse
                 arrow.placeOnPage(pageToScene, this.pickFrame);
                 targets.add(BookPickTarget.Kind.ARROW, arrow.ordinal(), true, this.pickFrame, PageTurnArrow.WIDTH,
                         PageTurnArrow.HEIGHT);

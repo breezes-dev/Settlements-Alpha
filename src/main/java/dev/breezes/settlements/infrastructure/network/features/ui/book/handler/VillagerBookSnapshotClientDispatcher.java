@@ -21,15 +21,17 @@ final class VillagerBookSnapshotClientDispatcher {
     private final VillagerBookClientState bookState;
 
     /**
-     * Applies a snapshot only when its session ID matches both the active UI session and the open book. Records receipt
-     * for a matching UI session even when there is no matching book. Requires the client main thread.
+     * Applies a snapshot only when its session ID matches both the active UI session and the open book. Requires the
+     * client main thread.
      *
-     * @param snapshotName the snapshot's name for the log
+     * @param sessionId the positive session ID carried by the snapshot
+     * @param snapshotName the snapshot name to log if the snapshot is discarded
+     * @param bookStateApplicator the book state update for the snapshot
      */
     void apply(long sessionId,
                @Nonnull String snapshotName,
                @Nonnull Consumer<VillagerBookClientState> bookStateApplicator) {
-        if (!this.uiClientState.recordSnapshotReceived(sessionId)) {
+        if (sessionId != this.uiClientState.activeSessionId()) {
             log.debug("Ignoring stale {} sessionId={}", snapshotName, sessionId);
             return;
         }

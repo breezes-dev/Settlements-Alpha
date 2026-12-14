@@ -15,10 +15,9 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 /**
- * Converts a villager between the vanilla and Settlements entity types, waking it if asleep.
- * <p>
- * A conversion replaces the villager with a copy loaded from its saved data under a new UUID, preserving its
- * serialized attachments and keeping the home, job site, and meeting point the villager held reserved.
+ * Creates Settlements villager copies and converts live villagers between the vanilla and Settlements entity types.
+ * A live conversion wakes the source and replaces it with a copy of its saved state under a new UUID, preserving
+ * its serialized attachments and reservations for a home, job site, and meeting point.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class VillagerConversionUtil {
@@ -70,18 +69,35 @@ public final class VillagerConversionUtil {
             return null;
         }
 
-        BaseVillager newVillager = EntityRegistry.BASE_VILLAGER.get().create(level);
+        settle(level, oldVillager);
+        BaseVillager newVillager = createSettlementsCopy(level, oldVillager);
         if (newVillager == null) {
             return null;
         }
 
-        settle(level, oldVillager);
-        newVillager.load(copyEntityTagWithoutIdentity(oldVillager));
-        copyPose(oldVillager, newVillager);
         applyVanillaState(newVillager, false);
         VillagerOriginAttachment.stamp(newVillager, origin);
 
         return replace(level, oldVillager, newVillager) ? newVillager : null;
+    }
+
+    /**
+     * Builds a Settlements villager from the villager's saved data and pose, under a new UUID. The copy is not added
+     * to the level, and the villager is not removed.
+     *
+     * @return the copy, or null when the Settlements villager type could not create one
+     */
+    @Nullable
+    public static BaseVillager createSettlementsCopy(@Nonnull ServerLevel level,
+                                                     @Nonnull Villager villager) {
+        BaseVillager copy = EntityRegistry.BASE_VILLAGER.get().create(level);
+        if (copy == null) {
+            return null;
+        }
+
+        copy.load(copyEntityTagWithoutIdentity(villager));
+        copyPose(villager, copy);
+        return copy;
     }
 
     private static void settle(@Nonnull ServerLevel level,
@@ -121,7 +137,7 @@ public final class VillagerConversionUtil {
     private static CompoundTag copyEntityTagWithoutIdentity(@Nonnull Villager villager) {
         CompoundTag tag = new CompoundTag();
         villager.saveWithoutId(tag);
-        // The copy enters the level before the original leaves it, and the level refuses a duplicate UUID
+        // Retain the copy's fresh UUID so the level can accept it while the source UUID is still registered
         tag.remove("UUID");
         return tag;
     }

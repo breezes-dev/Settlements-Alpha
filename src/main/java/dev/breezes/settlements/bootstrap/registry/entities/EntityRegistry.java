@@ -6,6 +6,7 @@ import dev.breezes.settlements.infrastructure.minecraft.entities.cuccos.CuccoEnt
 import dev.breezes.settlements.infrastructure.minecraft.entities.projectiles.BallistaBolt;
 import dev.breezes.settlements.infrastructure.minecraft.entities.projectiles.SettlementsEgg;
 import dev.breezes.settlements.infrastructure.minecraft.entities.projectiles.VillagerFishingHook;
+import dev.breezes.settlements.infrastructure.minecraft.entities.slimes.AlchemicalSlime;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.infrastructure.minecraft.entities.wolves.SettlementsWolf;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -42,6 +43,13 @@ public class EntityRegistry {
                     .passengerAttachments(0.5125F)
                     .clientTrackingRange(10)
                     .build("settlements_cat"));
+
+    public static final Supplier<EntityType<AlchemicalSlime>> ALCHEMICAL_SLIME = REGISTRY.register("alchemical_slime",
+            () -> EntityType.Builder.of(AlchemicalSlime::new, MobCategory.CREATURE)
+                    .sized(0.52F, 0.52F)
+                    .eyeHeight(0.325F)
+                    .clientTrackingRange(10)
+                    .build("alchemical_slime"));
 
     public static final Supplier<EntityType<CuccoEntity>> CUCCO = REGISTRY.register("cucco",
             () -> EntityType.Builder.of(CuccoEntity::new, MobCategory.CREATURE)

@@ -38,6 +38,8 @@ public class PetAnimalBehavior extends VillagerStateMachineBehavior {
     private static final double CLOSE_ENOUGH_DISTANCE = 2.0D;
     private static final int NAVIGATION_COMPLETION_DISTANCE = 1;
     private static final ClockTicks APPROACH_TIMEOUT = ClockTicks.seconds(30);
+    // Covers the pets themselves plus the walks back to an animal that moves away between them
+    private static final ClockTicks PET_TIMEOUT = ClockTicks.seconds(20);
     public static final ClockTicks MAX_RUN_DURATION = ClockTicks.of(APPROACH_TIMEOUT.getTicks() * 2);
 
     private static final int PET_INTERVAL_TICKS = ClockTicks.seconds(1).getTicksAsInt();
@@ -45,6 +47,7 @@ public class PetAnimalBehavior extends VillagerStateMachineBehavior {
     private enum PetStage implements StageKey {
         APPROACH,
         PET,
+        PET_TIMED_OUT,
         END;
     }
 
@@ -76,7 +79,8 @@ public class PetAnimalBehavior extends VillagerStateMachineBehavior {
                 .initialStage(PetStage.APPROACH)
                 .stageStepMap(Map.of(
                         PetStage.APPROACH, this.createApproachStep(),
-                        PetStage.PET, this.createPetStep()))
+                        PetStage.PET, this.createPetWithinReachStep(),
+                        PetStage.PET_TIMED_OUT, ctx -> this.endVisitAsSuccessIfPetLanded()))
                 .nextStage(PetStage.END)
                 .onEnd(ctx -> StepResult.noOp())
                 .build();
@@ -85,12 +89,30 @@ public class PetAnimalBehavior extends VillagerStateMachineBehavior {
     private BehaviorStep<BaseVillager> createApproachStep() {
         return StayCloseStep.<BaseVillager>builder()
                 .closeEnoughDistance(CLOSE_ENOUGH_DISTANCE)
-                .navigateStep(NavigateToTargetStep.<BaseVillager>builder()
-                        .navigationType(NavigationType.WALK)
-                        .completionDistance(NAVIGATION_COMPLETION_DISTANCE)
-                        .build())
+                .navigateStep(this.createNavigateStep())
                 .actionStep(ctx -> StepResult.transition(PetStage.PET))
                 .timeoutTicks(APPROACH_TIMEOUT.getTicksAsInt())
+                .build();
+    }
+
+    private NavigateToTargetStep<BaseVillager> createNavigateStep() {
+        return NavigateToTargetStep.<BaseVillager>builder()
+                .navigationType(NavigationType.WALK)
+                .completionDistance(NAVIGATION_COMPLETION_DISTANCE)
+                .build();
+    }
+
+    /**
+     * Pets only while the animal is within reach and walks back to it otherwise, so the pet timer pauses while the
+     * villager follows an animal that moved away.
+     */
+    private BehaviorStep<BaseVillager> createPetWithinReachStep() {
+        return StayCloseStep.<BaseVillager>builder()
+                .closeEnoughDistance(CLOSE_ENOUGH_DISTANCE)
+                .navigateStep(this.createNavigateStep())
+                .actionStep(this.createPetStep())
+                .timeoutTicks(PET_TIMEOUT.getTicksAsInt())
+                .timeoutTransition(PetStage.PET_TIMED_OUT)
                 .build();
     }
 
@@ -105,10 +127,12 @@ public class PetAnimalBehavior extends VillagerStateMachineBehavior {
                     this.performPet(ctx);
                     return StepResult.noOp();
                 })
-                .onEnd(ctx -> this.petLanded
-                        ? StepResult.transition(PetStage.END)
-                        : StepResult.fail("no_pet_landed"))
+                .onEnd(ctx -> this.endVisitAsSuccessIfPetLanded())
                 .build();
+    }
+
+    private StepResult endVisitAsSuccessIfPetLanded() {
+        return this.petLanded ? StepResult.transition(PetStage.END) : StepResult.fail("no_pet_landed");
     }
 
     @Override

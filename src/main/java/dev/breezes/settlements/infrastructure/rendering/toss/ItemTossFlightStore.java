@@ -2,6 +2,7 @@ package dev.breezes.settlements.infrastructure.rendering.toss;
 
 import dev.breezes.settlements.di.ClientScope;
 import dev.breezes.settlements.di.ClientSessionResettable;
+import dev.breezes.settlements.infrastructure.network.features.ui.toss.packet.TossDestination;
 import dev.breezes.settlements.shared.annotations.functional.ClientSide;
 import jakarta.inject.Inject;
 import lombok.AccessLevel;
@@ -34,21 +35,26 @@ public final class ItemTossFlightStore implements ClientSessionResettable {
     private ClientLevel level;
 
     /**
-     * Queues a toss in the current level if both villagers are present and alive.
+     * Queues a toss in the current level if the giver and any receiving villager are present and alive.
      *
      * @param stack       a non-empty stack the store takes ownership of
-     * @param flightTicks client ticks from launch to catch; must be at least 1
+     * @param flightTicks client ticks from launch to arrival; must be at least 1
      */
-    public void start(int giverEntityId, int receiverEntityId, @Nonnull ItemStack stack, int flightTicks) {
+    public void start(int giverEntityId,
+                      @Nonnull TossDestination destination,
+                      @Nonnull ItemStack stack,
+                      int flightTicks) {
         ClientLevel current = Minecraft.getInstance().level;
         this.discardOtherLevel(current);
-        if (current == null
-                || ItemFlight.resolvePresentVillager(current, giverEntityId) == null
-                || ItemFlight.resolvePresentVillager(current, receiverEntityId) == null) {
+        if (current == null) {
+            return;
+        }
+        ItemFlight flight = new ItemFlight(giverEntityId, destination, stack, flightTicks);
+        if (!flight.participantsPresent(current)) {
             return;
         }
 
-        this.flights.add(new ItemFlight(giverEntityId, receiverEntityId, stack, flightTicks));
+        this.flights.add(flight);
         this.level = current;
     }
 

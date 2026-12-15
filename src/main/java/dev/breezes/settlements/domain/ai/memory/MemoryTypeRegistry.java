@@ -44,9 +44,6 @@ public final class MemoryTypeRegistry {
     public static final MemoryType.VanillaMemoryType<Set<GlobalPos>> BARRIERS_TO_CLOSE = MemoryType.vanillaBacked(
             "barriers_to_close", MemoryModuleTypeRegistry.BARRIERS_TO_CLOSE);
 
-    public static final MemoryType.VanillaMemoryType<List<UUID>> OWNED_WOLVES = MemoryType.vanillaBacked(
-            "owned_wolves", MemoryModuleTypeRegistry.OWNED_WOLVES);
-
     public static final MemoryType.VanillaMemoryType<List<GlobalPos>> VILLAGE_CHESTS = MemoryType.vanillaBacked(
             "village_chests", MemoryModuleTypeRegistry.VILLAGE_CHESTS);
 

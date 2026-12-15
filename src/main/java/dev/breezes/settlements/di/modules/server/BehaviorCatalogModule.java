@@ -31,6 +31,8 @@ import dev.breezes.settlements.application.ai.behavior.usecases.villager.cartogr
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.cartographer.MarkRaidWaveConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.cartographer.SurveyLandscapeBehavior;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.cartographer.SurveyLandscapeConfig;
+import dev.breezes.settlements.application.ai.behavior.usecases.villager.cleric.SummonAlchemicalSlimeBehavior;
+import dev.breezes.settlements.application.ai.behavior.usecases.villager.cleric.SummonAlchemicalSlimeConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.cooking.smokemeat.SmokeMeatBehavior;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.cooking.smokemeat.SmokeMeatConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.courtship.CourtshipAcceptBehavior;
@@ -567,6 +569,30 @@ public final class BehaviorCatalogModule {
                         .iconItemId(ResourceLocation.withDefaultNamespace("nether_wart"))
                         .build())
                 .factory(request -> new HarvestNetherWartBehavior(config, support))
+                .build();
+    }
+
+    @Provides
+    @IntoSet
+    static BehaviorCatalogEntry summonAlchemicalSlime(SummonAlchemicalSlimeConfig config, BehaviorSupport support) {
+        return BehaviorCatalogEntry.builder()
+                .descriptor(BehaviorPlanningMetadata.builder()
+                        .key(BehaviorKey.SUMMON_ALCHEMICAL_SLIME)
+                        .displayName("Summon Alchemical Slime")
+                        .description("Brew an alchemical slime in a borrowed cauldron")
+                        .category(BehaviorCategory.WORK)
+                        .intensity(WorkIntensity.LIGHT)
+                        .requiredChannel(BehaviorChannel.MOVEMENT)
+                        .requiredChannel(BehaviorChannel.INTERACTION)
+                        .estimatedDuration(ClockTicks.seconds(15).asGameTicks())
+                        .planUse(InvocationUse.AGENDA)
+                        .interruptible(true)
+                        .build())
+                .displayInfo(BehaviorDisplayMetadata.builder()
+                        .displayNameKey(BehaviorKey.SUMMON_ALCHEMICAL_SLIME.displayNameKey())
+                        .iconItemId(ResourceLocation.withDefaultNamespace("slime_ball"))
+                        .build())
+                .factory(request -> new SummonAlchemicalSlimeBehavior(config, support))
                 .build();
     }
 

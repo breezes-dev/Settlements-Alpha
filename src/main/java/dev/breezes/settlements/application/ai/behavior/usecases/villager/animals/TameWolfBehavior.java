@@ -32,11 +32,13 @@ import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.location.Location;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.infrastructure.minecraft.entities.wolves.SettlementsWolf;
+import dev.breezes.settlements.infrastructure.minecraft.persistence.PetOwnershipSavedData;
 import dev.breezes.settlements.shared.util.RandomUtil;
 import lombok.CustomLog;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.animal.Wolf;
@@ -46,11 +48,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
 import javax.annotation.Nonnull;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 @CustomLog(topic = "behavior")
 public class TameWolfBehavior extends VillagerStateMachineBehavior {
@@ -95,13 +95,7 @@ public class TameWolfBehavior extends VillagerStateMachineBehavior {
             Expertise expertise = villager.getExpertise();
             int limit = this.config.expertiseWolfLimit().getOrDefault(expertise.getConfigName(), 1);
 
-            // TODO: this logic should be replaced by memory-based systems and a direct level entity get if alive
-            int owned = villager.level().getEntitiesOfClass(Wolf.class,
-                            villager.getBoundingBox().inflate(48, 16, 48),
-                            wolf -> wolf.isTame() && ownerMatches(villager, wolf))
-                    .size();
-
-            return owned < limit;
+            return countOwnedWolves(villager) < limit;
         }));
 
         this.initializeStateMachine(this.createControlStep(), TameStage.END);
@@ -169,9 +163,10 @@ public class TameWolfBehavior extends VillagerStateMachineBehavior {
                             // coat variant, which the conversion does not carry
                             Holder<WolfVariant> variant = wolf.getVariant();
                             settlementsWolf = wolf.convertTo(EntityRegistry.SETTLEMENTS_WOLF.get(), true);
-                            if (settlementsWolf == null) {
+                            // The level can refuse the replacement, and a refused wolf would hold its bond forever
+                            if (settlementsWolf == null || !settlementsWolf.isAddedToLevel()) {
                                 log.error("Failed to convert tamed vanilla wolf {} into a SettlementsWolf", wolf.getUUID());
-                                return StepResult.complete();
+                                return StepResult.fail("wolf_not_converted");
                             }
                             settlementsWolf.setVariant(variant);
                             settlementsWolf.setTame(true, true);
@@ -181,7 +176,7 @@ public class TameWolfBehavior extends VillagerStateMachineBehavior {
                                     settlementsWolf.getUUID());
                         }
 
-                        this.rememberOwnedWolf(ctx.getInitiator().getMinecraftEntity(), settlementsWolf);
+                        this.bondOwnedWolf(ctx.getInitiator().getMinecraftEntity(), settlementsWolf);
                         this.shouldRewardExperience = true;
 
                         BehaviorOutcome tameOutcome = BehaviorOutcome.forDeed(WorldEventType.ANIMAL_TAMED, null);
@@ -231,11 +226,7 @@ public class TameWolfBehavior extends VillagerStateMachineBehavior {
         Expertise expertise = villager.getExpertise();
         int limit = this.config.expertiseWolfLimit().getOrDefault(expertise.getConfigName(), 1);
 
-        // TODO: this logic should be replaced by memory-based systems and a direct level entity get if alive
-        int owned = villager.level().getEntitiesOfClass(Wolf.class,
-                        villager.getBoundingBox().inflate(48, 16, 48),
-                        wolf -> wolf.isTame() && ownerMatches(villager, wolf))
-                .size();
+        int owned = countOwnedWolves(villager);
         if (owned >= limit) {
             this.requestStop("Owned wolves %d >= limit %d".formatted(owned, limit));
             return;
@@ -287,23 +278,21 @@ public class TameWolfBehavior extends VillagerStateMachineBehavior {
                         && villager.getNavigationManager().canReach(Location.fromEntity(wolf, false), 2), villager);
     }
 
-    private static boolean ownerMatches(@Nonnull BaseVillager villager, @Nonnull Wolf wolf) {
-        try {
-            return villager.getUUID().equals(wolf.getOwnerUUID());
-        } catch (Throwable t) {
-            // Fallback using getOwner, if available
-            return wolf.getOwner() != null && wolf.getOwner().getUUID().equals(villager.getUUID());
+    // Counts bonds, so a wolf that is out of view or unloaded still counts and a dead one never does
+    private static int countOwnedWolves(@Nonnull BaseVillager villager) {
+        if (!(villager.level() instanceof ServerLevel serverLevel)) {
+            return 0;
         }
+        return PetOwnershipSavedData.get(serverLevel)
+                .countOf(villager.getUUID(), EntityRegistry.SETTLEMENTS_WOLF.get());
     }
 
-    private void rememberOwnedWolf(@Nonnull BaseVillager villager, @Nonnull SettlementsWolf wolf) {
-        List<UUID> ownedWolfIds = villager.getBrain()
-                .getMemory(MemoryTypeRegistry.OWNED_WOLVES.getModuleType())
-                .orElse(List.of());
-        log.trace("Remembering tamed wolf {}", wolf.getUUID());
-        List<UUID> updatedOwnedWolfIds = new ArrayList<>(ownedWolfIds);
-        updatedOwnedWolfIds.add(wolf.getUUID());
-        villager.getBrain().setMemory(MemoryTypeRegistry.OWNED_WOLVES.getModuleType(), List.copyOf(updatedOwnedWolfIds));
+    private void bondOwnedWolf(@Nonnull BaseVillager villager, @Nonnull SettlementsWolf wolf) {
+        if (!(villager.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        log.trace("Bonding tamed wolf {}", wolf.getUUID());
+        PetOwnershipSavedData.get(serverLevel).bond(wolf.getUUID(), villager.getUUID(), wolf.getType());
     }
 
 }

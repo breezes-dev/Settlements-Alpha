@@ -7,6 +7,7 @@
     "minecraft:snow_golem",
     "settlements:base_villager",
     "settlements:settlements_wolf",
-    "settlements:settlements_cat"
+    "settlements:settlements_cat",
+    "settlements:alchemical_slime"
   ]
 }

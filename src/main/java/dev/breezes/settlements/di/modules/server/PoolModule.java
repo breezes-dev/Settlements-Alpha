@@ -62,6 +62,7 @@ public final class PoolModule {
                 .profession(VillagerProfessionKey.CLERIC)
                 .entry(PoolEntry.of(BehaviorKey.THROW_POTIONS))
                 .entry(PoolEntry.of(BehaviorKey.HARVEST_NETHER_WART))
+                .entry(PoolEntry.of(BehaviorKey.SUMMON_ALCHEMICAL_SLIME))
                 .build();
     }
 

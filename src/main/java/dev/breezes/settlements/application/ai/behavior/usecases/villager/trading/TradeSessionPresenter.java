@@ -256,7 +256,7 @@ public final class TradeSessionPresenter {
                                  @Nonnull ItemStack stack,
                                  @Nonnull ClockTicks flight) {
         PacketDistributor.sendToPlayersTrackingEntity(giver,
-                new ClientBoundItemTossPacket(giver.getId(), receiver.getId(), stack, flight.getTicksAsInt()));
+                ClientBoundItemTossPacket.villagerToVillager(giver, receiver, stack, flight.getTicksAsInt()));
     }
 
     private static void celebrate(@Nonnull BaseVillager villager) {

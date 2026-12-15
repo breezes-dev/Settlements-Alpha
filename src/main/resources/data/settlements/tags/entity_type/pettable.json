@@ -2,6 +2,7 @@
   "replace": false,
   "values": [
     "settlements:settlements_cat",
-    "settlements:settlements_wolf"
+    "settlements:settlements_wolf",
+    "settlements:alchemical_slime"
   ]
 }

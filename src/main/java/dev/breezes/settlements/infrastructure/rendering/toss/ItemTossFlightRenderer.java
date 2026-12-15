@@ -21,6 +21,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Quaternionf;
@@ -31,7 +32,7 @@ import javax.annotation.Nullable;
 import java.util.List;
 
 /**
- * Renders visual item tosses between villagers as dropped-item clusters.
+ * Renders visual item tosses from villagers as dropped-item clusters.
  */
 @ClientSide
 @ClientScope
@@ -39,7 +40,7 @@ import java.util.List;
 public final class ItemTossFlightRenderer {
 
     /**
-     * Height of the flight's arc above the straight line from hand to hand, at its midpoint, in blocks.
+     * Height of the flight's arc above the straight line from launch to landing, at its midpoint, in blocks.
      */
     private static final double ARC_HEIGHT = 0.6;
 
@@ -54,7 +55,7 @@ public final class ItemTossFlightRenderer {
 
     // Reuse scratch state across flights and frames to avoid per-item vector allocations.
     private final Vector3d itemPosition = new Vector3d();
-    private final Vector3d liveCatchPoint = new Vector3d();
+    private final Vector3d liveReceiverHands = new Vector3d();
     private final Quaternionf itemSpin = new Quaternionf();
     private final BlockPos.MutableBlockPos lightProbe = new BlockPos.MutableBlockPos();
     private final RandomSource clusterRandom = RandomSource.create();
@@ -80,14 +81,15 @@ public final class ItemTossFlightRenderer {
 
         Vec3 camera = event.getCamera().getPosition();
         for (ItemFlight flight : active) {
-            // An unlaunched flight has no valid hand positions yet.
+            // An unlaunched flight has no valid launch or landing point yet.
             if (!flight.launched()) {
                 continue;
             }
 
             BaseVillager giver = ItemFlight.resolvePresentVillager(level, flight.giverEntityId());
-            BaseVillager receiver = ItemFlight.resolvePresentVillager(level, flight.receiverEntityId());
-            if (!isAnyParticipantVisible(minecraft.getEntityRenderDispatcher(), event.getFrustum(), camera, giver, receiver)) {
+            BaseVillager receiver = flight.resolveReceiver(level);
+            EntityRenderDispatcher dispatcher = minecraft.getEntityRenderDispatcher();
+            if (!isFlightVisible(dispatcher, event.getFrustum(), camera, flight, giver, receiver)) {
                 continue;
             }
 
@@ -109,7 +111,7 @@ public final class ItemTossFlightRenderer {
             this.locateInFlight(flight, Mth.clamp(sinceLaunch / flight.flightTicks(), 0.0, 1.0), receiver, partialTick);
         } else if (flight.missed()) {
             double fade = (sinceLaunch - flight.flightTicks()) / ItemFlight.MISSED_CATCH_FADE.getTicks();
-            this.itemPosition.set(flight.predictedCatchPoint());
+            this.itemPosition.set(flight.landingPoint());
             itemScale = 1.0F - (float) Mth.clamp(fade, 0.0, 1.0);
         } else {
             return;
@@ -119,25 +121,26 @@ public final class ItemTossFlightRenderer {
     }
 
     /**
-     * Writes into itemPosition the point along the flight's arc at the given progress, from 0 at launch to 1 at catch.
+     * Writes into itemPosition the point along the flight's arc at the given progress, from 0 at launch to 1 at
+     * arrival.
      */
     private void locateInFlight(@Nonnull ItemFlight flight,
                                 double progress,
                                 @Nullable BaseVillager receiver,
                                 float partialTick) {
-        // Keep the lift zero at both hands so the arc does not displace the launch or catch position.
+        // Keep the lift zero at both ends so the arc does not displace the launch or landing position.
         double lift = 4.0 * ARC_HEIGHT * progress * (1.0 - progress);
-        this.itemPosition.set(flight.launchPoint()).lerp(flight.predictedCatchPoint(), progress).add(0.0, lift, 0.0);
+        this.itemPosition.set(flight.launchPoint()).lerp(flight.landingPoint(), progress).add(0.0, lift, 0.0);
 
         // Pull toward the live hand position near arrival so a moving receiver can catch the item without shifting
-        // the entire arc.
+        // the entire arc. A null receiver means a world-point flight or an absent villager, and both land as launched.
         double pullStart = 1.0 - CATCH_PULL_SHARE;
         if (receiver == null || progress <= pullStart) {
             return;
         }
         double pullRamp = (progress - pullStart) / CATCH_PULL_SHARE;
-        ItemFlight.locateHands(receiver, partialTick, this.liveCatchPoint);
-        this.itemPosition.lerp(this.liveCatchPoint, pullRamp * pullRamp);
+        ItemFlight.locateHands(receiver, partialTick, this.liveReceiverHands);
+        this.itemPosition.lerp(this.liveReceiverHands, pullRamp * pullRamp);
     }
 
     @SuppressWarnings("deprecation")
@@ -173,11 +176,17 @@ public final class ItemTossFlightRenderer {
         }
     }
 
-    private static boolean isAnyParticipantVisible(@Nonnull EntityRenderDispatcher dispatcher,
-                                                   @Nonnull Frustum frustum,
-                                                   @Nonnull Vec3 camera,
-                                                   @Nullable BaseVillager giver,
-                                                   @Nullable BaseVillager receiver) {
+    private static boolean isFlightVisible(@Nonnull EntityRenderDispatcher dispatcher,
+                                           @Nonnull Frustum frustum,
+                                           @Nonnull Vec3 camera,
+                                           @Nonnull ItemFlight flight,
+                                           @Nullable BaseVillager giver,
+                                           @Nullable BaseVillager receiver) {
+        AABB worldPointBounds = flight.worldPointBounds();
+        if (worldPointBounds != null) {
+            return frustum.isVisible(worldPointBounds)
+                    || (giver != null && dispatcher.shouldRender(giver, frustum, camera.x, camera.y, camera.z));
+        }
         if (giver == null && receiver == null) {
             // Do not cull solely because both participants disappeared; the flight or fade can still be active.
             return true;
@@ -187,7 +196,7 @@ public final class ItemTossFlightRenderer {
     }
 
     /**
-     * Returns the receiver's render partial tick, or the level's partial tick when the receiver is absent.
+     * Returns the receiver's render partial tick, or the level's partial tick when there is no receiver.
      */
     private static float partialTickFor(@Nonnull DeltaTracker deltaTracker,
                                         @Nonnull ClientLevel level,

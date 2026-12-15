@@ -21,6 +21,9 @@ public class ParticleTypeRegistry {
     public static final Supplier<SimpleParticleType> EGG_SPLAT =
             REGISTRY.register("egg_splat", () -> new SimpleParticleType(false));
 
+    public static final Supplier<SimpleParticleType> ALCHEMICAL_SLIME_SQUISH =
+            REGISTRY.register("alchemical_slime_squish", () -> new SimpleParticleType(false));
+
     public static final Supplier<SimpleParticleType> STUNNED_STAR =
             REGISTRY.register("stunned_star", () -> new SimpleParticleType(false));
 

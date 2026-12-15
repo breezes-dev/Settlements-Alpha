@@ -13,6 +13,7 @@ import dev.breezes.settlements.infrastructure.minecraft.entities.cats.rendering.
 import dev.breezes.settlements.infrastructure.minecraft.entities.client.BallistaBoltModel;
 import dev.breezes.settlements.infrastructure.minecraft.entities.client.BallistaBoltRenderer;
 import dev.breezes.settlements.infrastructure.minecraft.entities.client.VillagerFishingHookRenderer;
+import dev.breezes.settlements.infrastructure.minecraft.entities.slimes.rendering.AlchemicalSlimeRenderer;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.model.SettlementsVillagerModel;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.model.UmbrellaModel;
@@ -20,6 +21,7 @@ import dev.breezes.settlements.infrastructure.minecraft.entities.villager.model.
 import dev.breezes.settlements.infrastructure.minecraft.entities.wolves.rendering.SettlementsWolfRenderer;
 import dev.breezes.settlements.infrastructure.minecraft.items.VillagerTotemItem;
 import dev.breezes.settlements.infrastructure.rendering.debug.DevTooling;
+import dev.breezes.settlements.infrastructure.rendering.particles.AlchemicalSlimeSquishParticle;
 import dev.breezes.settlements.infrastructure.rendering.particles.EggSplatParticle;
 import dev.breezes.settlements.infrastructure.rendering.particles.OrbParticle;
 import dev.breezes.settlements.infrastructure.rendering.particles.SleepingZParticle;
@@ -69,6 +71,7 @@ public class ClientModEvents {
         EntityRenderers.register(EntityRegistry.SETTLEMENTS_CAT.get(), SettlementsCatRenderer::new);
         EntityRenderers.register(EntityRegistry.SETTLEMENTS_WOLF.get(), SettlementsWolfRenderer::new);
         EntityRenderers.register(EntityRegistry.CUCCO.get(), ChickenRenderer::new);
+        EntityRenderers.register(EntityRegistry.ALCHEMICAL_SLIME.get(), AlchemicalSlimeRenderer::new);
         EntityRenderers.register(EntityRegistry.VILLAGER_FISHING_HOOK.get(), VillagerFishingHookRenderer::new);
         EntityRenderers.register(EntityRegistry.SETTLEMENTS_EGG.get(), ThrownItemRenderer::new);
         EntityRenderers.register(EntityRegistry.BALLISTA_BOLT.get(), BallistaBoltRenderer::new);
@@ -132,6 +135,8 @@ public class ClientModEvents {
     @SubscribeEvent
     public static void registerParticleProviders(RegisterParticleProvidersEvent event) {
         event.registerSpriteSet(ParticleTypeRegistry.EGG_SPLAT.get(), EggSplatParticle.Provider::new);
+        event.registerSpriteSet(ParticleTypeRegistry.ALCHEMICAL_SLIME_SQUISH.get(),
+                AlchemicalSlimeSquishParticle.Provider::new);
         event.registerSpriteSet(ParticleTypeRegistry.STUNNED_STAR.get(), StunnedStarParticle.Provider::new);
         event.registerSpriteSet(ParticleTypeRegistry.ORB.get(), OrbParticle.Provider::new);
         event.registerSpriteSet(ParticleTypeRegistry.SLEEPING_Z.get(), SleepingZParticle.Provider::new);

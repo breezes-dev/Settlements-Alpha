@@ -55,10 +55,12 @@ import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerHung
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerOriginAttachment;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerPersonaLineageAttachment;
 import dev.breezes.settlements.infrastructure.minecraft.behavior.foreground.ForegroundActionHostBehavior;
+import dev.breezes.settlements.infrastructure.minecraft.entities.slimes.AlchemicalSlime;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.genetics.VillagerGeneticAttributes;
 import dev.breezes.settlements.infrastructure.minecraft.mixins.VillagerMixin;
 import dev.breezes.settlements.infrastructure.minecraft.navigation.SettlementsGroundPathNavigation;
 import dev.breezes.settlements.infrastructure.minecraft.navigation.VanillaMemoryNavigationManager;
+import dev.breezes.settlements.infrastructure.minecraft.persistence.PetOwnershipSavedData;
 import dev.breezes.settlements.infrastructure.rendering.animation.VillagerAnimatorFactory;
 import dev.breezes.settlements.infrastructure.rendering.bubbles.BubbleManager;
 import dev.breezes.settlements.shared.annotations.functional.ClientSide;
@@ -830,11 +832,18 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
     }
 
     /**
-     * Also forgets the POI positions vanilla's death releases, including when the death event is canceled.
+     * Also forgets the POI positions vanilla's death releases, including when the death event is canceled. The pet
+     * bonds this villager owns are dropped, and its loaded alchemical slimes forget it as their owner, only when the
+     * villager really died.
      */
     @Override
     public void die(@Nonnull DamageSource cause) {
         super.die(cause);
+
+        // Vanilla sets dead only once the cancelable death event has passed
+        if (this.dead && this.level() instanceof ServerLevel serverLevel) {
+            this.releaseOwnedPets(serverLevel);
+        }
 
         // Vanilla POI reservation tickets don't record their holder, so a remembered position whose ticket is
         // released can free another villager's: removal stops a job-site walk still running from before death,
@@ -853,8 +862,11 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
             this.getBrain().stopAll(serverLevel, this);
         }
 
-        // Preserve directory and roster entries for villagers that can return after a temporary unload.
+        // Preserve directory entries and pet bonds for villagers that can return after a temporary unload.
         if (server != null && reason.shouldDestroy()) {
+            if (this.level() instanceof ServerLevel serverLevel) {
+                this.releaseOwnedPets(serverLevel);
+            }
             server.villagerNameDirectory().remove(this.getUUID());
             // Drop the cache too: if this same instance is ever revived, onAddedToLevel must re-publish
             this.lastPublishedName = null;
@@ -866,6 +878,15 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
         }
 
         super.remove(reason);
+    }
+
+    /**
+     * Makes the loaded alchemical slimes this villager owns forget it, then drops every pet bond it owns. Dropping
+     * bonds already dropped changes nothing.
+     */
+    private void releaseOwnedPets(@Nonnull ServerLevel serverLevel) {
+        AlchemicalSlime.forgetOwnerOnLoadedSlimesOf(this, serverLevel);
+        PetOwnershipSavedData.get(serverLevel).releaseAllOf(this.getUUID());
     }
 
     /**
@@ -1275,7 +1296,6 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
                 MemoryTypeRegistry.BARRIERS_TO_CLOSE.getModuleType(),
                 MemoryTypeRegistry.INTERACT_TARGET.getModuleType(),
                 MemoryTypeRegistry.FOREGROUND_ACTION_ACTIVE.getModuleType(),
-                MemoryTypeRegistry.OWNED_WOLVES.getModuleType(),
                 MemoryTypeRegistry.VILLAGE_CHESTS.getModuleType(),
                 MemoryTypeRegistry.WILLING_COURTSHIP_PARTNERS.getModuleType(),
                 MemoryTypeRegistry.NEARBY_SENSED_ENTITIES.getModuleType(),
@@ -1300,7 +1320,6 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
                 SensorType.SECONDARY_POIS,
                 SensorType.GOLEM_DETECTED,
                 SensorTypeRegistry.SETTLEMENTS_VILLAGER_BABIES_SENSOR.get(),
-                SensorTypeRegistry.OWNED_PETS_SENSOR.get(),
                 SensorTypeRegistry.VILLAGE_CHESTS_SENSOR.get(),
                 SensorTypeRegistry.CULTIVATION_SITE_SENSOR.get(),
                 SensorTypeRegistry.WILLING_COURTSHIP_PARTNERS_SENSOR.get()

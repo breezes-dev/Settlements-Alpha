@@ -18,14 +18,15 @@ import dev.breezes.settlements.domain.time.ITickable;
 import dev.breezes.settlements.domain.time.Tickable;
 import dev.breezes.settlements.domain.world.location.Location;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetFollowOwnerGoal;
+import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetOwnerLookup;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetReaction;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetVillageBoundStrollGoal;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.Pettable;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.infrastructure.minecraft.entities.wolves.goals.WolfSitWhenOrderedToGoal;
-import dev.breezes.settlements.infrastructure.minecraft.mixins.LevelMixin;
 import dev.breezes.settlements.infrastructure.minecraft.mixins.WolfMixin;
 import dev.breezes.settlements.infrastructure.minecraft.navigation.VanillaBasicNavigationManager;
+import dev.breezes.settlements.infrastructure.minecraft.persistence.PetOwnershipSavedData;
 import dev.breezes.settlements.shared.util.RandomUtil;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -36,6 +37,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -317,21 +319,36 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
                 .forEach(enemy -> this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, enemy, true)));
     }
 
+    /**
+     * Drops the pet's recorded bond when it really dies. A death that another mod cancels keeps the bond.
+     */
+    @Override
+    public void die(@Nonnull DamageSource damageSource) {
+        super.die(damageSource);
+
+        // Vanilla sets dead only once the cancelable death event has passed
+        if (this.dead && this.level() instanceof ServerLevel serverLevel) {
+            PetOwnershipSavedData.get(serverLevel).release(this.getUUID());
+        }
+    }
+
+    /**
+     * Drops the pet's recorded bond when it is removed for good, such as when it is replaced by another entity. A
+     * chunk unload or dimension change keeps it.
+     */
+    @Override
+    public void remove(@Nonnull RemovalReason reason) {
+        if (reason.shouldDestroy() && this.level() instanceof ServerLevel serverLevel) {
+            PetOwnershipSavedData.get(serverLevel).release(this.getUUID());
+        }
+
+        super.remove(reason);
+    }
+
     @Override
     @Nullable
     public BaseVillager getOwner() {
-        if (this.getOwnerUUID() == null) {
-            return null;
-        }
-
-        // Try to get the owner entity
-        return (BaseVillager) Optional.of(this.level())
-                .filter(level -> level instanceof LevelMixin)
-                .map(level -> (LevelMixin) level)
-                .map(LevelMixin::invokeGetEntities)
-                .map(entities -> entities.get(this.getOwnerUUID()))
-                .filter(entity -> entity instanceof BaseVillager)
-                .orElse(null);
+        return PetOwnerLookup.findLoadedVillagerOwner(this);
     }
 
     /**

@@ -15,15 +15,16 @@ import dev.breezes.settlements.application.ai.behavior.workflow.steps.StepResult
 import dev.breezes.settlements.application.ai.behavior.workflow.steps.TimeBasedStep;
 import dev.breezes.settlements.application.ai.behavior.workflow.steps.concrete.NavigateToTargetStep;
 import dev.breezes.settlements.application.ai.behavior.workflow.steps.concrete.StayCloseStep;
+import dev.breezes.settlements.bootstrap.registry.entities.EntityRegistry;
 import dev.breezes.settlements.bootstrap.registry.particles.ParticleRegistry;
 import dev.breezes.settlements.domain.ai.conditions.ICondition;
-import dev.breezes.settlements.domain.ai.memory.MemoryTypeRegistry;
 import dev.breezes.settlements.domain.ai.navigation.NavigationType;
 import dev.breezes.settlements.domain.ai.worldevent.WorldEventType;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.location.Location;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.infrastructure.minecraft.entities.wolves.SettlementsWolf;
+import dev.breezes.settlements.infrastructure.minecraft.persistence.PetOwnershipSavedData;
 import lombok.CustomLog;
 import net.minecraft.network.protocol.game.ClientboundSetEntityLinkPacket;
 import net.minecraft.server.level.ServerLevel;
@@ -69,24 +70,21 @@ public class WalkDogBehavior extends VillagerStateMachineBehavior {
     }
 
     private boolean hasValidWolfToWalk(@Nonnull BaseVillager villager) {
-        return villager.getBrain().getMemory(MemoryTypeRegistry.OWNED_WOLVES.getModuleType())
-                .filter(uuids -> !uuids.isEmpty())
-                .flatMap(uuids -> this.findFirstValidWolf(villager, villager.level(), uuids))
-                .isPresent();
+        return this.findFirstValidWolf(villager, villager.level()).isPresent();
     }
 
-    private Optional<SettlementsWolf> findFirstValidWolf(@Nonnull BaseVillager villager,
-                                                         @Nonnull Level world,
-                                                         @Nonnull List<UUID> uuids) {
-        AABB scanBox = this.createWolfScanBox(villager);
-        List<SettlementsWolf> nearbyWolves = world.getEntitiesOfClass(SettlementsWolf.class, scanBox);
+    private Optional<SettlementsWolf> findFirstValidWolf(@Nonnull BaseVillager villager, @Nonnull Level world) {
+        if (!(world instanceof ServerLevel serverLevel)) {
+            return Optional.empty();
+        }
 
-        for (UUID uuid : uuids) {
-            Optional<SettlementsWolf> matchingWolf = nearbyWolves.stream()
-                    .filter(wolf -> this.isValidWolfForWalk(villager, wolf, uuid))
-                    .findFirst();
-            if (matchingWolf.isPresent()) {
-                return matchingWolf;
+        List<UUID> ownedWolfIds = PetOwnershipSavedData.get(serverLevel)
+                .petIdsOf(villager.getUUID(), EntityRegistry.SETTLEMENTS_WOLF.get());
+        AABB scanBox = this.createWolfScanBox(villager);
+        for (UUID ownedWolfId : ownedWolfIds) {
+            if (serverLevel.getEntity(ownedWolfId) instanceof SettlementsWolf wolf
+                    && this.isValidWolfForWalk(villager, wolf, scanBox)) {
+                return Optional.of(wolf);
             }
         }
         return Optional.empty();
@@ -94,8 +92,8 @@ public class WalkDogBehavior extends VillagerStateMachineBehavior {
 
     private boolean isValidWolfForWalk(@Nonnull BaseVillager villager,
                                        @Nonnull SettlementsWolf wolf,
-                                       @Nonnull UUID uuid) {
-        return wolf.getUUID().equals(uuid) && wolf.isAlive() && villager.equals(wolf.getOwner());
+                                       @Nonnull AABB scanBox) {
+        return wolf.isAlive() && villager.equals(wolf.getOwner()) && scanBox.intersects(wolf.getBoundingBox());
     }
 
     private AABB createWolfScanBox(@Nonnull BaseVillager villager) {
@@ -178,9 +176,7 @@ public class WalkDogBehavior extends VillagerStateMachineBehavior {
                                    @Nonnull BehaviorContext<BaseVillager> context) {
         // Reset before selection so a stale reference from a previous run can never bleed through
         this.cachedWolf = null;
-        entity.getBrain().getMemory(MemoryTypeRegistry.OWNED_WOLVES.getModuleType())
-                .flatMap(uuids -> this.findFirstValidWolf(entity, world, uuids))
-                .ifPresent(wolf -> this.cachedWolf = wolf);
+        this.findFirstValidWolf(entity, world).ifPresent(wolf -> this.cachedWolf = wolf);
 
         if (this.cachedWolf != null) {
             context.setState(BehaviorStateType.TARGET, TargetState.of(Targetable.fromEntity(this.cachedWolf)));

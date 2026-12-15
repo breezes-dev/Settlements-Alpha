@@ -1,10 +1,12 @@
 package dev.breezes.settlements.application.ai.behavior.usecases.villager.animals;
 
+import dev.breezes.settlements.bootstrap.registry.entities.EntityRegistry;
 import dev.breezes.settlements.domain.ai.conditions.ICondition;
-import dev.breezes.settlements.domain.ai.memory.MemoryTypeRegistry;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.infrastructure.minecraft.entities.wolves.SettlementsWolf;
+import dev.breezes.settlements.infrastructure.minecraft.persistence.PetOwnershipSavedData;
 import lombok.Getter;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.AABB;
 
 import javax.annotation.Nonnull;
@@ -45,40 +47,36 @@ public class OwnedWolfExistsCondition implements ICondition<BaseVillager> {
             return false;
         }
 
-        Optional<SettlementsWolf> target = villager.getBrain()
-                .getMemory(MemoryTypeRegistry.OWNED_WOLVES.getModuleType())
-                .flatMap(ownedWolfIds -> this.findFirstMatchingOwnedWolf(villager, ownedWolfIds));
+        Optional<SettlementsWolf> target = this.findFirstMatchingOwnedWolf(villager);
         this.targets = target.map(Collections::singletonList).orElse(Collections.emptyList());
         return target.isPresent();
     }
 
-    private Optional<SettlementsWolf> findFirstMatchingOwnedWolf(@Nonnull BaseVillager villager,
-                                                                 @Nonnull List<UUID> ownedWolfIds) {
-        if (ownedWolfIds.isEmpty()) {
+    private Optional<SettlementsWolf> findFirstMatchingOwnedWolf(@Nonnull BaseVillager villager) {
+        if (!(villager.level() instanceof ServerLevel serverLevel)) {
             return Optional.empty();
         }
 
+        List<UUID> ownedWolfIds = PetOwnershipSavedData.get(serverLevel)
+                .petIdsOf(villager.getUUID(), EntityRegistry.SETTLEMENTS_WOLF.get());
         AABB scanBox = villager.getBoundingBox()
                 .inflate(this.scanRangeHorizontal, this.scanRangeVertical, this.scanRangeHorizontal);
-        List<SettlementsWolf> nearbyWolves = villager.level().getEntitiesOfClass(SettlementsWolf.class, scanBox);
         for (UUID ownedWolfId : ownedWolfIds) {
-            Optional<SettlementsWolf> match = nearbyWolves.stream()
-                    .filter(wolf -> this.isEligible(wolf, ownedWolfId, villager))
-                    .findFirst();
-            if (match.isPresent()) {
-                return match;
+            if (serverLevel.getEntity(ownedWolfId) instanceof SettlementsWolf wolf
+                    && this.isEligible(wolf, villager, scanBox)) {
+                return Optional.of(wolf);
             }
         }
         return Optional.empty();
     }
 
     private boolean isEligible(@Nonnull SettlementsWolf wolf,
-                               @Nonnull UUID ownedWolfId,
-                               @Nonnull BaseVillager villager) {
-        return wolf.getUUID().equals(ownedWolfId)
-                && wolf.isAlive()
+                               @Nonnull BaseVillager villager,
+                               @Nonnull AABB scanBox) {
+        return wolf.isAlive()
                 && !wolf.isRemoved()
                 && villager.getUUID().equals(wolf.getOwnerUUID())
+                && scanBox.intersects(wolf.getBoundingBox())
                 && this.wolfFilter.test(wolf);
     }
 

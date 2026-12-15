@@ -204,9 +204,13 @@ Choose storage according to who can reconstruct the fact and who consumes it:
 [SettlementsMemoryStore][memory-store] owns decaying storage. Read those declarations for payload types, expiry, caps,
 and supported writes.
 
-Remembered ownership differs from a rediscoverable world site. Taming establishes an owned-pet relationship; nearby
-sensing cannot reliably recover the complete ownership list when pets are distant or unloaded. A brain memory carrying
-such a fact needs a codec. For persistent non-memory entity state, follow
+Remembered ownership differs from a rediscoverable world site: nearby sensing cannot recover which pets a villager owns
+while they are distant or unloaded, so a brain memory carrying such a fact needs a codec. Pet ownership itself lives
+outside both entities, in [PetOwnershipSavedData][pet-ownership], because either side can end a bond while the other is
+unloaded: a pet dies far from its owner, or an owner dies while its pets sit in unloaded chunks. The server keeps one
+record across every dimension, so a pet in another dimension still counts against its owner's limit. A bond ends only
+when its pet or its owner is removed for good, never on an unload or a dimension change. For persistent non-memory
+entity state, follow
 [P17](../standards/platform.md#p17--an-entitys-attachments-are-written-before-addadditionalsavedata) instead of creating a
 second authoritative copy.
 
@@ -318,6 +322,7 @@ For a catalog behavior:
 [memory-registry]: ../../src/main/java/dev/breezes/settlements/domain/ai/memory/MemoryTypeRegistry.java
 [memory-module-registry]: ../../src/main/java/dev/breezes/settlements/bootstrap/registry/memory/MemoryModuleTypeRegistry.java
 [memory-store]: ../../src/main/java/dev/breezes/settlements/domain/ai/memory/SettlementsMemoryStore.java
+[pet-ownership]: ../../src/main/java/dev/breezes/settlements/infrastructure/minecraft/persistence/PetOwnershipSavedData.java
 [sensed-site-reader]: ../../src/main/java/dev/breezes/settlements/application/ai/memory/SensedSiteReader.java
 [snapshot-assembler]: ../../src/main/java/dev/breezes/settlements/application/ai/inference/monologue/SnapshotAssembler.java
 [snapshot-ui]: ../../src/main/java/dev/breezes/settlements/application/ui/book/day/VillagerDaySnapshotBuilder.java

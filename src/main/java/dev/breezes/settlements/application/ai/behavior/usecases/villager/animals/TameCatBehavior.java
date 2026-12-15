@@ -31,11 +31,13 @@ import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.location.Location;
 import dev.breezes.settlements.infrastructure.minecraft.entities.cats.SettlementsCat;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
+import dev.breezes.settlements.infrastructure.minecraft.persistence.PetOwnershipSavedData;
 import dev.breezes.settlements.shared.util.RandomUtil;
 import lombok.CustomLog;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.EntityType;
@@ -90,12 +92,7 @@ public class TameCatBehavior extends VillagerStateMachineBehavior {
             Expertise expertise = villager.getExpertise();
             int limit = this.config.expertiseCatLimit().getOrDefault(expertise.getConfigName(), 1);
 
-            int owned = villager.level().getEntitiesOfClass(Cat.class,
-                            villager.getBoundingBox().inflate(48, 16, 48),
-                            cat -> cat.isTame() && ownerMatches(villager, cat))
-                    .size();
-
-            return owned < limit;
+            return countOwnedCats(villager) < limit;
         }));
 
         this.initializeStateMachine(this.createControlStep(), TameStage.END);
@@ -145,14 +142,16 @@ public class TameCatBehavior extends VillagerStateMachineBehavior {
                         // which the conversion does not carry
                         Holder<CatVariant> variant = cat.getVariant();
                         SettlementsCat settlementsCat = cat.convertTo(EntityRegistry.SETTLEMENTS_CAT.get(), true);
-                        if (settlementsCat == null) {
+                        // The level can refuse the replacement, and a refused cat would hold its bond forever
+                        if (settlementsCat == null || !settlementsCat.isAddedToLevel()) {
                             log.error("Failed to convert tamed cat {} into a SettlementsCat", cat.getUUID());
-                            return StepResult.complete();
+                            return StepResult.fail("cat_not_converted");
                         }
                         settlementsCat.setVariant(variant);
                         settlementsCat.setTame(true, true);
                         settlementsCat.setOwnerUUID(ctx.getInitiator().getMinecraftEntity().getUUID());
                         settlementsCat.applyCollarColor(DyeColor.LIME);
+                        this.bondOwnedCat(ctx.getInitiator().getMinecraftEntity(), settlementsCat);
                         this.shouldRewardExperience = true;
 
                         BehaviorOutcome tameOutcome = BehaviorOutcome.forDeed(WorldEventType.ANIMAL_TAMED, null);
@@ -196,10 +195,7 @@ public class TameCatBehavior extends VillagerStateMachineBehavior {
         Expertise expertise = villager.getExpertise();
         int limit = this.config.expertiseCatLimit().getOrDefault(expertise.getConfigName(), 1);
 
-        int owned = villager.level().getEntitiesOfClass(Cat.class,
-                        villager.getBoundingBox().inflate(48, 16, 48),
-                        cat -> cat.isTame() && ownerMatches(villager, cat))
-                .size();
+        int owned = countOwnedCats(villager);
         if (owned >= limit) {
             this.requestStop("Owned cats %d >= limit %d".formatted(owned, limit));
             return;
@@ -245,12 +241,19 @@ public class TameCatBehavior extends VillagerStateMachineBehavior {
                         && villager.getNavigationManager().canReach(Location.fromEntity(cat, false), 2), villager);
     }
 
-    private static boolean ownerMatches(@Nonnull BaseVillager villager, @Nonnull Cat cat) {
-        try {
-            return villager.getUUID().equals(cat.getOwnerUUID());
-        } catch (Throwable t) {
-            return cat.getOwner() != null && cat.getOwner().getUUID().equals(villager.getUUID());
+    // Counts bonds, so a cat that is out of view or unloaded still counts and a dead one never does
+    private static int countOwnedCats(@Nonnull BaseVillager villager) {
+        if (!(villager.level() instanceof ServerLevel serverLevel)) {
+            return 0;
         }
+        return PetOwnershipSavedData.get(serverLevel).countOf(villager.getUUID(), EntityRegistry.SETTLEMENTS_CAT.get());
+    }
+
+    private void bondOwnedCat(@Nonnull BaseVillager villager, @Nonnull SettlementsCat cat) {
+        if (!(villager.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        PetOwnershipSavedData.get(serverLevel).bond(cat.getUUID(), villager.getUUID(), cat.getType());
     }
 
 }

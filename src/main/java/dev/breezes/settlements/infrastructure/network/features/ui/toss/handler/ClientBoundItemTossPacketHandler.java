@@ -20,7 +20,7 @@ public final class ClientBoundItemTossPacketHandler implements ClientSidePacketH
 
     @Override
     public void runOnClient(@Nonnull IPayloadContext context, @Nonnull ClientBoundItemTossPacket packet) {
-        this.flights.start(packet.giverEntityId(), packet.receiverEntityId(), packet.stack(), packet.flightTicks());
+        this.flights.start(packet.giverEntityId(), packet.destination(), packet.stack(), packet.flightTicks());
     }
 
 }

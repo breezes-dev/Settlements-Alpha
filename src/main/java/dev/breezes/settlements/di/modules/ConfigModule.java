@@ -17,6 +17,7 @@ import dev.breezes.settlements.application.ai.behavior.usecases.villager.ballist
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.cartographer.ChartRaidersConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.cartographer.MarkRaidWaveConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.cartographer.SurveyLandscapeConfig;
+import dev.breezes.settlements.application.ai.behavior.usecases.villager.cleric.SummonAlchemicalSlimeConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.cooking.smokemeat.SmokeMeatConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.courtship.CourtshipInitiateConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.crafting.CraftGoodsConfig;
@@ -66,7 +67,6 @@ import dev.breezes.settlements.bootstrap.event.VillageAnimalSpawnerConfig;
 import dev.breezes.settlements.bootstrap.event.WorldgenVillagerReplacementConfig;
 import dev.breezes.settlements.infrastructure.config.factory.ConfigFactory;
 import dev.breezes.settlements.presentation.ui.hud.SettlementTitleConfig;
-
 import jakarta.inject.Singleton;
 
 /**
@@ -310,6 +310,12 @@ public final class ConfigModule {
     @Singleton
     static HarvestNetherWartConfig harvestNetherWartConfig() {
         return ConfigFactory.create(HarvestNetherWartConfig.class);
+    }
+
+    @Provides
+    @Singleton
+    static SummonAlchemicalSlimeConfig summonAlchemicalSlimeConfig() {
+        return ConfigFactory.create(SummonAlchemicalSlimeConfig.class);
     }
 
     @Provides

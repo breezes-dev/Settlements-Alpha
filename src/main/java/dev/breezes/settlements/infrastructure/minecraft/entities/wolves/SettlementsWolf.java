@@ -11,8 +11,8 @@ import dev.breezes.settlements.domain.ai.brain.IBrain;
 import dev.breezes.settlements.domain.ai.brain.ISettlementsBrainEntity;
 import dev.breezes.settlements.domain.ai.navigation.INavigationManager;
 import dev.breezes.settlements.domain.animal.PetSquish;
-import dev.breezes.settlements.domain.entities.ISettlementsVillager;
 import dev.breezes.settlements.domain.exceptions.SpawnFailedException;
+import dev.breezes.settlements.domain.tags.SettlementsEntityTypeTags;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.time.ITickable;
 import dev.breezes.settlements.domain.time.Tickable;
@@ -315,8 +315,8 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
         this.targetSelector.removeAllGoals(goal -> goal instanceof NonTameRandomTargetGoal<?>);
 
         // Add target to all mobs that are hostile to villagers
-        ISettlementsVillager.getEnemyClasses()
-                .forEach(enemy -> this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, enemy, true)));
+        this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, LivingEntity.class, true,
+                target -> target.getType().is(SettlementsEntityTypeTags.VILLAGER_ENEMIES)));
     }
 
     /**

@@ -22,6 +22,13 @@ class TossDestinationTest {
         assertEquals(original, roundTrip(original));
     }
 
+    @Test
+    void streamCodec_entityCenter_roundTrips() {
+        TossDestination original = new TossDestination.EntityCenter(5678);
+
+        assertEquals(original, roundTrip(original));
+    }
+
     private static TossDestination roundTrip(TossDestination destination) {
         ByteBuf buffer = Unpooled.buffer();
         TossDestination.STREAM_CODEC.encode(buffer, destination);

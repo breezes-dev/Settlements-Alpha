@@ -13,6 +13,7 @@ import dev.breezes.settlements.infrastructure.minecraft.entities.cats.rendering.
 import dev.breezes.settlements.infrastructure.minecraft.entities.client.BallistaBoltModel;
 import dev.breezes.settlements.infrastructure.minecraft.entities.client.BallistaBoltRenderer;
 import dev.breezes.settlements.infrastructure.minecraft.entities.client.VillagerFishingHookRenderer;
+import dev.breezes.settlements.infrastructure.minecraft.entities.slimes.rendering.AlchemicalSlimeModel;
 import dev.breezes.settlements.infrastructure.minecraft.entities.slimes.rendering.AlchemicalSlimeRenderer;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.model.SettlementsVillagerModel;
@@ -114,6 +115,7 @@ public class ClientModEvents {
         event.registerLayerDefinition(BallistaModel.LAYER, BallistaModel::createBodyLayer);
         event.registerLayerDefinition(BallistaBoltModel.LAYER, BallistaBoltModel::createBodyLayer);
         event.registerLayerDefinition(VillagerBookBindingModel.LAYER, VillagerBookBindingModel::createBodyLayer);
+        event.registerLayerDefinition(AlchemicalSlimeModel.LAYER, AlchemicalSlimeModel::createBodyLayer);
     }
 
     @SubscribeEvent

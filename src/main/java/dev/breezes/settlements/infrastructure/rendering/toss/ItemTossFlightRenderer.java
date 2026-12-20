@@ -20,6 +20,7 @@ import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -45,7 +46,7 @@ public final class ItemTossFlightRenderer {
     private static final double ARC_HEIGHT = 0.6;
 
     /**
-     * Final share of the flight over which the item bends toward the receiver's current hands.
+     * Final share of the flight over which the item bends toward the tracked target's current landing point.
      */
     private static final double CATCH_PULL_SHARE = 0.3;
 
@@ -55,7 +56,7 @@ public final class ItemTossFlightRenderer {
 
     // Reuse scratch state across flights and frames to avoid per-item vector allocations.
     private final Vector3d itemPosition = new Vector3d();
-    private final Vector3d liveReceiverHands = new Vector3d();
+    private final Vector3d liveTargetPoint = new Vector3d();
     private final Quaternionf itemSpin = new Quaternionf();
     private final BlockPos.MutableBlockPos lightProbe = new BlockPos.MutableBlockPos();
     private final RandomSource clusterRandom = RandomSource.create();
@@ -87,7 +88,7 @@ public final class ItemTossFlightRenderer {
             }
 
             BaseVillager giver = ItemFlight.resolvePresentVillager(level, flight.giverEntityId());
-            BaseVillager receiver = flight.resolveReceiver(level);
+            Entity receiver = flight.resolveTrackedTarget(level);
             EntityRenderDispatcher dispatcher = minecraft.getEntityRenderDispatcher();
             if (!isFlightVisible(dispatcher, event.getFrustum(), camera, flight, giver, receiver)) {
                 continue;
@@ -104,7 +105,7 @@ public final class ItemTossFlightRenderer {
                             @Nonnull Vec3 camera,
                             float partialTick,
                             @Nonnull ItemFlight flight,
-                            @Nullable BaseVillager receiver) {
+                            @Nullable Entity receiver) {
         double sinceLaunch = flight.elapsedTicks() + partialTick;
         float itemScale = 1.0F;
         if (flight.elapsedTicks() < flight.flightTicks()) {
@@ -126,21 +127,21 @@ public final class ItemTossFlightRenderer {
      */
     private void locateInFlight(@Nonnull ItemFlight flight,
                                 double progress,
-                                @Nullable BaseVillager receiver,
+                                @Nullable Entity receiver,
                                 float partialTick) {
         // Keep the lift zero at both ends so the arc does not displace the launch or landing position.
         double lift = 4.0 * ARC_HEIGHT * progress * (1.0 - progress);
         this.itemPosition.set(flight.launchPoint()).lerp(flight.landingPoint(), progress).add(0.0, lift, 0.0);
 
-        // Pull toward the live hand position near arrival so a moving receiver can catch the item without shifting
-        // the entire arc. A null receiver means a world-point flight or an absent villager, and both land as launched.
+        // Pull toward the live landing point near arrival so a moving target can receive the item without shifting
+        // the entire arc. A null receiver means a world-point flight or an absent target, and both land as launched.
         double pullStart = 1.0 - CATCH_PULL_SHARE;
         if (receiver == null || progress <= pullStart) {
             return;
         }
         double pullRamp = (progress - pullStart) / CATCH_PULL_SHARE;
-        ItemFlight.locateHands(receiver, partialTick, this.liveReceiverHands);
-        this.itemPosition.lerp(this.liveReceiverHands, pullRamp * pullRamp);
+        flight.locateLanding(receiver, partialTick, this.liveTargetPoint);
+        this.itemPosition.lerp(this.liveTargetPoint, pullRamp * pullRamp);
     }
 
     @SuppressWarnings("deprecation")
@@ -181,7 +182,7 @@ public final class ItemTossFlightRenderer {
                                            @Nonnull Vec3 camera,
                                            @Nonnull ItemFlight flight,
                                            @Nullable BaseVillager giver,
-                                           @Nullable BaseVillager receiver) {
+                                           @Nullable Entity receiver) {
         AABB worldPointBounds = flight.worldPointBounds();
         if (worldPointBounds != null) {
             return frustum.isVisible(worldPointBounds)
@@ -200,7 +201,7 @@ public final class ItemTossFlightRenderer {
      */
     private static float partialTickFor(@Nonnull DeltaTracker deltaTracker,
                                         @Nonnull ClientLevel level,
-                                        @Nullable BaseVillager receiver) {
+                                        @Nullable Entity receiver) {
         // Match the receiver's freeze state so the item and its catch position use the same interpolation time.
         boolean runsNormally = receiver == null
                 ? level.tickRateManager().runsNormally()

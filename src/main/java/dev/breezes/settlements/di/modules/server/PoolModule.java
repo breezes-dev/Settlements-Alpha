@@ -63,6 +63,7 @@ public final class PoolModule {
                 .entry(PoolEntry.of(BehaviorKey.THROW_POTIONS))
                 .entry(PoolEntry.of(BehaviorKey.HARVEST_NETHER_WART))
                 .entry(PoolEntry.of(BehaviorKey.SUMMON_ALCHEMICAL_SLIME))
+                .entry(PoolEntry.of(BehaviorKey.FEED_ALCHEMICAL_SLIME))
                 .build();
     }
 

@@ -1,0 +1,88 @@
+{
+  "length": 3,
+  "loop": false,
+  "animations": [
+    {
+      "bone": "right_eye",
+      "target": "minecraft:position",
+      "keyframes": [
+        {
+          "timestamp": 0,
+          "target": [0, 0, 0],
+          "interpolation": "minecraft:linear"
+        },
+        {
+          "timestamp": 0.12,
+          "target": [-0.5, 0, 0],
+          "interpolation": "minecraft:linear"
+        },
+        {
+          "timestamp": 1.2,
+          "target": [-0.5, 0, 0],
+          "interpolation": "minecraft:linear"
+        },
+        {
+          "timestamp": 1.32,
+          "target": [0.5, 0, 0],
+          "interpolation": "minecraft:linear"
+        },
+        {
+          "timestamp": 2.4,
+          "target": [0.5, 0, 0],
+          "interpolation": "minecraft:linear"
+        },
+        {
+          "timestamp": 2.52,
+          "target": [0, 0, 0],
+          "interpolation": "minecraft:linear"
+        },
+        {
+          "timestamp": 3,
+          "target": [0, 0, 0],
+          "interpolation": "minecraft:linear"
+        }
+      ]
+    },
+    {
+      "bone": "left_eye",
+      "target": "minecraft:position",
+      "keyframes": [
+        {
+          "timestamp": 0,
+          "target": [0, 0, 0],
+          "interpolation": "minecraft:linear"
+        },
+        {
+          "timestamp": 0.12,
+          "target": [-0.5, 0, 0],
+          "interpolation": "minecraft:linear"
+        },
+        {
+          "timestamp": 1.2,
+          "target": [-0.5, 0, 0],
+          "interpolation": "minecraft:linear"
+        },
+        {
+          "timestamp": 1.32,
+          "target": [0.5, 0, 0],
+          "interpolation": "minecraft:linear"
+        },
+        {
+          "timestamp": 2.4,
+          "target": [0.5, 0, 0],
+          "interpolation": "minecraft:linear"
+        },
+        {
+          "timestamp": 2.52,
+          "target": [0, 0, 0],
+          "interpolation": "minecraft:linear"
+        },
+        {
+          "timestamp": 3,
+          "target": [0, 0, 0],
+          "interpolation": "minecraft:linear"
+        }
+      ]
+    }
+  ]
+}

@@ -27,7 +27,14 @@ public sealed interface TossDestination {
     record WorldPoint(double x, double y, double z) implements TossDestination {
     }
 
-    // Tag 0 is villager hands and tag 1 is a world point; the tags are the wire format
+    /**
+     * The bounding-box center of the entity with the given entity id; the toss ends there, tracked as the entity
+     * moves.
+     */
+    record EntityCenter(int entityId) implements TossDestination {
+    }
+
+    // Tag 0 is villager hands, tag 1 is a world point, and tag 2 is an entity center; the tags are the wire format
     private static void write(@Nonnull ByteBuf buffer, @Nonnull TossDestination destination) {
         switch (destination) {
             case VillagerHands hands -> {
@@ -40,6 +47,10 @@ public sealed interface TossDestination {
                 buffer.writeDouble(point.y());
                 buffer.writeDouble(point.z());
             }
+            case EntityCenter center -> {
+                VarInt.write(buffer, 2);
+                VarInt.write(buffer, center.entityId());
+            }
         }
     }
 
@@ -48,6 +59,7 @@ public sealed interface TossDestination {
         return switch (tag) {
             case 0 -> new VillagerHands(VarInt.read(buffer));
             case 1 -> new WorldPoint(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
+            case 2 -> new EntityCenter(VarInt.read(buffer));
             default -> throw new IllegalArgumentException("Unknown toss destination tag: " + tag);
         };
     }

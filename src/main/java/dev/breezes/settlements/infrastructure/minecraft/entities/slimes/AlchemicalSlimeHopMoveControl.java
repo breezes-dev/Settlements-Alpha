@@ -23,6 +23,7 @@ import javax.annotation.Nullable;
 /**
  * Moves an {@link AlchemicalSlime} toward its wanted position with hops and short-range blinks. Blinks preserve the
  * navigation path. The slime's movement speed attribute sets its pace independently of the requested speed modifier.
+ * On request, the next hop arms the slime's slam, at takeoff or by blinking beside the target at the top of the hop.
  */
 public class AlchemicalSlimeHopMoveControl extends MoveControl {
 
@@ -39,16 +40,26 @@ public class AlchemicalSlimeHopMoveControl extends MoveControl {
     private static final double BLINK_CHANCE_PER_TRY_IN_WATER = 0.5D;
     private static final double MIN_BLINK_DISTANCE = 2.0D;
     private static final double MAX_BLINK_DISTANCE = 5.0D;
-    // The pet blink's minimum stays the ordinary blink minimum because the client takes a shorter move for a hop
-    private static final double MAX_PET_BLINK_DISTANCE = 3.0D;
-    private static final int PET_BLINK_DIRECTION_ATTEMPTS = 4;
+    // The random-direction blink's minimum stays the ordinary blink minimum because the client takes a shorter move
+    // for a hop
+    private static final double MAX_RANDOM_DIRECTION_BLINK_DISTANCE = 3.0D;
+    private static final int RANDOM_BLINK_DIRECTION_ATTEMPTS = 4;
     private static final int BLINK_LEVELS_ABOVE_FEET = 1;
     private static final int BLINK_LEVELS_BELOW_FEET = 2;
     private static final double MIN_PROGRESS_FOR_UNBLOCKED_HOP = 0.25D;
     private static final double OBSTACLE_BLINK_START_SPREAD = 0.5D;
     private static final double OBSTACLE_BLINK_DISTANCE_STEP = 0.5D;
+    // The blink slam lands this far from the target's center: outside its hitbox, and inside melee reach of it
+    private static final double SLAM_ARRIVAL_MIN_GAP = 0.6D;
+    private static final double SLAM_ARRIVAL_MAX_GAP = 1.0D;
+    private static final double SLAM_ARRIVAL_DISTANCE_STEP = 0.2D;
 
     private final AlchemicalSlime slime;
+
+    /**
+     * The slam approach requested for this tick. Set by {@link #requestSlamApproach} and cleared by every tick.
+     */
+    private SlamApproach requestedSlamApproach = SlamApproach.NONE;
 
     /**
      * Forward input for the current hop, as a fraction of full input.
@@ -85,7 +96,24 @@ public class AlchemicalSlimeHopMoveControl extends MoveControl {
     private enum PlannedBlink {
         NONE,
         ORDINARY,
-        PAST_OBSTACLE
+        PAST_OBSTACLE,
+        ONTO_SLAM_TARGET
+    }
+
+    /**
+     * How the next hop is to slam the target. The wanted position is the target.
+     */
+    public enum SlamApproach {
+        NONE,
+        /**
+         * The slime arms the slam as it takes off, and may hop in place.
+         */
+        HOP,
+        /**
+         * The slime arms the slam as it blinks beside the target at the top of the hop. With no valid arrival the hop
+         * stays an ordinary hop that never arms.
+         */
+        BLINK
     }
 
     public AlchemicalSlimeHopMoveControl(@Nonnull AlchemicalSlime slime) {
@@ -94,11 +122,23 @@ public class AlchemicalSlimeHopMoveControl extends MoveControl {
     }
 
     /**
+     * Makes the next hop launched this tick a slam of the given approach. Call before the move control's tick, every
+     * tick the slam should stay requested; a tick without a request clears it.
+     */
+    public void requestSlamApproach(@Nonnull SlamApproach approach) {
+        this.requestedSlamApproach = approach;
+    }
+
+    /**
      * Advances movement by one tick. Each move request lasts one tick. The slime applies forward input only with an
-     * active request and outside the horizontal stopping distance. Existing momentum can carry the slime farther.
+     * active request and outside the horizontal stopping distance, except that a requested slam hop launches at any
+     * distance. Existing momentum can carry the slime farther.
      */
     @Override
     public void tick() {
+        SlamApproach slamApproach = this.requestedSlamApproach;
+        this.requestedSlamApproach = SlamApproach.NONE;
+
         if (this.mob.onGround()) {
             this.hopForwardInput = 0.0F;
             this.plannedBlink = PlannedBlink.NONE;
@@ -150,10 +190,15 @@ public class AlchemicalSlimeHopMoveControl extends MoveControl {
                 return;
             }
             if (this.plannedBlink != PlannedBlink.NONE && this.mob.getDeltaMovement().y <= 0.0D) {
-                boolean mayPassObstacles = this.plannedBlink == PlannedBlink.PAST_OBSTACLE;
+                PlannedBlink blinkToAttempt = this.plannedBlink;
                 // Consume the plan even on failure to avoid searching on every tick of the descent.
                 this.plannedBlink = PlannedBlink.NONE;
-                if (this.tryBlinkAtTopOfHop(deltaX, deltaZ, Math.sqrt(horizontalDistanceSquared), mayPassObstacles)) {
+                double horizontalDistanceToWanted = Math.sqrt(horizontalDistanceSquared);
+                boolean blinked = blinkToAttempt == PlannedBlink.ONTO_SLAM_TARGET
+                        ? this.tryBlinkOntoSlamTarget(deltaX, deltaZ, horizontalDistanceToWanted)
+                        : this.tryBlinkAtTopOfHop(deltaX, deltaZ, horizontalDistanceToWanted,
+                        blinkToAttempt == PlannedBlink.PAST_OBSTACLE);
+                if (blinked) {
                     this.hopForwardInput = 0.0F;
                     this.hopTakeoffDistanceToWanted = 0.0D;
                     this.mob.setZza(0.0F);
@@ -167,7 +212,8 @@ public class AlchemicalSlimeHopMoveControl extends MoveControl {
         }
 
         this.mob.setZza(0.0F);
-        if (!outsideSettleDistance || this.pauseTicksBeforeNextHopOrWaterBlinkTry > 0) {
+        boolean slamHopRequested = slamApproach == SlamApproach.HOP;
+        if (!(outsideSettleDistance || slamHopRequested) || this.pauseTicksBeforeNextHopOrWaterBlinkTry > 0) {
             return;
         }
         if (Math.abs(Mth.wrapDegrees(yawToTarget - this.mob.getYRot())) > MAX_YAW_ERROR_TO_HOP_DEGREES) {
@@ -185,7 +231,11 @@ public class AlchemicalSlimeHopMoveControl extends MoveControl {
         this.hopTakeoffDistanceToWanted = horizontalDistance;
         boolean mayBlink = horizontalDistance >= MIN_BLINK_DISTANCE && !this.mob.isInLiquid()
                 && !this.mob.isPassenger();
-        if (mayBlink && this.lastHopBlocked) {
+        if (slamHopRequested) {
+            this.slime.armSlam();
+        } else if (mayBlink && slamApproach == SlamApproach.BLINK) {
+            this.plannedBlink = PlannedBlink.ONTO_SLAM_TARGET;
+        } else if (mayBlink && this.lastHopBlocked) {
             // Give a blocked slime a recovery attempt on this hop regardless of the ordinary blink chance.
             this.plannedBlink = PlannedBlink.PAST_OBSTACLE;
         } else if (mayBlink && RandomUtil.chance(BLINK_CHANCE_PER_HOP)) {
@@ -203,22 +253,55 @@ public class AlchemicalSlimeHopMoveControl extends MoveControl {
      *
      * @return whether the slime blinked
      */
-    public boolean tryBlinkAwayFromPetting() {
+    public boolean tryBlinkInRandomDirection() {
         if (this.mob.isPassenger() || this.mob.isInLava()) {
             return false;
         }
         Vec3 arrival = null;
         // A wall or ledge beside the slime blocks some directions, so try a few before staying put
-        for (int attempt = 0; attempt < PET_BLINK_DIRECTION_ATTEMPTS && arrival == null; attempt++) {
+        for (int attempt = 0; attempt < RANDOM_BLINK_DIRECTION_ATTEMPTS && arrival == null; attempt++) {
             double direction = RandomUtil.RANDOM.nextDouble() * (Math.PI * 2.0D);
             double blinkDistance = MIN_BLINK_DISTANCE
-                    + RandomUtil.RANDOM.nextDouble() * (MAX_PET_BLINK_DISTANCE - MIN_BLINK_DISTANCE);
+                    + RandomUtil.RANDOM.nextDouble() * (MAX_RANDOM_DIRECTION_BLINK_DISTANCE - MIN_BLINK_DISTANCE);
             arrival = this.findBlinkArrivalAtDistance(blinkDistance, Math.cos(direction), Math.sin(direction), 1.0D,
                     Mth.floor(this.mob.getY()), 0.0D, this.mob.isInWater(), true, this.mob.getY());
         }
         if (arrival == null) {
             return false;
         }
+        this.blinkToAndResetHopTracking(arrival);
+        return true;
+    }
+
+    /**
+     * Blinks the slime to the floor center of the given block, whether or not the block is standable, such as a
+     * block with no collision that hurts what walks through it. The block must be horizontally between the minimum and
+     * maximum blink distance, in clear sight, with room for the slime. The slime stays put when it is riding or in
+     * liquid. A successful blink clears the same movement state as {@link #tryBlinkInRandomDirection}.
+     *
+     * @return whether the slime blinked
+     */
+    public boolean tryBlinkIntoBlock(@Nonnull BlockPos block) {
+        if (this.mob.isPassenger() || this.mob.isInLiquid()) {
+            return false;
+        }
+        Vec3 arrival = Vec3.atBottomCenterOf(block);
+        double deltaX = arrival.x - this.mob.getX();
+        double deltaZ = arrival.z - this.mob.getZ();
+        double horizontalDistanceSquared = deltaX * deltaX + deltaZ * deltaZ;
+        if (horizontalDistanceSquared < MIN_BLINK_DISTANCE * MIN_BLINK_DISTANCE
+                || horizontalDistanceSquared > MAX_BLINK_DISTANCE * MAX_BLINK_DISTANCE) {
+            return false;
+        }
+        if (!this.mob.level().hasChunksAt(block, block) || !this.hasRoomToDrop(arrival, arrival.y)
+                || !this.hasClearSightTo(arrival)) {
+            return false;
+        }
+        this.blinkToAndResetHopTracking(arrival);
+        return true;
+    }
+
+    private void blinkToAndResetHopTracking(Vec3 arrival) {
         this.slime.blinkTo(arrival);
         // Keep a falling slime's descent, but do not launch a rising one off its new floor
         this.mob.setDeltaMovement(0.0D, Math.min(0.0D, this.mob.getDeltaMovement().y), 0.0D);
@@ -228,7 +311,6 @@ public class AlchemicalSlimeHopMoveControl extends MoveControl {
         // The teleport is not progress toward the wanted position, so the hop in flight is no longer judged
         this.hopTakeoffDistanceToWanted = 0.0D;
         this.lastHopBlocked = false;
-        return true;
     }
 
     private double horizontalDistanceToWanted() {
@@ -267,6 +349,42 @@ public class AlchemicalSlimeHopMoveControl extends MoveControl {
         this.slime.blinkTo(arrival);
         this.mob.setDeltaMovement(0.0D, this.mob.getDeltaMovement().y, 0.0D);
         return true;
+    }
+
+    /**
+     * Attempts a blink during a hop onto a spot beside the wanted position, which is the slam target. The arrival is as
+     * close to the target as the search allows, on land and in clear sight. A successful blink clears horizontal
+     * velocity, keeps vertical velocity so the slime drops onto the arrival floor, and arms the slam.
+     *
+     * @return whether the slime blinked
+     */
+    private boolean tryBlinkOntoSlamTarget(double deltaX, double deltaZ, double horizontalDistance) {
+        if (horizontalDistance < MIN_BLINK_DISTANCE || this.mob.isInLiquid() || this.mob.isPassenger()) {
+            return false;
+        }
+        int takeoffBlockY = Mth.floor(this.hopTakeoffY);
+        double heightAboveFloor = Math.max(0.0D, this.mob.getY() - this.hopTakeoffY);
+        double farthestBlinkDistance = Math.min(MAX_BLINK_DISTANCE, horizontalDistance - SLAM_ARRIVAL_MIN_GAP);
+        double nearestBlinkDistance = Math.max(MIN_BLINK_DISTANCE, horizontalDistance - SLAM_ARRIVAL_MAX_GAP);
+        if (farthestBlinkDistance < nearestBlinkDistance) {
+            return false;
+        }
+        // Count whole steps so float drift cannot skip the nearest distance
+        int stepCount = (int) ((farthestBlinkDistance - nearestBlinkDistance) / SLAM_ARRIVAL_DISTANCE_STEP);
+        for (int step = 0; step <= stepCount; step++) {
+            double blinkDistance = farthestBlinkDistance - step * SLAM_ARRIVAL_DISTANCE_STEP;
+            Vec3 arrival = this.findBlinkArrivalAtDistance(blinkDistance, deltaX, deltaZ, horizontalDistance,
+                    takeoffBlockY, heightAboveFloor, false, true, this.wantedY);
+            if (arrival == null) {
+                continue;
+            }
+            this.slime.blinkTo(arrival);
+            // After the blink, so the puff sounds where the slime reappears
+            this.slime.armSlam();
+            this.mob.setDeltaMovement(0.0D, this.mob.getDeltaMovement().y, 0.0D);
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -344,11 +462,11 @@ public class AlchemicalSlimeHopMoveControl extends MoveControl {
      * must have room for the slime from the landing surface up to its arrival height and fit within the world border.
      *
      * @param horizontalDistance the positive length in blocks of the horizontal offset (deltaX, deltaZ)
-     * @param searchCenterBlockY  the block level the vertical search window surrounds
-     * @param heightAboveFloor    how far above a standable floor the slime arrives
-     * @param mayArriveOnWater    whether the slime may arrive at the water's surface
-     * @param requireClearSight   whether the ray between the current and arrival eye positions must be clear
-     * @param preferredY          the height the chosen feet block should be closest to
+     * @param searchCenterBlockY the block level the vertical search window surrounds
+     * @param heightAboveFloor   how far above a standable floor the slime arrives
+     * @param mayArriveOnWater   whether the slime may arrive at the water's surface
+     * @param requireClearSight  whether the ray between the current and arrival eye positions must be clear
+     * @param preferredY         the height the chosen feet block should be closest to
      */
     @Nullable
     private Vec3 findBlinkArrivalAtDistance(double blinkDistance, double deltaX, double deltaZ,

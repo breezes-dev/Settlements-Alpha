@@ -7,6 +7,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.Validate;
@@ -57,6 +58,17 @@ public record ClientBoundItemTossPacket(int giverEntityId,
                                                                  int flightTicks) {
         return new ClientBoundItemTossPacket(giver.getId(), new TossDestination.WorldPoint(point.x, point.y, point.z),
                 stack, flightTicks);
+    }
+
+    /**
+     * A toss that homes onto the center of the target entity, where the item vanishes on arrival.
+     */
+    public static ClientBoundItemTossPacket villagerToEntityCenter(@Nonnull BaseVillager giver,
+                                                                   @Nonnull Entity target,
+                                                                   @Nonnull ItemStack stack,
+                                                                   int flightTicks) {
+        return new ClientBoundItemTossPacket(giver.getId(), new TossDestination.EntityCenter(target.getId()), stack,
+                flightTicks);
     }
 
     private static ClientBoundItemTossPacket decode(@Nonnull FriendlyByteBuf buffer) {

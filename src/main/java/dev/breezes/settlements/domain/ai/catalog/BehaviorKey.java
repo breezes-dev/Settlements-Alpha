@@ -46,6 +46,7 @@ public record BehaviorKey(String id) {
     public static final BehaviorKey THROW_POTIONS = new BehaviorKey("throw_potions");
     public static final BehaviorKey HARVEST_NETHER_WART = new BehaviorKey("harvest_nether_wart");
     public static final BehaviorKey SUMMON_ALCHEMICAL_SLIME = new BehaviorKey("summon_alchemical_slime");
+    public static final BehaviorKey FEED_ALCHEMICAL_SLIME = new BehaviorKey("feed_alchemical_slime");
 
     // Farming
     public static final BehaviorKey HARVEST_SUGARCANE = new BehaviorKey("harvest_sugarcane");

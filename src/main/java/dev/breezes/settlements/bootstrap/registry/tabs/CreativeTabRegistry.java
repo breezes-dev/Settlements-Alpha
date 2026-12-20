@@ -20,6 +20,7 @@ public final class CreativeTabRegistry {
             .icon(Items.EMERALD::getDefaultInstance)
             .displayItems(((parameters, output) -> {
                 output.accept(ItemRegistry.BASE_VILLAGER_SPAWN_EGG.get());
+                output.accept(ItemRegistry.ALCHEMICAL_SLIME_SPAWN_EGG.get());
                 output.accept(ItemRegistry.VILLAGER_TOTEM.get());
                 output.accept(ItemRegistry.CULTIVATION_LILY.get());
                 output.accept(ItemRegistry.BALLISTA.get());

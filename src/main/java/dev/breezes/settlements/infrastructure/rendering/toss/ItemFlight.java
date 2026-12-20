@@ -8,6 +8,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import org.joml.Vector3d;
@@ -17,7 +18,7 @@ import javax.annotation.Nullable;
 
 /**
  * Client-side lifecycle state for a visual item toss from a villager to a destination. A toss to a villager ends in a
- * catch or a missed catch, and a toss to a world point ends when it arrives there.
+ * catch or a missed catch, and a toss to a world point or an entity center ends when it arrives there.
  */
 @ClientSide
 final class ItemFlight {
@@ -41,7 +42,7 @@ final class ItemFlight {
     private final Vector3d landingPoint = new Vector3d();
 
     /**
-     * Culling bounds around a world-point destination, or null when the destination is a villager.
+     * Culling bounds around a world-point destination, or null when the destination is not a world point.
      */
     @Nullable
     private final AABB worldPointBounds;
@@ -84,6 +85,18 @@ final class ItemFlight {
     }
 
     /**
+     * Returns the living entity with the given entity ID in level, or null if none matches.
+     */
+    @Nullable
+    private static Entity resolvePresentEntity(@Nonnull ClientLevel level, int entityId) {
+        Entity entity = level.getEntity(entityId);
+        if (entity == null || !entity.isAlive()) {
+            return null;
+        }
+        return entity;
+    }
+
+    /**
      * Writes the villager's interpolated world position at hand height into destination.
      */
     static void locateHands(@Nonnull BaseVillager villager, float partialTick, @Nonnull Vector3d destination) {
@@ -93,32 +106,55 @@ final class ItemFlight {
                 Mth.lerp(partialTick, villager.zOld, villager.getZ()));
     }
 
+    /**
+     * Writes the entity's interpolated world position at its bounding-box center into destination.
+     */
+    static void locateCenter(@Nonnull Entity entity, float partialTick, @Nonnull Vector3d destination) {
+        destination.set(
+                Mth.lerp(partialTick, entity.xOld, entity.getX()),
+                Mth.lerp(partialTick, entity.yOld, entity.getY()) + entity.getBbHeight() / 2.0,
+                Mth.lerp(partialTick, entity.zOld, entity.getZ()));
+    }
+
     int giverEntityId() {
         return this.giverEntityId;
     }
 
     /**
-     * Returns the living villager that catches the item, or null when the destination is a world point or the villager
-     * is absent or dead.
+     * Returns the living entity the destination tracks, either the villager that catches the item or the entity the
+     * item homes onto, or null when the destination is a world point or that entity is absent or dead.
      */
     @Nullable
-    BaseVillager resolveReceiver(@Nonnull ClientLevel level) {
-        if (!(this.destination instanceof TossDestination.VillagerHands hands)) {
-            return null;
+    Entity resolveTrackedTarget(@Nonnull ClientLevel level) {
+        return switch (this.destination) {
+            case TossDestination.VillagerHands hands -> resolvePresentVillager(level, hands.entityId());
+            case TossDestination.EntityCenter center -> resolvePresentEntity(level, center.entityId());
+            case TossDestination.WorldPoint ignored -> null;
+        };
+    }
+
+    /**
+     * Writes the point on the tracked target where the item lands, interpolated to partialTick, into destination: the
+     * hands of a catching villager, or the bounding-box center of an entity.
+     */
+    void locateLanding(@Nonnull Entity target, float partialTick, @Nonnull Vector3d destination) {
+        if (this.destination instanceof TossDestination.VillagerHands && target instanceof BaseVillager villager) {
+            locateHands(villager, partialTick, destination);
+            return;
         }
 
-        return resolvePresentVillager(level, hands.entityId());
+        locateCenter(target, partialTick, destination);
     }
 
     /**
-     * Whether the toss ends at a fixed world point instead of a villager.
+     * Whether the toss ends on arrival with no catch, so an absent target at arrival is not a missed catch.
      */
-    boolean endsAtWorldPoint() {
-        return this.destination instanceof TossDestination.WorldPoint;
+    boolean vanishesOnArrival() {
+        return !(this.destination instanceof TossDestination.VillagerHands);
     }
 
     /**
-     * Returns the culling bounds around the destination, or null when the destination is a villager.
+     * Returns the culling bounds around the destination, or null when the destination is not a world point.
      */
     @Nullable
     AABB worldPointBounds() {
@@ -126,13 +162,13 @@ final class ItemFlight {
     }
 
     /**
-     * Whether the giver, and the receiving villager when there is one, are present and alive.
+     * Whether the giver, and the tracked target when the destination has one, are present and alive.
      */
     boolean participantsPresent(@Nonnull ClientLevel level) {
         if (resolvePresentVillager(level, this.giverEntityId) == null) {
             return false;
         }
-        return this.endsAtWorldPoint() || this.resolveReceiver(level) != null;
+        return this.destination instanceof TossDestination.WorldPoint || this.resolveTrackedTarget(level) != null;
     }
 
     /**
@@ -158,8 +194,8 @@ final class ItemFlight {
     }
 
     /**
-     * Returns where the toss ends, in world coordinates: the receiver's hand position sampled at launch, or the world
-     * point. Valid only after launch; callers must not modify the returned vector.
+     * Returns where the toss ends, in world coordinates: the tracked target's landing point sampled at launch, or
+     * the world point. Valid only after launch; callers must not modify the returned vector.
      */
     Vector3d landingPoint() {
         return this.landingPoint;
@@ -173,7 +209,7 @@ final class ItemFlight {
     }
 
     /**
-     * Whether the receiver was absent or dead when the catch was due.
+     * Whether the receiving villager was absent or dead when the catch was due.
      */
     boolean missed() {
         return this.missed;
@@ -187,8 +223,9 @@ final class ItemFlight {
     }
 
     /**
-     * Advances one client tick, launching on the first call only if the giver and any receiving villager are present
-     * and alive. A missed catch delays completion until its puff is spawned. A world-point toss completes on arrival.
+     * Advances one client tick, launching on the first call only if the giver and any tracked target are present and
+     * alive. A missed catch delays completion until its puff is spawned. A toss to a world point or an entity center
+     * completes on arrival, whether or not its entity is still present.
      * <p>
      * Call with the same level throughout the flight, and stop calling after this method returns true.
      *
@@ -202,7 +239,7 @@ final class ItemFlight {
         this.elapsedTicks++;
         // Check only at arrival so a receiver returning during the fade cannot catch the item retroactively.
         if (this.elapsedTicks == this.flightTicks) {
-            if (this.endsAtWorldPoint() || this.resolveReceiver(level) != null) {
+            if (this.vanishesOnArrival() || this.resolveTrackedTarget(level) != null) {
                 return true;
             }
             this.missed = true;
@@ -215,7 +252,7 @@ final class ItemFlight {
     }
 
     /**
-     * Launches the flight when the giver and any receiving villager are present and alive.
+     * Launches the flight when the giver and any tracked target are present and alive.
      *
      * @return whether the flight launched
      */
@@ -227,15 +264,14 @@ final class ItemFlight {
 
         // Sample at partial tick zero so the hand positions and flight progress share the same time origin.
         locateHands(giver, 0.0F, this.launchPoint);
-        switch (this.destination) {
-            case TossDestination.VillagerHands hands -> {
-                BaseVillager receiver = resolvePresentVillager(level, hands.entityId());
-                if (receiver == null) {
-                    return false;
-                }
-                locateHands(receiver, 0.0F, this.landingPoint);
+        if (this.destination instanceof TossDestination.WorldPoint point) {
+            this.landingPoint.set(point.x(), point.y(), point.z());
+        } else {
+            Entity target = this.resolveTrackedTarget(level);
+            if (target == null) {
+                return false;
             }
-            case TossDestination.WorldPoint point -> this.landingPoint.set(point.x(), point.y(), point.z());
+            this.locateLanding(target, 0.0F, this.landingPoint);
         }
         this.launched = true;
         return true;

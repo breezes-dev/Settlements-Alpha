@@ -2,6 +2,7 @@
   "mod.name": "万家烟火",
 
   "item.settlements.base_villager_spawn_egg": "万家烟火村民刷怪蛋",
+  "item.settlements.alchemical_slime_spawn_egg": "炼金史莱姆刷怪蛋",
   "item.settlements.villager_fishing_rod": "村民钓鱼竿",
   "item.settlements.hammer": "锤子",
   "item.settlements.villager_totem": "村民图腾",
@@ -105,6 +106,7 @@
   "ui.settlements.behavior.behavior.harvest_nether_wart": "采下界疣",
   "ui.settlements.behavior.behavior.tame_wolf": "驯狼",
   "ui.settlements.behavior.behavior.summon_alchemical_slime": "召唤炼金史莱姆",
+  "ui.settlements.behavior.behavior.feed_alchemical_slime": "喂食炼金史莱姆",
   "ui.settlements.behavior.behavior.tame_cat": "驯猫",
   "ui.settlements.behavior.behavior.butcher_livestock": "屠宰牲畜",
   "ui.settlements.behavior.behavior.fishing": "钓鱼",

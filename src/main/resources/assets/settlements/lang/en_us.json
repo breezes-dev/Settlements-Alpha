@@ -2,6 +2,7 @@
   "mod.name": "Settlements",
 
   "item.settlements.base_villager_spawn_egg": "Settlements Villager Spawn Egg",
+  "item.settlements.alchemical_slime_spawn_egg": "Alchemical Slime Spawn Egg",
   "item.settlements.villager_fishing_rod": "Villager Fishing Rod",
   "item.settlements.hammer": "Hammer",
   "item.settlements.villager_totem": "Villager Totem",
@@ -105,6 +106,7 @@
   "ui.settlements.behavior.behavior.harvest_nether_wart": "Harvest Nether Wart",
   "ui.settlements.behavior.behavior.tame_wolf": "Tame Wolf",
   "ui.settlements.behavior.behavior.summon_alchemical_slime": "Summon Alchemical Slime",
+  "ui.settlements.behavior.behavior.feed_alchemical_slime": "Feed Alchemical Slime",
   "ui.settlements.behavior.behavior.tame_cat": "Tame Cat",
   "ui.settlements.behavior.behavior.butcher_livestock": "Butcher Livestock",
   "ui.settlements.behavior.behavior.fishing": "Fishing",

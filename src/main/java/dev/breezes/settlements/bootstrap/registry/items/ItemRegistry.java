@@ -21,6 +21,9 @@ public final class ItemRegistry {
     public static final DeferredHolder<Item, SpawnEggItem> BASE_VILLAGER_SPAWN_EGG = REGISTRY.register("base_villager_spawn_egg",
             () -> new DeferredSpawnEggItem(EntityRegistry.BASE_VILLAGER, 0x6B4030, 0xD49575, new Item.Properties()));
 
+    public static final DeferredHolder<Item, SpawnEggItem> ALCHEMICAL_SLIME_SPAWN_EGG = REGISTRY.register("alchemical_slime_spawn_egg",
+            () -> new DeferredSpawnEggItem(EntityRegistry.ALCHEMICAL_SLIME, 0x9153D6, 0xB77FEE, new Item.Properties()));
+
     public static final DeferredHolder<Item, Item> VILLAGER_FISHING_ROD = REGISTRY.register("villager_fishing_rod",
             () -> new Item(new Item.Properties().stacksTo(1)));
 

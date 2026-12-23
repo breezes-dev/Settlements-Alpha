@@ -56,7 +56,8 @@ public class BubbleItemStackElement implements BubbleInnerElement {
     }
 
     @Override
-    public void adjustPoseStack(@Nonnull RenderParameter parameter, @Nonnull PoseStack poseStack) {
+    public float getLift() {
+        return 0.0F;
     }
 
     @Override

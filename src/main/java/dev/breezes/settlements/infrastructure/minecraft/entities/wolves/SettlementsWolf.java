@@ -285,6 +285,11 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
     }
 
     @Override
+    public SoundEvent getAnnoyedSound() {
+        return SoundEvents.WOLF_GROWL;
+    }
+
+    @Override
     public void handleEntityEvent(byte id) {
         if (this.petReaction.onEntityEvent(id, this.tickCount)) {
             return;

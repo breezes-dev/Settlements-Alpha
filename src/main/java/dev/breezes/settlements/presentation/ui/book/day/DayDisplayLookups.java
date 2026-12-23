@@ -3,6 +3,7 @@ package dev.breezes.settlements.presentation.ui.book.day;
 import dev.breezes.settlements.application.ui.book.day.VillagerDayIdleActivity;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorDisplayMetadata;
 import dev.breezes.settlements.domain.ai.execution.ActionRecipient;
+import dev.breezes.settlements.infrastructure.minecraft.text.TranslatableNameComponents;
 import dev.breezes.settlements.presentation.ui.book.VillagerSyncedFacts;
 import dev.breezes.settlements.shared.annotations.functional.ClientSide;
 import lombok.AccessLevel;
@@ -55,16 +56,19 @@ final class DayDisplayLookups {
     }
 
     /**
-     * The recipient's custom name, else its entity type's name, or null when it has neither: no name and a type this
-     * client does not know.
+     * The recipient's custom name in the client's language, else its entity type's name, or null when it has neither:
+     * no name and a type this client does not know.
      */
     @Nullable
     static String recipientNameOf(@Nullable ActionRecipient recipient) {
         if (recipient == null) {
             return null;
         }
-        if (recipient.name() != null && !recipient.name().isBlank()) {
-            return recipient.name();
+        if (recipient.name() != null) {
+            String shownName = TranslatableNameComponents.componentOf(recipient.name()).getString();
+            if (!shownName.isBlank()) {
+                return shownName;
+            }
         }
         ResourceLocation typeId = ResourceLocation.tryParse(recipient.entityTypeId());
         if (typeId == null) {

@@ -1,0 +1,33 @@
+{
+  "pets": [
+    "settlements:alchemical_slime"
+  ],
+  "names": [
+    {
+      "translate": "pet_name.settlements.jello",
+      "fallback": "Jello"
+    },
+    {
+      "translate": "pet_name.settlements.pudding",
+      "fallback": "Pudding"
+    },
+    {
+      "translate": "pet_name.settlements.slimeball",
+      "fallback": "Slimeball"
+    },
+    {
+      "translate": "pet_name.settlements.burble",
+      "fallback": "Burble"
+    }
+  ],
+  "rare_names": [
+    {
+      "translate": "pet_name.settlements.professor_wobblebottom",
+      "fallback": "Professor Bartholomew Wobblebottom"
+    },
+    {
+      "translate": "pet_name.settlements.experimental_substance",
+      "fallback": "Experimental Substance No. 7"
+    }
+  ]
+}

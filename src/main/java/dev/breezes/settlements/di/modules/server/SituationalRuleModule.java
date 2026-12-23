@@ -14,6 +14,7 @@ import dev.breezes.settlements.application.ai.situational.CriticalHungerSituatio
 import dev.breezes.settlements.application.ai.situational.DonateEmeraldsIntentionRule;
 import dev.breezes.settlements.application.ai.situational.IntentionSituationalRule;
 import dev.breezes.settlements.application.ai.situational.MarkRaidWaveSituationalRule;
+import dev.breezes.settlements.application.ai.situational.NamePetSituationalRule;
 import dev.breezes.settlements.application.ai.situational.PetAnimalIntentionRule;
 import dev.breezes.settlements.application.ai.situational.RepairIronGolemPeacetimeSituationalRule;
 import dev.breezes.settlements.application.ai.situational.RepairIronGolemPreRaidSituationalRule;
@@ -56,7 +57,8 @@ public abstract class SituationalRuleModule {
                                                                     CollectDemandedItemSituationalRule collectDemandedItem,
                                                                     RetrieveProjectilesSituationalRule retrieveProjectiles,
                                                                     TradeInitiateSituationalRule tradeInitiate,
-                                                                    RepairIronGolemPeacetimeSituationalRule repairIronGolemPeacetime) {
+                                                                    RepairIronGolemPeacetimeSituationalRule repairIronGolemPeacetime,
+                                                                    NamePetSituationalRule namePet) {
         return List.of(
                 combat,
                 chartRaiders,
@@ -69,7 +71,8 @@ public abstract class SituationalRuleModule {
                 collectDemandedItem,
                 retrieveProjectiles,
                 tradeInitiate,
-                repairIronGolemPeacetime
+                repairIronGolemPeacetime,
+                namePet
         );
     }
 

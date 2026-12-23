@@ -9,7 +9,6 @@ import dev.breezes.settlements.domain.ai.perception.PerceivedEntities;
 import dev.breezes.settlements.domain.ai.perception.SensedEntity;
 import dev.breezes.settlements.domain.economy.catalog.ItemMatch;
 import dev.breezes.settlements.domain.entities.VillagerProfessionKey;
-import dev.breezes.settlements.domain.inventory.VillagerInventory;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.time.ClockTicksRange;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
@@ -26,9 +25,6 @@ import java.util.Set;
 
 /**
  * Discovery and failed-attempt cadence shared by the peacetime and pre-raid repair rules.
- * <p>
- * The repair rules own the whole iron-ingot demand signal, since signals are keyed by item alone: discovery posts it
- * when a golem needs repair and the villager lacks iron, and removes it once iron is available.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class RepairIronGolemOpportunity {
@@ -50,28 +46,9 @@ final class RepairIronGolemOpportunity {
             BehaviorKey.REPAIR_IRON_GOLEM, ClockTicksRange.of(FAILED_ATTEMPT_RETRY));
 
     /**
-     * The write the iron-ingot demand signal needs for the villager's current situation.
-     */
-    enum IronDemandAction {
-        NONE,
-        POST,
-        REMOVE
-    }
-
-    /**
-     * Returns the iron-ingot demand write for the situation: remove the signal once iron is available, and post it only
-     * when a golem needs repair and the villager lacks iron.
-     */
-    static IronDemandAction decideIronDemandAction(boolean ironAvailable, boolean golemFound, boolean signalPresent) {
-        if (ironAvailable) {
-            return signalPresent ? IronDemandAction.REMOVE : IronDemandAction.NONE;
-        }
-        return golemFound && !signalPresent ? IronDemandAction.POST : IronDemandAction.NONE;
-    }
-
-    /**
      * Returns the closest sensed golem that needs repair when the villager can repair and has iron available, held or
-     * bypassed, or null. Reconciles the villager's iron-ingot demand signal with the situation, found golem or not.
+     * bypassed, or null. When only the iron is missing, posts the villager's iron-ingot demand signal unless one is
+     * already posted.
      */
     @Nullable
     static IronGolem findGolemToRepair(@Nonnull BaseVillager villager,
@@ -81,19 +58,21 @@ final class RepairIronGolemOpportunity {
             return null;
         }
 
-        VillagerInventory inventory = villager.getSettlementsInventory();
-        boolean ironAvailable = inventory.containsOrBypassed(Items.IRON_INGOT);
         IronGolem golem = findClosestDamagedGolem(villager, config);
-        boolean signalPresent = demandSignals.hasSignal(villager, IRON_INGOT_DEMAND_KEY);
-
-        switch (decideIronDemandAction(ironAvailable, golem != null, signalPresent)) {
-            case POST -> demandSignals.emit(villager, IRON_INGOT_DEMAND_KEY, IRON_INGOT_DESIRED_COUNT,
-                    IRON_INGOT_PRIORITY_BOOST, null, IRON_INGOT_DEMAND_SOURCE, villager.level().getGameTime());
-            case REMOVE -> demandSignals.remove(villager, IRON_INGOT_DEMAND_KEY);
-            case NONE -> {
-            }
+        if (golem == null) {
+            return null;
         }
-        return ironAvailable ? golem : null;
+
+        if (villager.getSettlementsInventory().containsOrBypassed(Items.IRON_INGOT)) {
+            return golem;
+        }
+
+        // Posting again would write the villager's saved requests at every probe
+        if (!demandSignals.hasSignal(villager, IRON_INGOT_DEMAND_KEY)) {
+            demandSignals.emit(villager, IRON_INGOT_DEMAND_KEY, IRON_INGOT_DESIRED_COUNT,
+                    IRON_INGOT_PRIORITY_BOOST, null, IRON_INGOT_DEMAND_SOURCE, villager.level().getGameTime());
+        }
+        return null;
     }
 
     @Nullable

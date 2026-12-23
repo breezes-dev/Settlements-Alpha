@@ -13,7 +13,10 @@ public interface BubbleInnerElement {
 
     BubbleBoundingBox getBoundingBox();
 
-    void adjustPoseStack(@Nonnull RenderParameter parameter, @Nonnull PoseStack poseStack);
+    /**
+     * How far the bubble is raised for this content, in blocks, so that taller content grows upward.
+     */
+    float getLift();
 
     void preRender(@Nonnull RenderParameter parameter);
 

@@ -16,7 +16,7 @@ saying (trading, shearing sheep, reacting to the player, etc.). The framework ha
 2. **State + replication** — `VillagerBubbleService` mutates the villager's `VillagerBubbleState` according to
    the channel's `ChannelPolicy`, then publishes a snapshot packet to tracking clients.
 3. **Client reconciliation** — `BubbleManager` applies the snapshot diff, creating new `SpeechBubble` instances
-   for new entries and expiring vanished ones.
+   for new entries, dropping vanished ones, and dropping each at its expiry time.
 4. **Rendering** — each `SpeechBubble` walks its segment list through `SegmentRenderer` and draws the composite
    inside a nine-slice boundary above the entity.
 
@@ -33,8 +33,8 @@ behavior/presenter            VillagerBubbleService         network snapshot    
                                                                               → SegmentRenderer → canvas
 ```
 
-The design keeps **application code purely semantic** — it describes content, never pixels. Rendering decisions
-(icon sizes, gap widths, `×N` labels) live only on the client.
+The design keeps **application code purely semantic** — it describes content, never pixels. Rendering decisions (icon
+sizes, gap widths, `×N` labels) live only on the client.
 
 ---
 
@@ -74,7 +74,9 @@ Each bubble lives on one of three channels. Channels dictate capacity and render
 Policies are registered
 in [VillagerBubbleService.java](../../src/main/java/dev/breezes/settlements/application/ui/bubble/VillagerBubbleService.java)
 constructor. The comparator used by the client (`BubbleManager`) orders visible bubbles by
-`(channel.ordinal, -priority, createdGameTime, sequenceNumber)` and stacks them vertically.
+`(channel.ordinal, -priority, createdGameTime, sequenceNumber)` and stacks them upward in that order. Each bubble clears
+the one below it whatever their heights. The stack rises along the camera's up axis, so it stays clear when seen from
+above or below.
 
 ### BubbleCommand
 
@@ -98,13 +100,14 @@ uniquely identifies the logical bubble within its channel for that villager — 
 
 **File:** `application/ui/bubble/BubbleSegment.java`
 
-A sealed interface with three record variants. These are the primitives from which every bubble is composed.
+A sealed interface with four record variants. These are the primitives from which every bubble is composed.
 
 ```
-sealed interface BubbleSegment permits Item, Text, Sprite {
+sealed interface BubbleSegment permits Item, Text, Translatable, Sprite {
 
     record Item(ResourceLocation itemId, int count)                        // vanilla item icon
     record Text(String literal, ChatFormatting color, boolean bold, float scale)
+    record Translatable(String key, List<TranslatableName> args, ChatFormatting color, boolean bold, float scale)
     record Sprite(SpriteRef sprite, Ticks frameDuration)                   // mod-owned textured sprite
 }
 ```
@@ -126,8 +129,10 @@ List.of(
 - `Item` — `count >= 0`. `count == 0` renders the icon alone; `count > 0` renders `[icon][×N]` where the label
   is drawn by the client at 0.7 scale in bold black. Use `BubbleSegment.Item.iconOnly(id)` for the icon-only
   case.
-- `Text` — non-blank literal, `scale > 0`. Translation keys and click/hover events are *not* supported;
-  upgrade the codec to serialized `Component` if you ever need them.
+- `Text` — non-blank literal, `scale > 0`. Every player sees it as written. Click/hover events are *not* supported.
+- `Translatable` — non-blank key, `scale > 0`. Each player reads the translation in their own language, with `args` put
+  into its `%s` slots. An arg with a key of its own is translated too, and shows its text where the language lacks the
+  key. Segments are drawn with a gap between them, so punctuation that follows an arg belongs in the translation.
 - `Sprite` — `frameDuration` controls animation cadence. For single-frame textures, `Ticks.ZERO` disables
   advancement.
 
@@ -189,13 +194,17 @@ All production happens on the authoritative server. Never build or dispatch a `B
 
 ### Pipeline
 
-`BubbleManager.applySnapshot(entries, gameTime)` ([BubbleManager.java](../../src/main/java/dev/breezes/settlements/infrastructure/rendering/bubbles/BubbleManager.java))
+`BubbleManager.applySnapshot(entries)`
+([BubbleManager.java](../../src/main/java/dev/breezes/settlements/infrastructure/rendering/bubbles/BubbleManager.java))
 diffs incoming snapshot entries against local state:
 
-- Entries present locally but missing in the snapshot → `setExpired()` and dropped.
+- Entries present locally but missing in the snapshot → dropped.
 - Entries in the snapshot but not local → a new `SegmentComposedSpeechBubble` is constructed and kept.
-- Entries present on both sides → metadata refreshed, rendered bubble instance kept (preserves per-bubble
-  animation state).
+- Entries present on both sides → metadata refreshed. The rendered bubble instance is kept while the content is the
+  same, which preserves per-bubble animation state, and rebuilt when it changed.
+
+Before drawing, `BubbleManager.removeExpiredBubbles(gameTime)` drops the entries whose expiry time has come. Expiry and
+sprite animation follow game time, never the frame rate.
 
 ### SegmentComposedSpeechBubble
 
@@ -216,6 +225,7 @@ Pure pattern-matched dispatch:
 | `Item(id, 0)`   | `BubbleItemStackElement` (icon only)                               |
 | `Item(id, n>0)` | Horizontal composite of icon + `×N` label (0.7 scale, bold, black) |
 | `Text`          | `BubbleTextElement` with style/bold/scale applied                  |
+| `Translatable`  | `BubbleTextElement` holding the translated `Component`             |
 | `Sprite`        | `AnimatedSpriteElement` resolving its texture via `SpriteCatalog`  |
 
 Unknown item IDs fall back to `Items.BARRIER` with an error log rather than crashing the render pass.
@@ -226,16 +236,16 @@ Unknown item IDs fall back to `Items.BARRIER` with an error log rather than cras
 
 | Class                              | Purpose                                                                      |
 |------------------------------------|------------------------------------------------------------------------------|
-| `BubbleInnerElement` (interface)   | Contract: `render`, `getBoundingBox`, `adjustPoseStack`, `preRender`, `copy` |
+| `BubbleInnerElement` (interface)   | Contract: `render`, `getBoundingBox`, `getLift`, `preRender`, `copy`         |
 | `BubbleBoundaryElement`            | Nine-slice bubble shell; accepts one `innerElement` and draws the border     |
 | `BubbleHorizontalCompositeElement` | Horizontal layout container with configurable gap                            |
 | `BubbleItemStackElement`           | Renders a vanilla `ItemStack` via `ItemRenderer`                             |
 | `BubbleTextElement`                | Renders a `Component` with scale and opacity                                 |
-| `AnimatedSpriteElement`            | Single-texture animated sprite, per-instance frame clock                     |
+| `AnimatedSpriteElement`            | Single-texture animated sprite, timed from when it was first drawn           |
 
 **`copy()` contract:** every `BubbleInnerElement` must return a fresh, independent instance. The contract
-exists because animated elements hold per-instance `AtomicInteger` frame counters — two concurrent bubbles
-showing the same sprite must not share a clock. Respect this when writing new elements.
+exists because an animated element remembers when it was first drawn — two concurrent bubbles showing the same
+sprite must not play in step. Respect this when writing new elements.
 
 ---
 

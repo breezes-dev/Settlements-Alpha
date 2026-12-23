@@ -1,5 +1,6 @@
 package dev.breezes.settlements.application.ui.book.pets;
 
+import dev.breezes.settlements.domain.common.TranslatableName;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetState;
 import lombok.Builder;
 import net.minecraft.core.BlockPos;
@@ -13,7 +14,7 @@ import javax.annotation.Nullable;
 /**
  * What a listed pet is like.
  *
- * @param customName the pet's custom name as plain text, or null when it has none
+ * @param customName the pet's custom name, or null when it has none
  * @param health     the pet's health
  * @param maxHealth  the pet's maximum health
  * @param position   where the pet is, or null when it is outside the reader's dimension
@@ -21,7 +22,7 @@ import javax.annotation.Nullable;
  *                   is none
  */
 @Builder
-public record VillagerListedPetState(@Nullable String customName,
+public record VillagerListedPetState(@Nullable TranslatableName customName,
                                      float health,
                                      float maxHealth,
                                      @Nullable BlockPos position,

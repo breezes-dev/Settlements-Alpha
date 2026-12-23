@@ -8,6 +8,7 @@ import dev.breezes.settlements.application.ui.book.pets.VillagerPetsSnapshot;
 import dev.breezes.settlements.domain.animal.PetCountLimit;
 import dev.breezes.settlements.domain.entities.Expertise;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetState;
+import dev.breezes.settlements.infrastructure.network.codec.TranslatableNameCodec;
 import io.netty.handler.codec.DecoderException;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -83,9 +84,8 @@ public final class VillagerPetsSnapshotCodec {
     }
 
     private static VillagerListedPetState readState(FriendlyByteBuf buffer) {
-        String customName = buffer.readBoolean() ? buffer.readUtf(PetState.MAX_CUSTOM_NAME_LENGTH) : null;
         return VillagerListedPetState.builder()
-                .customName(customName)
+                .customName(TranslatableNameCodec.readNullable(buffer))
                 .health(buffer.readFloat())
                 .maxHealth(buffer.readFloat())
                 .position(buffer.readBoolean() ? buffer.readBlockPos() : null)
@@ -94,10 +94,7 @@ public final class VillagerPetsSnapshotCodec {
     }
 
     private static void writeState(FriendlyByteBuf buffer, VillagerListedPetState state) {
-        buffer.writeBoolean(state.customName() != null);
-        if (state.customName() != null) {
-            buffer.writeUtf(state.customName(), PetState.MAX_CUSTOM_NAME_LENGTH);
-        }
+        TranslatableNameCodec.writeNullable(buffer, state.customName());
         buffer.writeFloat(state.health());
         buffer.writeFloat(state.maxHealth());
         buffer.writeBoolean(state.position() != null);

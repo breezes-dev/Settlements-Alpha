@@ -2,6 +2,7 @@ package dev.breezes.settlements.application.ui.book.day;
 
 import dev.breezes.settlements.domain.ai.execution.ActionRecipient;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOrigin;
+import dev.breezes.settlements.domain.common.TranslatableName;
 import dev.breezes.settlements.domain.world.CivilDateTime;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -100,7 +101,7 @@ class VillagerDayRecordSnapshotTest {
         // Arrange
         ActionRecipient recipient = ActionRecipient.builder()
                 .entityTypeId("minecraft:villager")
-                .name("n".repeat(VillagerDayLimits.MAX_RECIPIENT_NAME_LENGTH + 1))
+                .name(TranslatableName.untranslated("n".repeat(VillagerDayLimits.MAX_RECIPIENT_NAME_LENGTH + 1)))
                 .build();
         VillagerDayDeed.VillagerDayDeedBuilder builder = VillagerDayFixtures.deedBuilder().recipient(recipient);
 
@@ -187,13 +188,13 @@ class VillagerDayRecordSnapshotTest {
         // Arrange
         VillagerDayRecordSnapshot.VillagerDayRecordSnapshotBuilder droppedFromStart =
                 VillagerDayFixtures.recordBuilder()
-                .droppedEarlierEntries(true)
-                .firstSequence(0);
+                        .droppedEarlierEntries(true)
+                        .firstSequence(0);
         VillagerDayRecordSnapshot.VillagerDayRecordSnapshotBuilder droppedUnflagged =
                 VillagerDayFixtures.recordBuilder()
-                .entries(List.of(replanning()))
-                .droppedEarlierEntries(false)
-                .firstSequence(3);
+                        .entries(List.of(replanning()))
+                        .droppedEarlierEntries(false)
+                        .firstSequence(3);
 
         // Act & Assert
         Assertions.assertThrows(IllegalArgumentException.class, droppedFromStart::build);

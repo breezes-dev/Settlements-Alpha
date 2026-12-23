@@ -8,6 +8,7 @@ import dev.breezes.settlements.application.ui.book.day.VillagerDayRecordSnapshot
 import dev.breezes.settlements.application.ui.book.day.VillagerDayReplanning;
 import dev.breezes.settlements.domain.ai.execution.ActionRecipient;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOrigin;
+import dev.breezes.settlements.domain.common.TranslatableName;
 import dev.breezes.settlements.domain.world.CivilDateTime;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.DecoderException;
@@ -89,12 +90,20 @@ class VillagerDayRecordSnapshotCodecTest {
     }
 
     @Test
-    void roundtrip_recipientWithAndWithoutName_preservesDeed() {
+    void roundtrip_recipientWithATranslatedAPlainAndNoName_preservesDeed() {
         // Arrange
-        ActionRecipient named = ActionRecipient.builder().entityTypeId("minecraft:villager").name("Bram").build();
+        ActionRecipient named = ActionRecipient.builder()
+                .entityTypeId("minecraft:villager")
+                .name(TranslatableName.untranslated("Bram"))
+                .build();
+        ActionRecipient translated = ActionRecipient.builder()
+                .entityTypeId("test:wolf")
+                .name(TranslatableName.builder().text("Biscuit").translationKey("test.name.biscuit").build())
+                .build();
         ActionRecipient unnamed = ActionRecipient.builder().entityTypeId("minecraft:pig").name(null).build();
         VillagerDayRecordSnapshot input = VillagerDayFixtures.recordBuilder()
                 .entries(List.of(VillagerDayFixtures.deedBuilder().recipient(named).build(),
+                        VillagerDayFixtures.deedBuilder().recipient(translated).build(),
                         VillagerDayFixtures.deedBuilder().recipient(unnamed).build()))
                 .behaviors(List.of(VillagerDayFixtures.behavior("fishing")))
                 .build();

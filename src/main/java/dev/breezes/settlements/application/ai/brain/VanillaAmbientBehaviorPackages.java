@@ -6,6 +6,7 @@ import com.google.common.collect.ImmutableSet;
 import com.mojang.datafixers.util.Pair;
 import dev.breezes.settlements.infrastructure.config.factory.ConfigFactory;
 import dev.breezes.settlements.infrastructure.minecraft.behavior.ambient.AmbientBehaviors;
+import dev.breezes.settlements.infrastructure.minecraft.behavior.ambient.ShowTradesBetweenActions;
 import dev.breezes.settlements.infrastructure.minecraft.behavior.ambient.VillagePoiBoundBehaviors;
 import dev.breezes.settlements.infrastructure.minecraft.behavior.ambient.VillagePoiBoundConfig;
 import dev.breezes.settlements.infrastructure.minecraft.behavior.home.ValidateNearbyHome;
@@ -22,7 +23,6 @@ import net.minecraft.world.entity.ai.behavior.RunOne;
 import net.minecraft.world.entity.ai.behavior.SetClosestHomeAsWalkTarget;
 import net.minecraft.world.entity.ai.behavior.SetLookAndInteract;
 import net.minecraft.world.entity.ai.behavior.SetWalkTargetFromBlockMemory;
-import net.minecraft.world.entity.ai.behavior.ShowTradesToPlayer;
 import net.minecraft.world.entity.ai.behavior.SleepInBed;
 import net.minecraft.world.entity.ai.behavior.SocializeAtBell;
 import net.minecraft.world.entity.ai.behavior.StrollAroundPoi;
@@ -73,7 +73,7 @@ public final class VanillaAmbientBehaviorPackages {
                 Pair.of(3, ValidateNearbyPoi.create(profession.heldJobSite(), MemoryModuleType.JOB_SITE)),
                 Pair.of(3, AmbientBehaviors.gated(new GiveGiftToHero(100))),
                 Pair.of(5, AmbientBehaviors.gated(new RunOne<>(gatedWorkChoiceBehaviors))),
-                Pair.of(10, new ShowTradesToPlayer(400, 1600)),
+                Pair.of(10, new ShowTradesBetweenActions(400, 1600)),
                 Pair.of(10, AmbientBehaviors.gated(SetLookAndInteract.create(EntityType.PLAYER, 4)))
         );
     }
@@ -109,7 +109,7 @@ public final class VanillaAmbientBehaviorPackages {
                 Pair.of(3, ValidateNearbyPoi.create((poiType) -> poiType.is(PoiTypes.MEETING), MemoryModuleType.MEETING_POINT)),
                 Pair.of(3, AmbientBehaviors.gated(new GateBehavior<>(ImmutableMap.of(), ImmutableSet.of(MemoryModuleType.INTERACTION_TARGET), GateBehavior.OrderPolicy.ORDERED,
                         GateBehavior.RunningPolicy.RUN_ONE, ImmutableList.of(Pair.of(new TradeWithVillager(), 1))))),
-                Pair.of(10, new ShowTradesToPlayer(400, 1600)),
+                Pair.of(10, new ShowTradesBetweenActions(400, 1600)),
                 Pair.of(10, AmbientBehaviors.gated(SetLookAndInteract.create(EntityType.PLAYER, 4)))
         );
     }
@@ -122,7 +122,7 @@ public final class VanillaAmbientBehaviorPackages {
                 VanillaBehaviorPackages.getFullLookBehavior(),
                 Pair.of(3, AmbientBehaviors.gated(new GiveGiftToHero(100))),
                 Pair.of(3, AmbientBehaviors.gated(SetLookAndInteract.create(EntityType.PLAYER, 4))),
-                Pair.of(3, new ShowTradesToPlayer(400, 1600)),
+                Pair.of(3, new ShowTradesBetweenActions(400, 1600)),
                 Pair.of(3, AmbientBehaviors.gated(new GateBehavior<>(ImmutableMap.of(), ImmutableSet.of(MemoryModuleType.INTERACTION_TARGET), GateBehavior.OrderPolicy.ORDERED,
                         GateBehavior.RunningPolicy.RUN_ONE, ImmutableList.of(Pair.of(new TradeWithVillager(), 1)))))
         ));

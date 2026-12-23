@@ -28,21 +28,17 @@ public class BubbleRenderClientEvents {
             return;
         }
 
-        // Supplementary passes can render the same villager again in a frame. Skip them to avoid advancing
-        // bubble lifetimes twice and drawing bubbles into the effect buffer.
+        // A supplementary pass renders the same villager again, and would draw its bubbles into the effect buffer
         if (event.getMultiBufferSource() instanceof SupplementaryEntityPass) {
             return;
         }
 
-        BubbleManager bubbleManager = villager.getBubbleManager();
-        // TODO: potential bug: use elapsed ticks for bubble updates; partialTick is interpolation progress,
-        //   so treating it as a delta can make bubble lifetimes depend on frame rate.
-        bubbleManager.tick(event.getPartialTick());
-
-        // Gating after the tick: expiry has to keep advancing while bubbles are hidden
         if (ClientSurfaceSuppression.isChatBubblesSuppressed(minecraftClient)) {
             return;
         }
+
+        BubbleManager bubbleManager = villager.getBubbleManager();
+        bubbleManager.removeExpiredBubbles(villager.level().getGameTime());
 
         RenderParameter parameter = RenderParameter.builder()
                 .entity(villager)

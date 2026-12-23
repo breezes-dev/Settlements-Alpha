@@ -260,6 +260,11 @@ public class SettlementsCat extends Cat implements ISettlementsBrainEntity, Pett
     }
 
     @Override
+    public SoundEvent getAnnoyedSound() {
+        return SoundEvents.CAT_HISS;
+    }
+
+    @Override
     public void handleEntityEvent(byte id) {
         if (this.petReaction.onEntityEvent(id, this.tickCount)) {
             return;

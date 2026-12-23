@@ -1,0 +1,37 @@
+{
+  "pets": [
+    "settlements:settlements_cat"
+  ],
+  "names": [
+    {
+      "translate": "pet_name.settlements.sardine",
+      "fallback": "Sardine"
+    },
+    {
+      "translate": "pet_name.settlements.soot",
+      "fallback": "Soot"
+    },
+    {
+      "translate": "pet_name.settlements.mittens",
+      "fallback": "Mittens"
+    },
+    {
+      "translate": "pet_name.settlements.whiskers",
+      "fallback": "Whiskers"
+    }
+  ],
+  "rare_names": [
+    {
+      "translate": "pet_name.settlements.duchess_whiskerina",
+      "fallback": "Her Serene Highness Duchess Whiskerina the 2nd"
+    },
+    {
+      "translate": "pet_name.settlements.creepers_bane",
+      "fallback": "Creeper's Bane"
+    },
+    {
+      "translate": "pet_name.settlements.the_landlord",
+      "fallback": "The Landlord"
+    }
+  ]
+}

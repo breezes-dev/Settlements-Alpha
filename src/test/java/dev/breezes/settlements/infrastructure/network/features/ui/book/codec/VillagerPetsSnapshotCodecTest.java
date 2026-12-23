@@ -6,6 +6,7 @@ import dev.breezes.settlements.application.ui.book.pets.VillagerPetCountLimitEnt
 import dev.breezes.settlements.application.ui.book.pets.VillagerPetsLimits;
 import dev.breezes.settlements.application.ui.book.pets.VillagerPetsSnapshot;
 import dev.breezes.settlements.domain.animal.PetCountLimit;
+import dev.breezes.settlements.domain.common.TranslatableName;
 import dev.breezes.settlements.domain.entities.Expertise;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetState;
 import io.netty.buffer.Unpooled;
@@ -34,7 +35,8 @@ class VillagerPetsSnapshotCodecTest {
         // Arrange
         VillagerPetsSnapshot input = VillagerPetsSnapshot.builder()
                 .pets(List.of(
-                        pet(1, state("Biscuit", new BlockPos(-30_000_000, -64, 30_000_000))),
+                        pet(1, state(TranslatableName.untranslated("Biscuit"),
+                                new BlockPos(-30_000_000, -64, 30_000_000))),
                         pet(2, state(null, null)),
                         pet(3, null)))
                 .petsLeftOut(4)
@@ -48,7 +50,10 @@ class VillagerPetsSnapshotCodecTest {
     @Test
     void roundtrip_fullPetListAndLongestName_preservesSnapshot() {
         // Arrange
-        String longestName = "\u732b".repeat(PetState.MAX_CUSTOM_NAME_LENGTH);
+        TranslatableName longestName = TranslatableName.builder()
+                .text("\u732b".repeat(TranslatableName.MAX_LENGTH))
+                .translationKey("\u72d7".repeat(TranslatableName.MAX_LENGTH))
+                .build();
         VillagerPetsSnapshot input = VillagerPetsSnapshot.builder()
                 .pets(IntStream.range(0, VillagerPetsLimits.MAX_PETS)
                         .mapToObj(index -> pet(index, state(longestName, BlockPos.ZERO)))
@@ -109,7 +114,7 @@ class VillagerPetsSnapshotCodecTest {
         buffer.writeUtf(ID.toString());
         buffer.writeBoolean(true);
         buffer.writeBoolean(true);
-        buffer.writeUtf("n".repeat(PetState.MAX_CUSTOM_NAME_LENGTH + 1));
+        buffer.writeUtf("n".repeat(TranslatableName.MAX_LENGTH + 1));
 
         // Act & Assert
         assertThrows(DecoderException.class, () -> VillagerPetsSnapshotCodec.read(buffer));
@@ -195,7 +200,7 @@ class VillagerPetsSnapshotCodecTest {
         return VillagerListedPet.builder().petId(new UUID(0L, petNumber)).petTypeId(ID).state(state).build();
     }
 
-    private static VillagerListedPetState state(String customName, BlockPos position) {
+    private static VillagerListedPetState state(TranslatableName customName, BlockPos position) {
         return VillagerListedPetState.builder()
                 .customName(customName)
                 .health(3.5F)

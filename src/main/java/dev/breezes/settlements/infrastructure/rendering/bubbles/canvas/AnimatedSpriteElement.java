@@ -2,8 +2,6 @@ package dev.breezes.settlements.infrastructure.rendering.bubbles.canvas;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.breezes.settlements.domain.time.ClockTicks;
-import dev.breezes.settlements.domain.time.ITickable;
-import dev.breezes.settlements.domain.time.Tickable;
 import dev.breezes.settlements.infrastructure.rendering.bubbles.BubbleBoundingBox;
 import dev.breezes.settlements.infrastructure.rendering.bubbles.RenderParameter;
 import dev.breezes.settlements.infrastructure.rendering.bubbles.texture.AnimatedFrameTexture;
@@ -11,8 +9,6 @@ import lombok.Builder;
 import org.joml.Matrix4f;
 
 import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-import java.util.concurrent.atomic.AtomicInteger;
 
 public class AnimatedSpriteElement implements BubbleInnerElement {
 
@@ -22,19 +18,16 @@ public class AnimatedSpriteElement implements BubbleInnerElement {
     private final AnimatedFrameTexture texture;
     private final ClockTicks frameDuration;
 
-    private final AtomicInteger frameIndex;
-    private final ITickable frameTickable;
+    /**
+     * The villager's age in ticks when the sprite was first drawn, or NaN until then. Kept per element so concurrent
+     * bubbles do not play in step.
+     */
+    private double firstDrawnAge = Double.NaN;
 
     @Builder
-    public AnimatedSpriteElement(@Nonnull AnimatedFrameTexture texture,
-                                 @Nonnull ClockTicks frameDuration,
-                                 @Nullable AtomicInteger frameIndex,
-                                 @Nullable ITickable frameTickable) {
+    public AnimatedSpriteElement(@Nonnull AnimatedFrameTexture texture, @Nonnull ClockTicks frameDuration) {
         this.texture = texture;
         this.frameDuration = frameDuration;
-        this.frameIndex = frameIndex != null ? frameIndex : new AtomicInteger(0);
-        // Animation state stays per-instance so concurrent bubbles do not accidentally synchronize.
-        this.frameTickable = frameTickable != null ? frameTickable : Tickable.of(frameDuration);
     }
 
     @Override
@@ -43,14 +36,8 @@ public class AnimatedSpriteElement implements BubbleInnerElement {
 
     @Override
     public void render(@Nonnull RenderParameter parameter, @Nonnull PoseStack bubblePoseStack, @Nonnull Matrix4f bubblePose) {
-        if (this.texture.getFrameCount() > 1
-                && this.frameDuration.getTicks() > 0
-                && this.frameTickable.tickCheckAndReset(parameter.getPartialTick())) {
-            this.frameIndex.getAndUpdate(index -> (index + 1) % this.texture.getFrameCount());
-        }
-
         this.texture.drawFrame(
-                this.frameIndex.get(),
+                this.frameIndexAt(parameter.getEntity().tickCount + parameter.getPartialTick()),
                 parameter.getBuffer(),
                 bubblePose,
                 -RENDER_SIZE / 2.0F,
@@ -62,6 +49,20 @@ public class AnimatedSpriteElement implements BubbleInnerElement {
                 1.0F);
     }
 
+    /**
+     * Returns the frame to draw when the villager is the given age in ticks.
+     */
+    private int frameIndexAt(double age) {
+        if (this.texture.getFrameCount() <= 1 || this.frameDuration.getTicks() <= 0) {
+            return 0;
+        }
+
+        if (Double.isNaN(this.firstDrawnAge)) {
+            this.firstDrawnAge = age;
+        }
+        return (int) ((age - this.firstDrawnAge) / this.frameDuration.getTicks()) % this.texture.getFrameCount();
+    }
+
     @Override
     public BubbleBoundingBox getBoundingBox() {
         return BubbleBoundingBox.builder()
@@ -71,7 +72,8 @@ public class AnimatedSpriteElement implements BubbleInnerElement {
     }
 
     @Override
-    public void adjustPoseStack(@Nonnull RenderParameter parameter, @Nonnull PoseStack poseStack) {
+    public float getLift() {
+        return 0.0F;
     }
 
     @Override

@@ -1,5 +1,6 @@
 package dev.breezes.settlements.application.ui.bubble;
 
+import dev.breezes.settlements.domain.common.TranslatableName;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import lombok.Builder;
 import net.minecraft.ChatFormatting;
@@ -54,9 +55,12 @@ public sealed interface BubbleSegment permits BubbleSegment.Item, BubbleSegment.
 
     }
 
+    /**
+     * @param args the texts put into the translation, each in the reader's language when that language translates it
+     */
     @Builder
     record Translatable(String key,
-                        List<String> args,
+                        List<TranslatableName> args,
                         ChatFormatting color,
                         boolean bold,
                         float scale) implements BubbleSegment {

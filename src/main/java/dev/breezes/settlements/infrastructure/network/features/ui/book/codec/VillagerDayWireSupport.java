@@ -6,6 +6,7 @@ import dev.breezes.settlements.domain.ai.catalog.BehaviorDisplayMetadata;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorKey;
 import dev.breezes.settlements.domain.ai.execution.ActionRecipient;
 import dev.breezes.settlements.domain.world.CivilDateTime;
+import dev.breezes.settlements.infrastructure.network.codec.TranslatableNameCodec;
 import io.netty.handler.codec.DecoderException;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -87,9 +88,10 @@ final class VillagerDayWireSupport {
         if (!buffer.readBoolean()) {
             return null;
         }
-        String entityTypeId = readKey(buffer);
-        String name = buffer.readBoolean() ? buffer.readUtf(VillagerDayLimits.MAX_RECIPIENT_NAME_LENGTH) : null;
-        return ActionRecipient.builder().entityTypeId(entityTypeId).name(name).build();
+        return ActionRecipient.builder()
+                .entityTypeId(readKey(buffer))
+                .name(TranslatableNameCodec.readNullable(buffer))
+                .build();
     }
 
     static void writeNullableRecipient(FriendlyByteBuf buffer, @Nullable ActionRecipient recipient) {
@@ -98,10 +100,7 @@ final class VillagerDayWireSupport {
             return;
         }
         writeKey(buffer, recipient.entityTypeId());
-        buffer.writeBoolean(recipient.name() != null);
-        if (recipient.name() != null) {
-            buffer.writeUtf(recipient.name(), VillagerDayLimits.MAX_RECIPIENT_NAME_LENGTH);
-        }
+        TranslatableNameCodec.writeNullable(buffer, recipient.name());
     }
 
     static BehaviorDisplayMetadata readDisplay(FriendlyByteBuf buffer) {

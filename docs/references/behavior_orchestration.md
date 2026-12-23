@@ -260,11 +260,12 @@ behaviors of `PRE_RAID` and `RAID_HIDE` go through it too, although planned work
 a `DUTY` run can occur in those activities, and the gate keeps vanilla from re-targeting it (see [Reactive and Baby
 Activities](#reactive-and-baby-activities)).
 
-Three kinds of entry are ungated under WORK / MEET / IDLE. `ShowTradesToPlayer` is ungated on purpose: player-initiated
-trading must be able to preempt a foreground run, and gating it would stop the trade GUI from opening while a
-behavior runs. The look behaviors and `ValidateNearbyPoi`
-are also bare, with no comment recording whether that is deliberate — treat them as unreviewed rather than as a
-documented exemption before copying the pattern.
+Three kinds of entry are registered without the wrapper under WORK / MEET / IDLE. `ShowTradesBetweenActions`, which
+holds up a villager's trades to a player it is looking at, checks the latch itself. The wrapper checks it only when a
+behavior starts, and a trade display that is already running would empty the villager's hand of the item a new action
+just took out. This has no effect on trading, since a player opens the trade screen by interacting with the villager,
+whatever the villager is doing. The look behaviors and `ValidateNearbyPoi` are also bare, with no comment recording
+whether that is deliberate — treat them as unreviewed rather than as a documented exemption before copying the pattern.
 
 For the ambient behaviors registered under each activity, see `VanillaAmbientBehaviorPackages`
 (`application/ai/brain/VanillaAmbientBehaviorPackages.java`).
@@ -592,11 +593,16 @@ for a villager whose profession can repair golems and who holds iron or has item
 are `WHEN_FREE` and read one failed-attempt throttle for `REPAIR_IRON_GOLEM`. Several villagers can approach the same
 golem. Each rechecks the golem's health before spending iron.
 
-The two repair rules own the villager's whole iron-ingot demand signal. Discovery posts it when a golem needs repair
-and the villager lacks iron, and removes it on the first probe that finds iron available, whether or not a golem is
-in view. It writes only when the stored signal differs, so a probe that changes nothing leaves the attachment alone.
-The signal otherwise lasts until the villager's stock reaches the requested total or the store expires it. The behavior
-itself checks only that its target needs repair.
+Discovery posts the villager's iron-ingot demand signal when a golem needs repair and the villager lacks iron. It posts
+only when no signal for that item is stored, so later probes leave the attachment alone. The signal lasts until the
+villager's stock reaches the requested total or the store expires it. The behavior itself checks only that its target
+needs repair.
+
+Naming a pet is situational only too, since a plan can't forecast meeting a nameless pet. `NamePetSituationalRule`
+(`OPPORTUNISTIC`, `WHEN_FREE`) runs only off work, and looks for a nameless pet of the villager's own that the villager
+has decided to name. [`behavior_system.md`](behavior_system.md) covers that decision. The rule posts the demand signal
+for a name tag instead of leaving it to a `requireItem` precondition on the behavior, because a `requireItem` signal
+can't name a price and would offer far less than a tag sells for.
 
 A duty that stands still depends on the raid packages' gated movement as much as one that moves (see
 [Reactive and Baby Activities](#reactive-and-baby-activities)).
@@ -746,7 +752,7 @@ stop cancels the batches still open.
 | Every run is bounded in time | Per-behavior ceiling for catalog behaviors; a rule-chosen ceiling for a prepared action | A wedged run (e.g. mirroring a session that never closes) must not freeze the villager. A fight that outlasts its ceiling is admitted again by its rule's next probe, so the bound ends one run, not the fight. |
 | Probe clocks are shared by entries for one rule | One clock per rule per villager | Repeated invocations share an evaluation interval and keep their individual priorities. |
 | Trade initiation is a situational rule, not a planned block | `OPPORTUNISTIC`, `WHEN_FREE` rule on a seller the sensor remembers, outside every behavior pool | Its precondition is an encounter: a perceived villager selling what this one wants. A plan is generated before that encounter can be forecast, so a planned trade block mostly fails its precondition while the villager walks past real chances the rest of the day. A fall-through leaves seller and want unchanged, so the rule's cadence spaces attempts from the end of each run. |
-| Golem repair is a situational opportunity, not a planned block | A `DUTY` rule for the pre-wave window and an `OPPORTUNISTIC`, `WHEN_FREE` rule for peacetime, outside every behavior pool | Its precondition is an encounter with a hurt golem, which a plan generated ahead of the day cannot forecast. The rules discover the golem and the missing iron together, so one place decides when demand is posted and removed. |
+| Golem repair is a situational opportunity, not a planned block | A `DUTY` rule for the pre-wave window and an `OPPORTUNISTIC`, `WHEN_FREE` rule for peacetime, outside every behavior pool | Its precondition is an encounter with a hurt golem, which a plan generated ahead of the day cannot forecast. The rules discover the golem and the missing iron together, so one place decides when demand is posted. |
 | Waits are the rule's, read from facts the executor records | A rule declares spacing and throttle; one writer records effect, run-ending, and failed-attempt marks per behavior in villager brain state | A behavior-owned timer would be written from several places and could differ between planned and situational runs of one behavior. One writer keeps every anchor on the moment the lifecycle observed. |
 | Probe clocks are throttled and staggered | A per-rule interval and a random per-villager phase | Evaluating every rule every tick for every villager is pure overhead on the peaceful path; the installed run still advances every tick so it never feels laggy. |
 | Activity selection | One level-triggered `ActivityArbiter` | Per-villager schedules vary by profession and authored plan blocks, which a static `Schedule` cannot represent. Deriving every activity, reactive ones included, from current state in one place leaves no exit behavior to miss and one list of which activities are reactive. |
@@ -759,7 +765,7 @@ stop cancels the batches still open.
 | Gossip carries no information | Presentation only | Presentation and information transfer are separable, and pairing villagers to mime an exchange is worth having on its own. Coupling them again would decide the harder question by accident. |
 | `Activity.REST` excluded from `DAYTIME_ACTIVITIES_ADMITTING_PLANNED_WORK` | Planned work is admitted in REST only within an installed agenda's waking window | Night sleep is fully ambient and owned by bedtime. A daytime nap is a background intention, and the next planned action must be able to start from it. |
 | Ambient behaviors wrap vanilla | `AmbientBehaviors.gated(inner)` | Reuses vanilla behavior logic unchanged; only the precondition gate is added. |
-| `ShowTradesToPlayer` is not gated | Registered bare in WORK, MEET, IDLE | Player-initiated trading must be able to preempt a foreground run. Gating it would prevent the trade GUI from opening while a behavior is running. |
+| The trade display checks the latch itself | `ShowTradesBetweenActions`, registered without the wrapper in WORK, MEET, IDLE | The wrapper checks only when a behavior starts, so a display already running would take an action's item out of the villager's hand. |
 | `ActivityArbiter` evaluates on a cadence and on change | Staggered cadence, plus a verdict change, an installed-run change, or another writer's change | Daily context only changes at rhythm or block boundaries and when a run starts or ends, so re-deriving every tick for every villager is pure overhead; the change triggers mean a new verdict, a new run, or a foreign write is still answered on the next tick. |
 | Gene offsets applied when the rhythm is derived | In `BackgroundActivityRhythm` and `HeuristicDayPlanner` | `ScheduleProfile` is a plain per-profession record of defaults. The WILL offset to work end belongs to the rhythm rule, which every consumer of the daily rhythm shares; chronotype offsets to wake, sleep, and meals stay in the heuristic planner. |
 | Immediate heuristic day | The lifecycle answers every request it issues with the heuristic day, through the same acceptance path as any producer | A villager must always hold a valid day, and the heuristic is deterministic and fast, so nothing asynchronous races it and it needs no lower rank. A higher-ranked result for the same generation still replaces it. |
@@ -770,8 +776,8 @@ stop cancels the batches still open.
 
 ### Adding an ambient behavior to an existing activity
 
-1. Wrap the vanilla `BehaviorControl` with `AmbientBehaviors.gated(...)` (unless it must preempt plan execution — see
-   `ShowTradesToPlayer` above).
+1. Wrap the vanilla `BehaviorControl` with `AmbientBehaviors.gated(...)`. A behavior that keeps running and changes what
+   the villager holds must also end when an action starts, as `ShowTradesBetweenActions` does.
 2. Register it in `VanillaAmbientBehaviorPackages` under the relevant activity's list at an appropriate priority.
 3. Update this document.
 

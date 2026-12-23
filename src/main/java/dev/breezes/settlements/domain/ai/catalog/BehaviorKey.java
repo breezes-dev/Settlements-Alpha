@@ -70,6 +70,7 @@ public record BehaviorKey(String id) {
     public static final BehaviorKey TAME_WOLF = new BehaviorKey("tame_wolf");
     public static final BehaviorKey WASH_WOLF = new BehaviorKey("wash_wolf");
     public static final BehaviorKey FEED_WOLF = new BehaviorKey("feed_wolf");
+    public static final BehaviorKey NAME_PET = new BehaviorKey("name_pet");
 
     // Idle / Leisure
     public static final BehaviorKey WALK_DOG = new BehaviorKey("walk_dog");

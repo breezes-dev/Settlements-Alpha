@@ -21,6 +21,8 @@ import dev.breezes.settlements.application.ai.behavior.usecases.villager.animals
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.animals.feeding.FeedWolfConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.animals.milking.MilkCowBehavior;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.animals.milking.MilkCowConfig;
+import dev.breezes.settlements.application.ai.behavior.usecases.villager.animals.naming.NamePetBehavior;
+import dev.breezes.settlements.application.ai.behavior.usecases.villager.animals.naming.NamePetConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.animals.petting.PetAnimalBehavior;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.animals.petting.PetAnimalConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.animals.washing.WashWolfBehavior;
@@ -143,6 +145,7 @@ import dev.breezes.settlements.infrastructure.minecraft.data.animal.ButcherableA
 import dev.breezes.settlements.infrastructure.minecraft.data.farming.hive.CollectHoneyYieldDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.farming.hive.HarvestHoneycombYieldDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.mason.ExcavateSubstrateYieldDataManager;
+import dev.breezes.settlements.infrastructure.minecraft.data.naming.PetNamePoolDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.scavenge.ScavengeYieldDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import net.minecraft.resources.ResourceLocation;
@@ -1477,6 +1480,31 @@ public final class BehaviorCatalogModule {
                         .iconItemId(ResourceLocation.withDefaultNamespace("bone"))
                         .build())
                 .factory(request -> new PetAnimalBehavior(config, support, request.selectedTarget()))
+                .build();
+    }
+
+    @Provides
+    @IntoSet
+    static BehaviorCatalogEntry namePet(NamePetConfig config,
+                                        BehaviorSupport support,
+                                        PetNamePoolDataManager petNames) {
+        return BehaviorCatalogEntry.builder()
+                .descriptor(BehaviorPlanningMetadata.builder()
+                        .key(BehaviorKey.NAME_PET)
+                        .displayName("Name Pet")
+                        .description("Try out names on a nameless pet until it likes one, then give it a name tag")
+                        .category(BehaviorCategory.LEISURE)
+                        .intensity(WorkIntensity.NONE)
+                        .requiredChannel(BehaviorChannel.MOVEMENT)
+                        .requiredChannel(BehaviorChannel.INTERACTION)
+                        .estimatedDuration(ClockTicks.seconds(15).asGameTicks())
+                        .interruptible(true)
+                        .build())
+                .displayInfo(BehaviorDisplayMetadata.builder()
+                        .displayNameKey(BehaviorKey.NAME_PET.displayNameKey())
+                        .iconItemId(ResourceLocation.withDefaultNamespace("name_tag"))
+                        .build())
+                .factory(request -> new NamePetBehavior(config, support, petNames, request.selectedTarget()))
                 .build();
     }
 

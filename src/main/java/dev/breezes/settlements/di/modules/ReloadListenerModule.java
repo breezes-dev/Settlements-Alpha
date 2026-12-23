@@ -20,6 +20,7 @@ import dev.breezes.settlements.infrastructure.minecraft.data.forge.ForgeCatalogD
 import dev.breezes.settlements.infrastructure.minecraft.data.history.HistoryEventDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.mason.ExcavateSubstrateYieldDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.mining.OreRegenDataManager;
+import dev.breezes.settlements.infrastructure.minecraft.data.naming.PetNamePoolDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.naming.SettlementNamePoolDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.naming.VillagerNamePoolDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.scavenge.ScavengeYieldDataManager;
@@ -85,6 +86,11 @@ public interface ReloadListenerModule {
     @IntoSet
     @DataReloadListeners
     PreparableReloadListener villagerNamePoolDataManager(VillagerNamePoolDataManager dataManager);
+
+    @Binds
+    @IntoSet
+    @DataReloadListeners
+    PreparableReloadListener petNamePoolDataManager(PetNamePoolDataManager dataManager);
 
     @Binds
     @IntoSet

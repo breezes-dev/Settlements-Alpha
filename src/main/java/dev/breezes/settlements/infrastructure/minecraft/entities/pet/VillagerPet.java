@@ -57,4 +57,9 @@ public interface VillagerPet extends OwnableEntity {
      */
     SoundEvent getPettingSound();
 
+    /**
+     * The sound this pet makes when it turns down a name.
+     */
+    SoundEvent getAnnoyedSound();
+
 }

@@ -1,5 +1,6 @@
 package dev.breezes.settlements.application.ui.book.pets;
 
+import dev.breezes.settlements.domain.common.TranslatableName;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -34,7 +35,7 @@ class VillagerListedPetStateTest {
 
         // Assert
         assertNull(seen.position());
-        assertEquals("Biscuit", seen.customName());
+        assertEquals(TranslatableName.untranslated("Biscuit"), seen.customName());
         assertEquals(displayTag(), seen.displayTag());
     }
 
@@ -60,7 +61,7 @@ class VillagerListedPetStateTest {
     private static PetState stateIn(ResourceKey<Level> dimension) {
         return PetState.builder()
                 .displayTag(displayTag())
-                .customName("Biscuit")
+                .customName(TranslatableName.untranslated("Biscuit"))
                 .health(5)
                 .maxHealth(8)
                 .dimension(dimension)

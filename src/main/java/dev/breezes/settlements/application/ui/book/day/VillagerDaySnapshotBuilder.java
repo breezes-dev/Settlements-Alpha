@@ -28,6 +28,7 @@ import dev.breezes.settlements.domain.ai.planning.invocation.AmbientInvocation;
 import dev.breezes.settlements.domain.ai.planning.invocation.BehaviorInvocation;
 import dev.breezes.settlements.domain.ai.schedule.IWeekCycleProvider;
 import dev.breezes.settlements.domain.ai.schedule.PlanDayType;
+import dev.breezes.settlements.domain.common.TranslatableName;
 import dev.breezes.settlements.domain.world.CivilDateTime;
 import dev.breezes.settlements.domain.world.WorldCalendar;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
@@ -320,8 +321,8 @@ public final class VillagerDaySnapshotBuilder {
     }
 
     /**
-     * Fits the recipient's name when present. Returns null if the recipient is absent or its entity type ID exceeds
-     * the wire limit.
+     * Fits the text of the recipient's name when present. Returns null if the recipient is absent or its entity type ID
+     * exceeds the wire limit.
      */
     @Nullable
     static ActionRecipient fitRecipient(@Nullable ActionRecipient recipient) {
@@ -334,7 +335,10 @@ public final class VillagerDaySnapshotBuilder {
 
         return ActionRecipient.builder()
                 .entityTypeId(recipient.entityTypeId())
-                .name(fitName(recipient.name()))
+                .name(TranslatableName.builder()
+                        .text(fitName(recipient.name().text()))
+                        .translationKey(recipient.name().translationKey())
+                        .build())
                 .build();
     }
 

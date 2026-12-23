@@ -2,7 +2,9 @@ package dev.breezes.settlements.infrastructure.network.features.ui.bubble.codec;
 
 import dev.breezes.settlements.application.ui.bubble.BubbleSegment;
 import dev.breezes.settlements.application.ui.bubble.SpriteRef;
+import dev.breezes.settlements.domain.common.TranslatableName;
 import dev.breezes.settlements.domain.time.ClockTicks;
+import dev.breezes.settlements.infrastructure.network.codec.TranslatableNameCodec;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.FriendlyByteBuf;
 
@@ -119,25 +121,25 @@ public final class BubbleSegmentCodec {
         throw new IllegalArgumentException("Invalid ChatFormatting code: " + formattingCode);
     }
 
-    private static List<String> readArgs(@Nonnull FriendlyByteBuf buffer) {
+    private static List<TranslatableName> readArgs(@Nonnull FriendlyByteBuf buffer) {
         int size = buffer.readVarInt();
         if (size < 0 || size > MAX_TRANSLATABLE_ARGS) {
             throw new IllegalArgumentException("Invalid translatable arg count: " + size);
         }
-        List<String> args = new ArrayList<>(size);
+        List<TranslatableName> args = new ArrayList<>(size);
         for (int i = 0; i < size; i++) {
-            args.add(buffer.readUtf(MAX_TEXT_LENGTH));
+            args.add(TranslatableNameCodec.read(buffer));
         }
         return args;
     }
 
-    private static void writeArgs(@Nonnull FriendlyByteBuf buffer, @Nonnull List<String> args) {
+    private static void writeArgs(@Nonnull FriendlyByteBuf buffer, @Nonnull List<TranslatableName> args) {
         if (args.size() > MAX_TRANSLATABLE_ARGS) {
             throw new IllegalArgumentException("Invalid translatable arg count: " + args.size());
         }
         buffer.writeVarInt(args.size());
-        for (String arg : args) {
-            buffer.writeUtf(arg, MAX_TEXT_LENGTH);
+        for (TranslatableName arg : args) {
+            TranslatableNameCodec.write(buffer, arg);
         }
     }
 

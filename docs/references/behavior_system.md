@@ -232,6 +232,11 @@ new kind of pet adds one without changing the record or the book's packet. A rea
 tag leaves out or names that no longer exists, because a coat can come from a datapack that has since been removed. A
 display tag that is malformed or too large is dropped, and the rest of the state is kept.
 
+The record also keeps each owner's decision on whether to name a pet. An owner decides once per pet, when they first
+notice it has no name, and the decision goes with the bond, so a new owner decides again. It is kept outside the pet's
+saved state because that state is replaced whenever the pet saves. No decision is made for a kind of pet that has no
+names, so a pack that adds some later still gets its chance.
+
 For persistent non-memory entity state, follow
 [P17](../standards/platform.md#p17--an-entitys-attachments-are-written-before-addadditionalsavedata) instead of creating
 a second authoritative copy.

@@ -2,6 +2,7 @@ package dev.breezes.settlements.application.ui.book.day;
 
 import dev.breezes.settlements.domain.ai.catalog.BehaviorDisplayMetadata;
 import dev.breezes.settlements.domain.ai.execution.ActionRecipient;
+import dev.breezes.settlements.domain.common.TranslatableName;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
@@ -94,11 +95,14 @@ class VillagerDaySnapshotBuilderFittingTest {
     }
 
     @Test
-    void fitRecipient_shortensItsName_andKeepsItsEntityType() {
+    void fitRecipient_shortensItsNameText_andKeepsItsTranslationKeyAndEntityType() {
         // Arrange
         ActionRecipient recipient = ActionRecipient.builder()
                 .entityTypeId("minecraft:villager")
-                .name("a".repeat(NAME_LIMIT + 10))
+                .name(TranslatableName.builder()
+                        .text("a".repeat(NAME_LIMIT + 10))
+                        .translationKey("test.name")
+                        .build())
                 .build();
 
         // Act
@@ -106,7 +110,8 @@ class VillagerDaySnapshotBuilderFittingTest {
 
         // Assert
         assertEquals("minecraft:villager", fitted.entityTypeId());
-        assertEquals("a".repeat(NAME_LIMIT - 1) + "…", fitted.name());
+        assertEquals("a".repeat(NAME_LIMIT - 1) + "…", fitted.name().text());
+        assertEquals("test.name", fitted.name().translationKey());
     }
 
     @Test
@@ -126,7 +131,7 @@ class VillagerDaySnapshotBuilderFittingTest {
         // Arrange
         ActionRecipient recipient = ActionRecipient.builder()
                 .entityTypeId("t".repeat(VillagerDayLimits.MAX_KEY_LENGTH + 1))
-                .name("Bram")
+                .name(TranslatableName.untranslated("Bram"))
                 .build();
 
         // Act

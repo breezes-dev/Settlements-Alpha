@@ -15,6 +15,7 @@ import dev.breezes.settlements.infrastructure.minecraft.data.forge.ForgeCatalogD
 import dev.breezes.settlements.infrastructure.minecraft.data.history.HistoryEventDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.mason.ExcavateSubstrateYieldDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.mining.OreRegenDataManager;
+import dev.breezes.settlements.infrastructure.minecraft.data.naming.PetNamePoolDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.naming.SettlementNamePoolDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.naming.VillagerNamePoolDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.scavenge.ScavengeYieldDataManager;
@@ -24,7 +25,6 @@ import dev.breezes.settlements.infrastructure.minecraft.data.survey.BiomeSurveyD
 import dev.breezes.settlements.infrastructure.minecraft.data.trading.SharedStockDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.trading.TradeCatalogDataManager;
 import dev.breezes.settlements.infrastructure.minecraft.data.traits.TraitDefinitionDataManager;
-
 import jakarta.inject.Singleton;
 
 @Module
@@ -88,6 +88,12 @@ public final class DataManagerModule {
     @Singleton
     static VillagerNamePoolDataManager villagerNamePoolDataManager() {
         return new VillagerNamePoolDataManager();
+    }
+
+    @Provides
+    @Singleton
+    static PetNamePoolDataManager petNamePoolDataManager() {
+        return new PetNamePoolDataManager();
     }
 
     @Provides

@@ -36,12 +36,13 @@ public final class VillagerDayLimits {
     public static final int MAX_REASON_LENGTH = AgendaInvocation.MAX_REASON_CODE_POINTS * 2;
 
     /**
-     * Maximum recipient name length in code points.
+     * Maximum length of a recipient name's text in code points.
      */
     public static final int MAX_RECIPIENT_NAME_CODE_POINTS = AnvilMenu.MAX_NAME_LENGTH;
 
     /**
-     * Maximum recipient name length in UTF-16 code units. Two units per code point let every valid name fit.
+     * Maximum length of a recipient name's text in UTF-16 code units.
+     * Two units per code point let every valid text fit.
      */
     public static final int MAX_RECIPIENT_NAME_LENGTH = MAX_RECIPIENT_NAME_CODE_POINTS * 2;
 
@@ -69,16 +70,16 @@ public final class VillagerDayLimits {
     public static final int MAX_RECORD_BEHAVIORS = MAX_RECORD_ENTRIES;
 
     /**
-     * Checks the recipient's entity type id and optional name against their wire limits.
+     * Checks the recipient's entity type id and the text of its optional name against their limits.
      *
      * @param recipient the non-null recipient to check
      * @param holder    the label to include in a failure message
-     * @throws IllegalArgumentException if the type id or a present name exceeds its wire limit
+     * @throws IllegalArgumentException if the type id or the text of a present name exceeds its limit
      */
     public static void requireRecipientWithinLimits(ActionRecipient recipient, String holder) {
         Validate.isTrue(recipient.entityTypeId().length() <= MAX_KEY_LENGTH,
                 "%s recipient entity type id must be at most %d chars", holder, MAX_KEY_LENGTH);
-        Validate.isTrue(recipient.name() == null || recipient.name().length() <= MAX_RECIPIENT_NAME_LENGTH,
+        Validate.isTrue(recipient.name() == null || recipient.name().text().length() <= MAX_RECIPIENT_NAME_LENGTH,
                 "%s recipient name must be at most %d chars", holder, MAX_RECIPIENT_NAME_LENGTH);
     }
 

@@ -3,6 +3,7 @@ package dev.breezes.settlements.application.ui.book.day;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorDisplayMetadata;
 import dev.breezes.settlements.domain.ai.execution.ActionRecipient;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOrigin;
+import dev.breezes.settlements.domain.common.TranslatableName;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -91,7 +92,7 @@ class VillagerDayNowRunTest {
         // Arrange
         ActionRecipient recipient = ActionRecipient.builder()
                 .entityTypeId("minecraft:villager")
-                .name("n".repeat(VillagerDayLimits.MAX_RECIPIENT_NAME_LENGTH + 1))
+                .name(TranslatableName.untranslated("n".repeat(VillagerDayLimits.MAX_RECIPIENT_NAME_LENGTH + 1)))
                 .build();
 
         // Act & Assert

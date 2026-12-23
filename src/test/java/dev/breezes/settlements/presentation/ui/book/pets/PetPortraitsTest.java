@@ -2,6 +2,7 @@ package dev.breezes.settlements.presentation.ui.book.pets;
 
 import dev.breezes.settlements.application.ui.book.pets.VillagerListedPet;
 import dev.breezes.settlements.application.ui.book.pets.VillagerListedPetState;
+import dev.breezes.settlements.domain.common.TranslatableName;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,10 @@ class PetPortraitsTest {
     void sameKindAndLook_reuseThePortrait_whateverElseChanges() {
         // Arrange
         VillagerListedPet healthy = pet(PET, WOLF, state("brown").health(8).build());
-        VillagerListedPet hurtAndNamed = pet(PET, WOLF, state("brown").health(2).customName("Biscuit").build());
+        VillagerListedPet hurtAndNamed = pet(PET, WOLF, state("brown")
+                .health(2)
+                .customName(TranslatableName.untranslated("Biscuit"))
+                .build());
 
         // Act
         Object first = this.portraits.portraitOf(healthy);

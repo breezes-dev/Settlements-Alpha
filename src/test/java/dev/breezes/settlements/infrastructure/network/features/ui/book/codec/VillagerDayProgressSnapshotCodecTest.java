@@ -14,6 +14,7 @@ import dev.breezes.settlements.application.ui.book.day.VillagerDayProgressSnapsh
 import dev.breezes.settlements.domain.ai.catalog.BehaviorDisplayMetadata;
 import dev.breezes.settlements.domain.ai.execution.ActionRecipient;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOrigin;
+import dev.breezes.settlements.domain.common.TranslatableName;
 import dev.breezes.settlements.domain.world.CivilDateTime;
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.DecoderException;
@@ -257,7 +258,7 @@ class VillagerDayProgressSnapshotCodecTest {
         buffer.writeBoolean(true);
         buffer.writeUtf("minecraft:villager");
         buffer.writeBoolean(true);
-        buffer.writeUtf("n".repeat(VillagerDayLimits.MAX_RECIPIENT_NAME_LENGTH + 1), Short.MAX_VALUE);
+        buffer.writeUtf("n".repeat(TranslatableName.MAX_LENGTH + 1), Short.MAX_VALUE);
 
         // Act & Assert
         Assertions.assertThrows(DecoderException.class, () -> VillagerDayProgressSnapshotCodec.read(buffer));

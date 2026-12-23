@@ -64,10 +64,12 @@ public class BubbleHorizontalCompositeElement implements BubbleInnerElement {
     }
 
     @Override
-    public void adjustPoseStack(@Nonnull RenderParameter parameter, @Nonnull PoseStack poseStack) {
+    public float getLift() {
+        float lift = 0.0F;
         for (BubbleInnerElement child : this.children) {
-            child.adjustPoseStack(parameter, poseStack);
+            lift += child.getLift();
         }
+        return lift;
     }
 
     @Override

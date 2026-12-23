@@ -1,6 +1,7 @@
 package dev.breezes.settlements.infrastructure.rendering.bubbles.registry;
 
 import dev.breezes.settlements.application.ui.bubble.BubbleSegment;
+import dev.breezes.settlements.infrastructure.minecraft.text.TranslatableNameComponents;
 import dev.breezes.settlements.infrastructure.rendering.bubbles.canvas.AnimatedSpriteElement;
 import dev.breezes.settlements.infrastructure.rendering.bubbles.canvas.BubbleHorizontalCompositeElement;
 import dev.breezes.settlements.infrastructure.rendering.bubbles.canvas.BubbleInnerElement;
@@ -82,7 +83,8 @@ public final class SegmentRenderer {
     }
 
     private static BubbleInnerElement buildTranslatable(BubbleSegment.Translatable translatable) {
-        MutableComponent component = Component.translatable(translatable.key(), translatable.args().toArray()).withStyle(translatable.color());
+        Object[] args = translatable.args().stream().map(TranslatableNameComponents::componentOf).toArray();
+        MutableComponent component = Component.translatable(translatable.key(), args).withStyle(translatable.color());
         if (translatable.bold()) {
             component = component.withStyle(ChatFormatting.BOLD);
         }

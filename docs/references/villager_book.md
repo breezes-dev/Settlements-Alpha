@@ -234,9 +234,9 @@ items gets no cell, and so does a need with several choices, because its cell wo
 The Pets chapter is one spread, always available, and both pages read the pets fact group. The left page also reads
 which of those pets can be found. `PetsPageTreeBuilder` builds the left page: a ruled heading over a row list with a row
 per pet, in the order the pets were bonded, keyed by pet id so the list keeps its place as facts change. A row's well
-holds the pet's portrait. Its label is the pet's custom name, or its kind in secondary ink, its value is the pet's
-health, and its detail is where the pet is. A pet with no position reads as far off, and a pet with no known state shows
-a silhouette of its kind and no health. A last line counts the pets the snapshot left out.
+holds the pet's portrait. Its label is the pet's custom name in the player's language, or its kind in secondary ink, its
+value is the pet's health, and its detail is where the pet is. A pet with no position reads as far off, and a pet with
+no known state shows a silhouette of its kind and no health. A last line counts the pets the snapshot left out.
 
 A portrait draws a stand-in, never the pet: the client doesn't have a pet past its tracking range, and a live one would
 bring its walk, hurt flash, and name tag onto the page. `PetPortrait` makes the stand-in, a client-only entity that is
@@ -364,6 +364,10 @@ it keeps and may keep, from the pet-giving behaviors of the villager's professio
 lists, and the snapshot counts the pets past the bound. `VillagerPetsSnapshotPublisher` checks on an interval, sends
 only a snapshot that differs from the last one sent, and stops the session's Pets packets until it closes if building or
 sending throws.
+
+A pet's name is sent with its translation key, here and in the Day facts that name whom an action was for, and the
+client translates it. A dedicated server has only the English text, so translating a name there would show every player
+the English one.
 
 ## Common changes
 

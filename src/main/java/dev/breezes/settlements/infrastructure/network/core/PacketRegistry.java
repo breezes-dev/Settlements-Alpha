@@ -39,7 +39,7 @@ public class PacketRegistry {
      * Wire-format compatibility version for Settlements payloads, synced attachments, and synced entity data.
      * Shared payload channels require matching values on the client and server.
      */
-    private static final String NETWORK_VERSION = "28";
+    private static final String NETWORK_VERSION = "30";
 
     public static void bindPacketHandlers(@Nonnull RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(NETWORK_VERSION).optional();

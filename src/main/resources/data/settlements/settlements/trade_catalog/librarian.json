@@ -46,6 +46,17 @@
       }
     },
     {
+      "id": "buy_string",
+      "match": {
+        "item": "minecraft:string"
+      },
+      "restock": {
+        "below": 8,
+        "buyPricePerUnit": 2,
+        "priority": 40
+      }
+    },
+    {
       "id": "paper",
       "match": {
         "item": "minecraft:paper"
@@ -101,13 +112,13 @@
         "item": "minecraft:name_tag"
       },
       "offer": {
-        "above": 1,
+        "above": 0,
         "basePrice": 12,
         "priceJitter": 2,
         "bundleSize": 1
       },
       "dump": {
-        "above": 8
+        "above": 4
       }
     },
     {

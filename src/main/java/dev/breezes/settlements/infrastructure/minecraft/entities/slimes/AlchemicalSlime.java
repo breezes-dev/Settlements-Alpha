@@ -627,6 +627,11 @@ public class AlchemicalSlime extends TamableAnimal implements Pettable, Villager
         return this.petReaction.getSound();
     }
 
+    @Override
+    public SoundEvent getAnnoyedSound() {
+        return SoundEvents.PUFFER_FISH_BLOW_OUT;
+    }
+
     /**
      * Returns the client-side petting scale for this frame, or {@link PetSquish#IDENTITY} outside the reaction window.
      *

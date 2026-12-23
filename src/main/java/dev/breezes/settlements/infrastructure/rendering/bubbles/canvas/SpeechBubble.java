@@ -6,23 +6,23 @@ import javax.annotation.Nonnull;
 
 public interface SpeechBubble {
 
-    void render(@Nonnull RenderParameter parameter);
-
-    void tick(double deltaTick);
+    /**
+     * Draws the bubble facing the camera, above the entity.
+     *
+     * @param raisedBy how far to raise the bubble from its usual place, in blocks along the camera's up axis
+     */
+    void render(@Nonnull RenderParameter parameter, double raisedBy);
 
     /**
-     * Check if the bubble is expired
+     * Returns the height of the bubble's highest point, in blocks from the anchor shared by all bubbles of an entity,
+     * for a bubble raised by 0.
      */
-    boolean isExpired();
+    double getTop();
 
     /**
-     * Set the bubble to be expired
+     * Returns the height of the bubble's lowest point, in blocks from the anchor shared by all bubbles of an entity, for
+     * a bubble raised by 0. Negative below the anchor.
      */
-    void setExpired();
-
-    /**
-     * Reset the bubble's lifetime
-     */
-    void reset();
+    double getBottom();
 
 }

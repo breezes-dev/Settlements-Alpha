@@ -9,8 +9,10 @@ import dev.breezes.settlements.domain.ai.execution.ExecutionOrigin;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
 import dev.breezes.settlements.domain.ai.planning.invocation.BehaviorInvocation;
 import dev.breezes.settlements.domain.ai.situational.SituationalTier;
+import dev.breezes.settlements.domain.common.TranslatableName;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.CivilDateTime;
+import dev.breezes.settlements.infrastructure.minecraft.text.TranslatableNameComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.LivingEntity;
@@ -205,14 +207,14 @@ public sealed interface ForegroundActionProposal {
         }
 
         @Nullable
-        private static String nameShownFor(LivingEntity target) {
+        private static TranslatableName nameShownFor(LivingEntity target) {
             Component customName = target.getCustomName();
             if (customName != null) {
-                return customName.getString();
+                return TranslatableNameComponents.nameOf(customName);
             }
             // Usernames need no translation, and leaving a mob unnamed preserves localization by entity type
             if (target instanceof Player player) {
-                return player.getGameProfile().getName();
+                return TranslatableName.untranslated(player.getGameProfile().getName());
             }
 
             return null;

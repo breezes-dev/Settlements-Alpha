@@ -82,8 +82,8 @@ public class BubbleTextElement implements BubbleInnerElement {
     }
 
     @Override
-    public void adjustPoseStack(@Nonnull RenderParameter parameter, @Nonnull PoseStack poseStack) {
-        poseStack.translate(0.0D, (0.1F * this.getLines().size() * this.scale), 0.0D);
+    public float getLift() {
+        return 0.1F * this.getLines().size() * this.scale;
     }
 
     @Override

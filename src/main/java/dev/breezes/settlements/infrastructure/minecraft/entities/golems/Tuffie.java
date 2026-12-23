@@ -671,6 +671,11 @@ public class Tuffie extends TamableAnimal implements Pettable, VillagerPet {
         return this.petReaction.getSound();
     }
 
+    @Override
+    public SoundEvent getAnnoyedSound() {
+        return SoundEvents.GRINDSTONE_USE;
+    }
+
     /**
      * The client-side petting scale for this frame, or {@link PetSquish#IDENTITY} outside the reaction window.
      *

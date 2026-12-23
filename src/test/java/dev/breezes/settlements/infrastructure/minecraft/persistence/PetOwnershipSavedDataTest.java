@@ -1,5 +1,6 @@
 package dev.breezes.settlements.infrastructure.minecraft.persistence;
 
+import dev.breezes.settlements.domain.common.TranslatableName;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -55,15 +56,47 @@ class PetOwnershipSavedDataTest {
     @Test
     void unnamedPetState_survivesASaveAndLoad() {
         // Arrange
+        PetState unnamed = stateBuilder().customName(null).build();
         PetOwnershipSavedData record = new PetOwnershipSavedData();
         record.bond(FIRST_PET_ID, OWNER_ID, PET_TYPE);
-        record.saveState(FIRST_PET_ID, state(null));
+        record.saveState(FIRST_PET_ID, unnamed);
 
         // Act
         PetOwnershipSavedData loaded = reload(record);
 
         // Assert
-        assertEquals(state(null), loaded.savedStateOf(FIRST_PET_ID));
+        assertEquals(unnamed, loaded.savedStateOf(FIRST_PET_ID));
+    }
+
+    @Test
+    void translatedPetName_survivesASaveAndLoad() {
+        // Arrange
+        PetState translated = stateBuilder().customName(translatedName()).build();
+        PetOwnershipSavedData record = new PetOwnershipSavedData();
+        record.bond(FIRST_PET_ID, OWNER_ID, PET_TYPE);
+        record.saveState(FIRST_PET_ID, translated);
+
+        // Act
+        PetOwnershipSavedData loaded = reload(record);
+
+        // Assert
+        assertEquals(translated, loaded.savedStateOf(FIRST_PET_ID));
+    }
+
+    @Test
+    void load_keepsTheNameAsWritten_whenItWasSavedWithoutATranslationKey() {
+        // Arrange
+        PetOwnershipSavedData record = new PetOwnershipSavedData();
+        record.bond(FIRST_PET_ID, OWNER_ID, PET_TYPE);
+        record.saveState(FIRST_PET_ID, stateBuilder().customName(translatedName()).build());
+        CompoundTag file = record.save(new CompoundTag(), REGISTRIES);
+        stateTagOf(file).remove("name_translation_key");
+
+        // Act
+        PetOwnershipSavedData loaded = PetOwnershipSavedData.load(file, REGISTRIES);
+
+        // Assert
+        assertEquals(state("Biscuit"), loaded.savedStateOf(FIRST_PET_ID));
     }
 
     @Test
@@ -138,7 +171,7 @@ class PetOwnershipSavedDataTest {
     void load_keepsTheBondAndDropsTheState_whenTheNameIsTooLong() {
         // Arrange
         CompoundTag file = fileWithOneState();
-        stateTagOf(file).putString("name", "a".repeat(PetState.MAX_CUSTOM_NAME_LENGTH + 1));
+        stateTagOf(file).putString("name", "a".repeat(TranslatableName.MAX_LENGTH + 1));
 
         // Act
         PetOwnershipSavedData loaded = PetOwnershipSavedData.load(file, REGISTRIES);
@@ -252,13 +285,111 @@ class PetOwnershipSavedDataTest {
         assertFalse(record.isDirty());
     }
 
-    @Test
-    void petState_refusesANameOverTheLimit() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void namingDecision_survivesASaveAndLoad(boolean ownerWantsToName) {
         // Arrange
-        String overlongName = "a".repeat(PetState.MAX_CUSTOM_NAME_LENGTH + 1);
+        PetOwnershipSavedData record = new PetOwnershipSavedData();
+        record.bond(FIRST_PET_ID, OWNER_ID, PET_TYPE);
+        record.saveNamingDecision(FIRST_PET_ID, ownerWantsToName);
 
-        // Act and Assert
-        assertThrows(IllegalArgumentException.class, () -> state(overlongName));
+        // Act
+        PetOwnershipSavedData loaded = reload(record);
+
+        // Assert
+        assertEquals(ownerWantsToName, loaded.namingDecisionOf(FIRST_PET_ID));
+    }
+
+    @Test
+    void load_leavesTheOwnerUndecided_whenTheFileHoldsNoNamingDecision() {
+        // Arrange
+        PetOwnershipSavedData record = new PetOwnershipSavedData();
+        record.bond(FIRST_PET_ID, OWNER_ID, PET_TYPE);
+
+        // Act
+        PetOwnershipSavedData loaded = reload(record);
+
+        // Assert
+        assertNull(loaded.namingDecisionOf(FIRST_PET_ID));
+    }
+
+    @Test
+    void release_dropsTheNamingDecisionWithTheBond() {
+        // Arrange
+        PetOwnershipSavedData record = new PetOwnershipSavedData();
+        record.bond(FIRST_PET_ID, OWNER_ID, PET_TYPE);
+        record.saveNamingDecision(FIRST_PET_ID, false);
+
+        // Act
+        record.release(FIRST_PET_ID);
+
+        // Assert
+        assertNull(record.namingDecisionOf(FIRST_PET_ID));
+    }
+
+    @Test
+    void releaseAllOf_dropsOnlyTheOwnersNamingDecisions() {
+        // Arrange
+        PetOwnershipSavedData record = new PetOwnershipSavedData();
+        record.bond(FIRST_PET_ID, OWNER_ID, PET_TYPE);
+        record.bond(SECOND_PET_ID, OTHER_OWNER_ID, PET_TYPE);
+        record.saveNamingDecision(FIRST_PET_ID, true);
+        record.saveNamingDecision(SECOND_PET_ID, true);
+
+        // Act
+        record.releaseAllOf(OWNER_ID);
+
+        // Assert
+        assertNull(record.namingDecisionOf(FIRST_PET_ID));
+        assertEquals(true, record.namingDecisionOf(SECOND_PET_ID));
+    }
+
+    @Test
+    void bond_dropsTheNamingDecision_onlyWhenTheOwnerChanges() {
+        // Arrange
+        PetOwnershipSavedData record = new PetOwnershipSavedData();
+        record.bond(FIRST_PET_ID, OWNER_ID, PET_TYPE);
+        record.saveNamingDecision(FIRST_PET_ID, false);
+
+        // Act
+        record.bond(FIRST_PET_ID, OWNER_ID, PET_TYPE);
+        Boolean decisionUnderTheSameOwner = record.namingDecisionOf(FIRST_PET_ID);
+        record.bond(FIRST_PET_ID, OTHER_OWNER_ID, PET_TYPE);
+
+        // Assert
+        assertEquals(false, decisionUnderTheSameOwner);
+        assertNull(record.namingDecisionOf(FIRST_PET_ID));
+    }
+
+    @Test
+    void saveNamingDecision_ignoresAPetWithoutABond() {
+        // Arrange
+        PetOwnershipSavedData record = new PetOwnershipSavedData();
+
+        // Act
+        record.saveNamingDecision(FIRST_PET_ID, true);
+
+        // Assert
+        assertNull(record.namingDecisionOf(FIRST_PET_ID));
+        assertFalse(record.isDirty());
+    }
+
+    @Test
+    void saveNamingDecision_marksTheRecordForSaving_onlyWhenTheDecisionChanges() {
+        // Arrange
+        PetOwnershipSavedData record = new PetOwnershipSavedData();
+        record.bond(FIRST_PET_ID, OWNER_ID, PET_TYPE);
+        record.setDirty(false);
+
+        // Act
+        record.saveNamingDecision(FIRST_PET_ID, false);
+        boolean dirtyAfterNewDecision = record.isDirty();
+        record.setDirty(false);
+        record.saveNamingDecision(FIRST_PET_ID, false);
+
+        // Assert
+        assertTrue(dirtyAfterNewDecision);
+        assertFalse(record.isDirty());
     }
 
     @Test
@@ -300,7 +431,7 @@ class PetOwnershipSavedDataTest {
             PetOwnershipSavedData loaded = PetOwnershipSavedData.load(file, REGISTRIES);
 
             // Assert: a pet that loses its whole state to a bad display tag turns into a nameless silhouette
-            assertEquals(stateBuilder().customName("Biscuit").displayTag(null).build(),
+            assertEquals(stateBuilder().customName(TranslatableName.untranslated("Biscuit")).displayTag(null).build(),
                     loaded.savedStateOf(FIRST_PET_ID));
         }
     }
@@ -312,7 +443,14 @@ class PetOwnershipSavedDataTest {
     }
 
     private static PetState state(String customName) {
-        return stateBuilder().customName(customName).build();
+        return stateBuilder().customName(TranslatableName.untranslated(customName)).build();
+    }
+
+    private static TranslatableName translatedName() {
+        return TranslatableName.builder()
+                .text("Biscuit")
+                .translationKey("test.name.biscuit")
+                .build();
     }
 
     private static PetState.PetStateBuilder stateBuilder() {

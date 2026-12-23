@@ -9,6 +9,7 @@ import dev.breezes.settlements.domain.ai.execution.ExecutionOrigin;
 import dev.breezes.settlements.domain.ai.execution.ExecutionOutcome;
 import dev.breezes.settlements.domain.ai.execution.VillagerDayRecord;
 import dev.breezes.settlements.domain.ai.situational.SituationalTier;
+import dev.breezes.settlements.domain.common.TranslatableName;
 import dev.breezes.settlements.domain.world.CivilDateTime;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
@@ -198,11 +199,11 @@ class VillagerDaySnapshotBuilderRecordTest {
         String overlongName = "n".repeat(VillagerDayLimits.MAX_RECIPIENT_NAME_CODE_POINTS + 50);
         EndedAction toAVillager = endedActionFor(ActionRecipient.builder()
                 .entityTypeId("minecraft:villager")
-                .name(overlongName)
+                .name(TranslatableName.untranslated(overlongName))
                 .build());
         EndedAction toAnUnrepresentableType = endedActionFor(ActionRecipient.builder()
                 .entityTypeId("t".repeat(VillagerDayLimits.MAX_KEY_LENGTH + 1))
-                .name("Bram")
+                .name(TranslatableName.untranslated("Bram"))
                 .build());
         record.recordEndedAction(toAVillager);
         record.recordEndedAction(toAnUnrepresentableType);
@@ -213,7 +214,7 @@ class VillagerDaySnapshotBuilderRecordTest {
         // Assert
         List<VillagerDayDeed> deeds = deedsOf(snapshot);
         assertEquals("n".repeat(VillagerDayLimits.MAX_RECIPIENT_NAME_CODE_POINTS - 1) + "…",
-                deeds.get(0).recipient().name());
+                deeds.get(0).recipient().name().text());
         assertNull(deeds.get(1).recipient());
     }
 

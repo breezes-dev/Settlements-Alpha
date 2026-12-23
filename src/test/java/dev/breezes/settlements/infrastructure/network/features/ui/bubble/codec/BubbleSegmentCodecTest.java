@@ -2,6 +2,7 @@ package dev.breezes.settlements.infrastructure.network.features.ui.bubble.codec;
 
 import dev.breezes.settlements.application.ui.bubble.BubbleSegment;
 import dev.breezes.settlements.application.ui.bubble.SpriteRef;
+import dev.breezes.settlements.domain.common.TranslatableName;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import io.netty.buffer.Unpooled;
 import net.minecraft.ChatFormatting;
@@ -30,7 +31,17 @@ class BubbleSegmentCodecTest {
                         .build(),
                 BubbleSegment.Translatable.builder()
                         .key("dialogue.settlements.generic.idle.1")
-                        .args(List.of("arg"))
+                        .args(List.of(TranslatableName.untranslated("arg")))
+                        .color(ChatFormatting.BLACK)
+                        .bold(false)
+                        .scale(0.85F)
+                        .build(),
+                BubbleSegment.Translatable.builder()
+                        .key("test.guess")
+                        .args(List.of(TranslatableName.builder()
+                                .text("Biscuit")
+                                .translationKey("test.name.biscuit")
+                                .build()))
                         .color(ChatFormatting.BLACK)
                         .bold(false)
                         .scale(0.85F)

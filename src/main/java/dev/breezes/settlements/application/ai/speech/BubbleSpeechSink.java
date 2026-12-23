@@ -7,6 +7,7 @@ import dev.breezes.settlements.application.ui.bubble.BubbleMessage;
 import dev.breezes.settlements.application.ui.bubble.BubbleSegment;
 import dev.breezes.settlements.application.ui.bubble.VillagerBubbleService;
 import dev.breezes.settlements.di.ServerScope;
+import dev.breezes.settlements.domain.common.TranslatableName;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import jakarta.inject.Inject;
 import lombok.AccessLevel;
@@ -45,7 +46,7 @@ public final class BubbleSpeechSink implements VillagerSpeechSink {
                     .build();
             case DialogueLine.Translatable translatable -> BubbleSegment.Translatable.builder()
                     .key(translatable.key())
-                    .args(translatable.args())
+                    .args(translatable.args().stream().map(TranslatableName::untranslated).toList())
                     .color(ChatFormatting.BLACK)
                     .bold(false)
                     .scale(0.85F)

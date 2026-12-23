@@ -87,6 +87,20 @@ An empty pool leaves unnamed villagers with their vanilla display names. Assignm
 name synchronization after valid pool content returns. Directory lookups with neither a stored name nor an available
 pool use the UUID string as the fallback identity.
 
+### Pet name pools
+
+The names villagers give their pets come from the files under `names/pets`, which
+[PetNamePoolDataManager][pet-name-pools] reads through its [file codec][pet-name-codec]. The [wolf's file][wolf-names]
+shows the format. A file lists the kinds of pet it serves by entity type id, so one file can serve several kinds, and a
+pack adds or replaces files as it does for villager names. Everyday and rare names are separate lists, so a pack that
+adds many everyday names doesn't make the rare ones any rarer.
+
+A name is either plain text, which every player reads as written, or a translation key with a fallback, which each
+player reads in their own language. A name shipped with the mod uses a key. `ShippedPetNamesTest` checks that the key is
+in the language files and that the fallback matches the English text.
+
+A reload affects only pets named afterward. A pet that already has a name keeps it.
+
 ---
 
 ## The base-class stack
@@ -491,3 +505,7 @@ single JSON directory. See [generation → NBT Templates](generation/datapack_ex
   registry port the same object.
 - **Resolving codecs are server-only and untestable via `reload()`** — decode to `ResourceLocation` + resolve
   lazily unless you specifically want load-time fail-fast.
+
+[pet-name-pools]: ../../src/main/java/dev/breezes/settlements/infrastructure/minecraft/data/naming/PetNamePoolDataManager.java
+[pet-name-codec]: ../../src/main/java/dev/breezes/settlements/domain/animal/naming/PetNameFileCodec.java
+[wolf-names]: ../../src/main/resources/data/settlements/settlements/names/pets/wolf.json

@@ -3,6 +3,8 @@ package dev.breezes.settlements.presentation.ui.book.pets;
 import dev.breezes.settlements.application.ui.book.pets.VillagerListedPet;
 import dev.breezes.settlements.application.ui.book.pets.VillagerListedPetState;
 import dev.breezes.settlements.application.ui.book.pets.VillagerPetsSnapshot;
+import dev.breezes.settlements.domain.common.TranslatableName;
+import dev.breezes.settlements.infrastructure.minecraft.text.TranslatableNameComponents;
 import dev.breezes.settlements.presentation.ui.book.NodeTreePage;
 import dev.breezes.settlements.presentation.ui.book.VillagerBookFacts;
 import dev.breezes.settlements.presentation.ui.book.VillagerFindablePets;
@@ -142,11 +144,11 @@ public final class PetsPageTreeBuilder implements NodeTreePage.TreeBuilder {
 
     private PageNode createPetRow(VillagerListedPet pet, boolean findable) {
         VillagerListedPetState state = pet.state();
-        String customName = state == null ? null : state.customName();
+        TranslatableName customName = state == null ? null : state.customName();
         Component kindName = petKindName(pet.petTypeId());
         Component label = kindName;
         if (customName != null) {
-            label = Component.literal(customName);
+            label = TranslatableNameComponents.componentOf(customName);
         } else if (pet.petTypeId().equals(ALCHEMICAL_SLIME_ID)) {
             // The kind's full name is too wide to share its line with the health
             label = Component.translatable(KEY_PREFIX + "short_kind.alchemical_slime");

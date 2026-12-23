@@ -1,0 +1,37 @@
+{
+  "pets": [
+    "settlements:settlements_wolf"
+  ],
+  "names": [
+    {
+      "translate": "pet_name.settlements.biscuit",
+      "fallback": "Biscuit"
+    },
+    {
+      "translate": "pet_name.settlements.turnip",
+      "fallback": "Turnip"
+    },
+    {
+      "translate": "pet_name.settlements.snowball",
+      "fallback": "Snowball"
+    },
+    {
+      "translate": "pet_name.settlements.goldie",
+      "fallback": "Goldie"
+    }
+  ],
+  "rare_names": [
+    {
+      "translate": "pet_name.settlements.sir_reginald_fluffington",
+      "fallback": "Sir Reginald Fluffington the 3rd"
+    },
+    {
+      "translate": "pet_name.settlements.definitely_not_a_wolf",
+      "fallback": "Definitely Not a Wolf"
+    },
+    {
+      "translate": "pet_name.settlements.count_wagsworth",
+      "fallback": "Count Wagsworth the 2nd"
+    }
+  ]
+}

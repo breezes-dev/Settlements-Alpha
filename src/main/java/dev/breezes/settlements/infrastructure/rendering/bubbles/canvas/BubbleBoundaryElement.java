@@ -38,21 +38,50 @@ public class BubbleBoundaryElement {
                     .setOverlayState(RenderStateShard.OVERLAY)
                     .createCompositeState(false));
 
+    private static final float BLOCKS_PER_PIXEL = 0.025F;
+    private static final int EDGE_SIZE = 6;
+    // The tail starts inside the bottom edge, so only the rest of it hangs below the bubble
+    private static final int TAIL_HEIGHT = 5;
+    private static final int TAIL_OVERLAP = 2;
+
     private final BubbleInnerElement innerElement;
 
     @Builder.Default
     private final float opacity = 0.8F;
 
-    public void render(@Nonnull RenderParameter parameter) {
+    /**
+     * Returns the top edge's height above the bubble's anchor, in blocks, for a bubble raised by 0.
+     */
+    public double getTop() {
+        return this.innerElement.getLift() + this.getHalfHeight();
+    }
+
+    /**
+     * Returns the height of the tail's tip above the bubble's anchor, in blocks, for a bubble raised by 0. Negative
+     * when the tip is below the anchor.
+     */
+    public double getBottom() {
+        return this.innerElement.getLift() - this.getHalfHeight() - (TAIL_HEIGHT - TAIL_OVERLAP) * BLOCKS_PER_PIXEL;
+    }
+
+    private float getHalfHeight() {
+        return (this.innerElement.getBoundingBox().getHeight() / 2.0F + EDGE_SIZE) * BLOCKS_PER_PIXEL;
+    }
+
+    /**
+     * @param raisedBy how far to raise the bubble from its anchor above the entity, in blocks along the camera's up axis
+     */
+    public void render(@Nonnull RenderParameter parameter, double raisedBy) {
         PoseStack poseStack = parameter.getPoseStack();
         poseStack.pushPose();
         Matrix4f pose = poseStack.last().pose();
 
         Entity entity = parameter.getEntity();
         poseStack.translate(0.0D, entity.getDimensions(entity.getPose()).height() + (0.5 + this.getNameOffset(parameter)), 0D);
-        this.innerElement.adjustPoseStack(parameter, poseStack);
         poseStack.mulPose(parameter.getRenderDispatcher().cameraOrientation());
-        poseStack.scale(0.025F, -0.025F, 0.025F);
+        // Raised after turning to the camera, so that stacked bubbles stay apart when seen from above or below
+        poseStack.translate(0.0D, this.innerElement.getLift() + raisedBy, 0.0D);
+        poseStack.scale(BLOCKS_PER_PIXEL, -BLOCKS_PER_PIXEL, BLOCKS_PER_PIXEL);
 
         this.innerElement.preRender(parameter);
 
@@ -72,11 +101,10 @@ public class BubbleBoundaryElement {
         int light = parameter.getPackedLight();
 
         int imageSize = 32;
-        int edgeSize = 6;
 
         BubbleBoundingBox boundingBox = this.innerElement.getBoundingBox();
-        float fullWidth = boundingBox.getWidth() + edgeSize * 2;
-        float fullHeight = boundingBox.getHeight() + edgeSize * 2;
+        float fullWidth = boundingBox.getWidth() + EDGE_SIZE * 2;
+        float fullHeight = boundingBox.getHeight() + EDGE_SIZE * 2;
 
         float xStart = -fullWidth / 2F;
         float yStart = -fullHeight / 2F;
@@ -84,28 +112,27 @@ public class BubbleBoundaryElement {
         // Render Top left corner of bubble
         drawTexture(pose, buffer, xStart, yStart, BubbleRenderLayer.BACKGROUND_NORMAL, 0, 0, 6, 6, 6, 6, imageSize, imageSize, light);
         // Render Top right corner of bubble
-        drawTexture(pose, buffer, xStart + fullWidth - edgeSize, yStart, BubbleRenderLayer.BACKGROUND_NORMAL, 9, 0, 6, 6, 6, 6, imageSize, imageSize, light);
+        drawTexture(pose, buffer, xStart + fullWidth - EDGE_SIZE, yStart, BubbleRenderLayer.BACKGROUND_NORMAL, 9, 0, 6, 6, 6, 6, imageSize, imageSize, light);
         // Render Bottom left corner of bubble
-        drawTexture(pose, buffer, xStart, yStart + fullHeight - edgeSize, BubbleRenderLayer.BACKGROUND_NORMAL, 0, 9, 6, 6, 6, 6, imageSize, imageSize, light);
+        drawTexture(pose, buffer, xStart, yStart + fullHeight - EDGE_SIZE, BubbleRenderLayer.BACKGROUND_NORMAL, 0, 9, 6, 6, 6, 6, imageSize, imageSize, light);
         // Render Bottom right corner of bubble
-        drawTexture(pose, buffer, xStart + fullWidth - edgeSize, yStart + fullHeight - edgeSize, BubbleRenderLayer.BACKGROUND_NORMAL, 9, 9, 6, 6, 6, 6, imageSize, imageSize, light);
+        drawTexture(pose, buffer, xStart + fullWidth - EDGE_SIZE, yStart + fullHeight - EDGE_SIZE, BubbleRenderLayer.BACKGROUND_NORMAL, 9, 9, 6, 6, 6, 6, imageSize, imageSize, light);
 
         // Render the top center of the bubble
-        drawTexture(pose, buffer, xStart + edgeSize, yStart, BubbleRenderLayer.BACKGROUND_NORMAL, 7, 0, 1, 6, boundingBox.getWidth(), 6, imageSize, imageSize, light);
+        drawTexture(pose, buffer, xStart + EDGE_SIZE, yStart, BubbleRenderLayer.BACKGROUND_NORMAL, 7, 0, 1, 6, boundingBox.getWidth(), 6, imageSize, imageSize, light);
         // Render the left middle of the bubble
-        drawTexture(pose, buffer, xStart, yStart + edgeSize, BubbleRenderLayer.BACKGROUND_NORMAL, 0, 7, 6, 1, 6, boundingBox.getHeight(), imageSize, imageSize, light);
+        drawTexture(pose, buffer, xStart, yStart + EDGE_SIZE, BubbleRenderLayer.BACKGROUND_NORMAL, 0, 7, 6, 1, 6, boundingBox.getHeight(), imageSize, imageSize, light);
         // Render the right middle of the bubble
-        drawTexture(pose, buffer, xStart + fullWidth - edgeSize, yStart + edgeSize, BubbleRenderLayer.BACKGROUND_NORMAL, 9, 7, 6, 1, 6, boundingBox.getHeight(), imageSize, imageSize, light);
+        drawTexture(pose, buffer, xStart + fullWidth - EDGE_SIZE, yStart + EDGE_SIZE, BubbleRenderLayer.BACKGROUND_NORMAL, 9, 7, 6, 1, 6, boundingBox.getHeight(), imageSize, imageSize, light);
         // Render the bottom center of the bubble
-        drawTexture(pose, buffer, xStart + edgeSize, yStart + fullHeight - edgeSize, BubbleRenderLayer.BACKGROUND_NORMAL, 7, 9, 1, 6, boundingBox.getWidth(), 6, imageSize, imageSize, light);
+        drawTexture(pose, buffer, xStart + EDGE_SIZE, yStart + fullHeight - EDGE_SIZE, BubbleRenderLayer.BACKGROUND_NORMAL, 7, 9, 1, 6, boundingBox.getWidth(), 6, imageSize, imageSize, light);
 
         // Render the center of the bubble
-        drawTexture(pose, buffer, xStart + edgeSize, yStart + edgeSize, BubbleRenderLayer.BACKGROUND_NORMAL, 7, 7, 1, 1, boundingBox.getWidth(), boundingBox.getHeight(), imageSize, imageSize, light);
+        drawTexture(pose, buffer, xStart + EDGE_SIZE, yStart + EDGE_SIZE, BubbleRenderLayer.BACKGROUND_NORMAL, 7, 7, 1, 1, boundingBox.getWidth(), boundingBox.getHeight(), imageSize, imageSize, light);
 
         // Render the tail of the bubble based on the above uv positions offset using the poseStack
         int tailTextureSize = 6;
-        float tailPixelOffset = -2.0F;
-        drawTexture(pose, buffer, xStart + fullWidth / 2F - tailTextureSize / 2F, yStart + fullHeight + tailPixelOffset, BubbleRenderLayer.BACKGROUND_HIGH, 0, 16, 6, 5, 5, 5, imageSize, imageSize, light);
+        drawTexture(pose, buffer, xStart + fullWidth / 2F - tailTextureSize / 2F, yStart + fullHeight - TAIL_OVERLAP, BubbleRenderLayer.BACKGROUND_HIGH, 0, 16, 6, 5, 5, TAIL_HEIGHT, imageSize, imageSize, light);
 
         if (parameter.getBuffer() instanceof MultiBufferSource.BufferSource source) {
             source.endBatch(BUBBLE);

@@ -4,24 +4,74 @@
     {
       "id": "paper",
       "inputs": [
-        { "match": { "item": "minecraft:sugar_cane" }, "count": 3 }
+        {
+          "match": {
+            "item": "minecraft:sugar_cane"
+          },
+          "count": 3
+        }
       ],
-      "output": { "item": "minecraft:paper", "count": 3 }
+      "output": {
+        "item": "minecraft:paper",
+        "count": 3
+      }
     },
     {
       "id": "book",
       "inputs": [
-        { "match": { "item": "minecraft:paper" }, "count": 3 },
-        { "match": { "item": "minecraft:leather" }, "count": 1 }
+        {
+          "match": {
+            "item": "minecraft:paper"
+          },
+          "count": 3
+        },
+        {
+          "match": {
+            "item": "minecraft:leather"
+          },
+          "count": 1
+        }
       ],
-      "output": { "item": "minecraft:book", "count": 1 }
+      "output": {
+        "item": "minecraft:book",
+        "count": 1
+      }
     },
     {
       "id": "bookshelf",
       "inputs": [
-        { "match": { "item": "minecraft:book" }, "count": 3 }
+        {
+          "match": {
+            "item": "minecraft:book"
+          },
+          "count": 3
+        }
       ],
-      "output": { "item": "minecraft:bookshelf", "count": 1 }
+      "output": {
+        "item": "minecraft:bookshelf",
+        "count": 1
+      }
+    },
+    {
+      "id": "name_tag",
+      "inputs": [
+        {
+          "match": {
+            "item": "minecraft:paper"
+          },
+          "count": 1
+        },
+        {
+          "match": {
+            "item": "minecraft:string"
+          },
+          "count": 1
+        }
+      ],
+      "output": {
+        "item": "minecraft:name_tag",
+        "count": 1
+      }
     }
   ]
 }

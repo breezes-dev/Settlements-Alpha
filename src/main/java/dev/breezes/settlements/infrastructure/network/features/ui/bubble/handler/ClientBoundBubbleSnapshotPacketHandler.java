@@ -18,7 +18,7 @@ public class ClientBoundBubbleSnapshotPacketHandler implements ClientSidePacketH
     public void runOnClient(@Nonnull IPayloadContext context, @Nonnull ClientBoundBubbleSnapshotPacket packet) {
         Level level = context.player().level();
         if (level.getEntity(packet.villagerEntityId()) instanceof BaseVillager villager) {
-            villager.getBubbleManager().applySnapshot(packet.entries(), level.getGameTime());
+            villager.getBubbleManager().applySnapshot(packet.entries());
         }
     }
 

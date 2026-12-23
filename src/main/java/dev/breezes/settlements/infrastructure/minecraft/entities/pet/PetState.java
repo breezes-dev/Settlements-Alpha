@@ -3,6 +3,8 @@ package dev.breezes.settlements.infrastructure.minecraft.entities.pet;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.breezes.settlements.domain.common.TranslatableName;
+import dev.breezes.settlements.infrastructure.minecraft.text.TranslatableNameComponents;
 import lombok.Builder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -20,19 +22,17 @@ import java.util.Optional;
 /**
  * What one pet was like, and where it was, at one moment.
  * <p>
- * The custom name is plain text of at most {@link #MAX_CUSTOM_NAME_LENGTH} characters, or null when the pet has none.
- * The display tag is the one the pet's own class made, within {@link #fitsDisplayTagLimit}, or null when there is none.
- * It must not be changed.
+ * The custom name is null when the pet has none. The display tag is the one the pet's own class made, within
+ * {@link #fitsDisplayTagLimit}, or null when there is none. It must not be changed.
  */
 @Builder
-public record PetState(@Nullable String customName,
+public record PetState(@Nullable TranslatableName customName,
                        float health,
                        float maxHealth,
                        ResourceKey<Level> dimension,
                        BlockPos position,
                        @Nullable CompoundTag displayTag) {
 
-    public static final int MAX_CUSTOM_NAME_LENGTH = 128;
     public static final int MAX_DISPLAY_TAG_BYTES = 1024;
 
     private static final Codec<CompoundTag> DISPLAY_TAG_CODEC = CompoundTag.CODEC.validate(tag ->
@@ -41,8 +41,11 @@ public record PetState(@Nullable String customName,
                     : DataResult.error(() -> "A pet's display tag must be at most " + MAX_DISPLAY_TAG_BYTES + " bytes"));
 
     public static final Codec<PetState> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            Codec.string(0, MAX_CUSTOM_NAME_LENGTH).optionalFieldOf("name")
-                    .forGetter(state -> Optional.ofNullable(state.customName())),
+            Codec.string(0, TranslatableName.MAX_LENGTH).optionalFieldOf("name")
+                    .forGetter(state -> Optional.ofNullable(state.customName()).map(TranslatableName::text)),
+            // Beside the text rather than in place of it, so a state saved without a key still loads
+            Codec.string(1, TranslatableName.MAX_LENGTH).optionalFieldOf("name_translation_key")
+                    .forGetter(state -> Optional.ofNullable(state.customName()).map(TranslatableName::translationKey)),
             Codec.FLOAT.fieldOf("health").forGetter(PetState::health),
             Codec.FLOAT.fieldOf("max_health").forGetter(PetState::maxHealth),
             ResourceKey.codec(Registries.DIMENSION).fieldOf("dimension").forGetter(PetState::dimension),
@@ -50,25 +53,28 @@ public record PetState(@Nullable String customName,
             // Lenient, so a tag that can't be read costs the pet its appearance and not its whole state
             DISPLAY_TAG_CODEC.lenientOptionalFieldOf("display")
                     .forGetter(state -> Optional.ofNullable(state.displayTag()))
-    ).apply(instance, (customName, health, maxHealth, dimension, position, displayTag) -> PetState.builder()
-            .customName(customName.orElse(null))
-            .health(health)
-            .maxHealth(maxHealth)
-            .dimension(dimension)
-            .position(position)
-            .displayTag(displayTag.orElse(null))
-            .build()));
+    ).apply(instance, (nameText, nameTranslationKey, health, maxHealth, dimension, position, displayTag) ->
+            PetState.builder()
+                    .customName(nameText.map(text -> TranslatableName.builder()
+                                    .text(text)
+                                    .translationKey(nameTranslationKey.orElse(null))
+                                    .build())
+                            .orElse(null))
+                    .health(health)
+                    .maxHealth(maxHealth)
+                    .dimension(dimension)
+                    .position(position)
+                    .displayTag(displayTag.orElse(null))
+                    .build()));
 
     public PetState {
-        Validate.isTrue(customName == null || customName.length() <= MAX_CUSTOM_NAME_LENGTH,
-                "customName must be at most %s characters", MAX_CUSTOM_NAME_LENGTH);
         Validate.isTrue(displayTag == null || fitsDisplayTagLimit(displayTag),
                 "displayTag must be at most %s bytes", MAX_DISPLAY_TAG_BYTES);
     }
 
     /**
-     * The pet's state as it is now. A longer custom name is cut to {@link #MAX_CUSTOM_NAME_LENGTH} characters, and a
-     * display tag over the limit is left out.
+     * The pet's state as it is now. A custom name too long for a {@link TranslatableName} is cut, and a display tag
+     * over the limit is left out.
      */
     public static <P extends LivingEntity & VillagerPet> PetState captureFrom(@Nonnull P pet) {
         return captureWithDisplayTag(pet, pet.snapshotDisplayTag());
@@ -90,32 +96,15 @@ public record PetState(@Nullable String customName,
     }
 
     private static PetState captureWithDisplayTag(LivingEntity pet, CompoundTag displayTag) {
+        Component customName = pet.getCustomName();
         return PetState.builder()
-                .customName(plainNameWithinLimit(pet.getCustomName()))
+                .customName(customName == null ? null : TranslatableNameComponents.nameOf(customName))
                 .health(pet.getHealth())
                 .maxHealth(pet.getMaxHealth())
                 .dimension(pet.level().dimension())
                 .position(pet.blockPosition())
                 .displayTag(displayTag.isEmpty() || !fitsDisplayTagLimit(displayTag) ? null : displayTag)
                 .build();
-    }
-
-    @Nullable
-    private static String plainNameWithinLimit(@Nullable Component customName) {
-        if (customName == null) {
-            return null;
-        }
-
-        String plainName = customName.getString();
-        if (plainName.length() <= MAX_CUSTOM_NAME_LENGTH) {
-            return plainName;
-        }
-
-        // Cutting between the two halves of a surrogate pair would leave an unprintable character
-        int end = Character.isHighSurrogate(plainName.charAt(MAX_CUSTOM_NAME_LENGTH - 1))
-                ? MAX_CUSTOM_NAME_LENGTH - 1
-                : MAX_CUSTOM_NAME_LENGTH;
-        return plainName.substring(0, end);
     }
 
 }

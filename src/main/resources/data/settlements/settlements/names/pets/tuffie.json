@@ -1,0 +1,33 @@
+{
+  "pets": [
+    "settlements:tuffie"
+  ],
+  "names": [
+    {
+      "translate": "pet_name.settlements.pebble",
+      "fallback": "Pebble"
+    },
+    {
+      "translate": "pet_name.settlements.dusty",
+      "fallback": "Dusty"
+    },
+    {
+      "translate": "pet_name.settlements.chip",
+      "fallback": "Chip"
+    },
+    {
+      "translate": "pet_name.settlements.nugget",
+      "fallback": "Nugget"
+    }
+  ],
+  "rare_names": [
+    {
+      "translate": "pet_name.settlements.lord_cobblesworth",
+      "fallback": "Lord Archibald Cobblesworth the 4th"
+    },
+    {
+      "translate": "pet_name.settlements.tuff_guy",
+      "fallback": "Tuff Guy"
+    }
+  ]
+}

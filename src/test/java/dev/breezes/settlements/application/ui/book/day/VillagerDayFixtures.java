@@ -10,6 +10,7 @@ import dev.breezes.settlements.domain.ai.planning.AgendaGapFillingMode;
 import dev.breezes.settlements.domain.ai.planning.BackgroundActivity;
 import dev.breezes.settlements.domain.ai.planning.PlanAuthor;
 import dev.breezes.settlements.domain.ai.schedule.PlanDayType;
+import dev.breezes.settlements.domain.common.TranslatableName;
 import dev.breezes.settlements.domain.world.CivilDateTime;
 import dev.breezes.settlements.domain.world.WorldCalendar;
 import lombok.AccessLevel;
@@ -71,7 +72,7 @@ public final class VillagerDayFixtures {
     public static ActionRecipient recipient() {
         return ActionRecipient.builder()
                 .entityTypeId("minecraft:villager")
-                .name("Bram")
+                .name(TranslatableName.untranslated("Bram"))
                 .build();
     }
 
@@ -289,7 +290,10 @@ public final class VillagerDayFixtures {
     private static ActionRecipient recipientAtCap() {
         return ActionRecipient.builder()
                 .entityTypeId(longestKey())
-                .name(String.valueOf(THREE_BYTE_CHAR).repeat(VillagerDayLimits.MAX_RECIPIENT_NAME_LENGTH))
+                .name(TranslatableName.builder()
+                        .text(String.valueOf(THREE_BYTE_CHAR).repeat(VillagerDayLimits.MAX_RECIPIENT_NAME_LENGTH))
+                        .translationKey(String.valueOf(THREE_BYTE_CHAR).repeat(TranslatableName.MAX_LENGTH))
+                        .build())
                 .build();
     }
 

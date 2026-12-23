@@ -30,11 +30,9 @@ public record SettlementSummary(String name, @Nullable Fading fading) {
     /**
      * Returns the summary of the settlement as stored.
      *
-     * @param fadingDuration   the fading time after which a settlement disbands, or null when decay is disabled
-     * @param minimumResidents the fewest living members a healthy settlement has
+     * @param fadingDuration the fading time after which a settlement disbands, or null when decay is disabled
      */
-    public static SettlementSummary of(@Nonnull Settlement settlement, @Nullable ClockTicks fadingDuration,
-                                       int minimumResidents) {
+    public static SettlementSummary of(@Nonnull Settlement settlement, @Nullable ClockTicks fadingDuration) {
         SettlementFading fading = settlement.fading();
         // A settlement left fading when decay was disabled never disbands, so it is not shown as falling into ruin
         if (fading == null || fadingDuration == null) {
@@ -46,22 +44,20 @@ public record SettlementSummary(String name, @Nullable Fading fading) {
         long ticksLeft = Math.max(0L, fadingDuration.getTicks() - fading.elapsed().getTicks());
         int daysLeft = Math.toIntExact(Math.ceilDiv(ticksLeft, TimeOfDay.TICKS_PER_DAY));
         return new SettlementSummary(settlement.name(),
-                new Fading(daysLeft, settlement.roster().entries().size(), minimumResidents));
+                new Fading(daysLeft, settlement.roster().entries().size()));
     }
 
     /**
      * How a fading settlement stands.
      *
-     * @param daysLeft         the whole loaded days it has left before it disbands, rounded up
-     * @param livingMembers    the members its roster lists
-     * @param minimumResidents the fewest living members a healthy settlement has
+     * @param daysLeft      loaded days until disbanding, rounded up and clamped to zero if overdue
+     * @param livingMembers the number of members on the roster
      */
-    public record Fading(int daysLeft, int livingMembers, int minimumResidents) {
+    public record Fading(int daysLeft, int livingMembers) {
 
         public static final StreamCodec<ByteBuf, Fading> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_INT, Fading::daysLeft,
                 ByteBufCodecs.VAR_INT, Fading::livingMembers,
-                ByteBufCodecs.VAR_INT, Fading::minimumResidents,
                 Fading::new);
 
     }

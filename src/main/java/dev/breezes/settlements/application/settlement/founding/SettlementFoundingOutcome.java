@@ -114,6 +114,12 @@ public sealed interface SettlementFoundingOutcome {
         CLAIMED,
 
         /**
+         * The count could miss a founder. A chunk in founder range or its entities have yet to load, or an unassigned
+         * adult there has no meeting point and cannot take one because entities at its position do not tick.
+         */
+        AREA_NOT_READY,
+
+        /**
          * Fewer unassigned villagers gather at the bell than the founding requires.
          */
         TOO_FEW_FOUNDERS,

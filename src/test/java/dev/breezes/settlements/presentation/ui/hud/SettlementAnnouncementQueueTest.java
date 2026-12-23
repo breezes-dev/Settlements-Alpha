@@ -456,7 +456,7 @@ class SettlementAnnouncementQueueTest {
                 .dimension(dimension)
                 .settlementId(settlementId)
                 .name("Filler")
-                .status(announcementType == SettlementAnnouncementType.DISCOVERY ? new SettlementSummary.Fading(3, 1, 2) : null)
+                .status(announcementType == SettlementAnnouncementType.DISCOVERY ? new SettlementSummary.Fading(3, 1) : null)
                 .previousName(announcementType == SettlementAnnouncementType.RENAMED ? "Former filler" : null)
                 .build();
     }

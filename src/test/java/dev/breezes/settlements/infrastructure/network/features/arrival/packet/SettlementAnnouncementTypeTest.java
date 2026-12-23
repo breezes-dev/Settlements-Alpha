@@ -8,34 +8,21 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class SettlementAnnouncementTypeTest {
 
     @Test
-    void ofEntry_isFounded_whenTheSettlementWasFoundedAroundThePlayer() {
+    void ofEntry_isDiscovery_forASettlementNotDiscoveredBefore() {
         // Act
-        SettlementAnnouncementType moment = SettlementAnnouncementType.ofEntry(SettlementRegionCause.FOUNDED, false);
-
-        // Assert: a founding is its own title, never also the settlement's discovery
-        assertEquals(SettlementAnnouncementType.FOUNDED, moment);
-    }
-
-    @Test
-    void ofEntry_isDiscovery_forTheFirstEntry_whetherThePlayerMovedOrARecordAppearedAround() {
-        // Act
-        SettlementAnnouncementType walkedIn = SettlementAnnouncementType.ofEntry(SettlementRegionCause.MOVED, false);
-        SettlementAnnouncementType recordedAround = SettlementAnnouncementType.ofEntry(SettlementRegionCause.RECORDED, false);
+        SettlementAnnouncementType moment = SettlementAnnouncementType.ofEntry(false);
 
         // Assert
-        assertEquals(SettlementAnnouncementType.DISCOVERY, walkedIn);
-        assertEquals(SettlementAnnouncementType.DISCOVERY, recordedAround);
+        assertEquals(SettlementAnnouncementType.DISCOVERY, moment);
     }
 
     @Test
     void ofEntry_isEntry_forASettlementDiscoveredBefore() {
         // Act
-        SettlementAnnouncementType walkedIn = SettlementAnnouncementType.ofEntry(SettlementRegionCause.MOVED, true);
-        SettlementAnnouncementType recordedAround = SettlementAnnouncementType.ofEntry(SettlementRegionCause.RECORDED, true);
+        SettlementAnnouncementType moment = SettlementAnnouncementType.ofEntry(true);
 
         // Assert
-        assertEquals(SettlementAnnouncementType.ENTRY, walkedIn);
-        assertEquals(SettlementAnnouncementType.ENTRY, recordedAround);
+        assertEquals(SettlementAnnouncementType.ENTRY, moment);
     }
 
     @Test

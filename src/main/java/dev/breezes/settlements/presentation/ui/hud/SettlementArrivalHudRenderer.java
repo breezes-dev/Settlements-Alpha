@@ -43,7 +43,6 @@ public final class SettlementArrivalHudRenderer implements LayeredDraw.Layer {
     private static final float NAME_SCALE = 2.2F;
 
     private static final String DISCOVERY_KEY = "ui.settlements.arrival.discovery";
-    private static final String FOUNDED_KEY = "ui.settlements.arrival.founded";
     private static final String RENAMED_KEY = "ui.settlements.arrival.renamed";
     private static final String FORMERLY_KEY = "ui.settlements.arrival.formerly";
     private static final String LEAVING_KEY = "ui.settlements.arrival.leaving";
@@ -152,7 +151,7 @@ public final class SettlementArrivalHudRenderer implements LayeredDraw.Layer {
     @Nullable
     private static SoundEvent sound(@Nonnull SettlementAnnouncementType announcementType) {
         return switch (announcementType) {
-            case DISCOVERY, FOUNDED -> SoundEventRegistry.SETTLEMENT_DISCOVERY.get();
+            case DISCOVERY -> SoundEventRegistry.SETTLEMENT_DISCOVERY.get();
             case RENAMED, ENTRY -> SoundEventRegistry.SETTLEMENT_ENTER.get();
             case EXIT, DISBANDED -> null;
         };
@@ -215,7 +214,6 @@ public final class SettlementArrivalHudRenderer implements LayeredDraw.Layer {
     private static Component heading(@Nonnull SettlementAnnouncementType announcementType) {
         return switch (announcementType) {
             case DISCOVERY -> Component.translatable(DISCOVERY_KEY).withStyle(ChatFormatting.GREEN);
-            case FOUNDED -> Component.translatable(FOUNDED_KEY).withStyle(ChatFormatting.GREEN);
             case RENAMED -> Component.translatable(RENAMED_KEY);
             case EXIT -> Component.translatable(LEAVING_KEY);
             case ENTRY, DISBANDED -> null;
@@ -230,8 +228,6 @@ public final class SettlementArrivalHudRenderer implements LayeredDraw.Layer {
             case RENAMED -> Component.translatable(FORMERLY_KEY, arrival.previousName())
                     .withColor(UITheme.DEFAULT.subtleTextColor());
             case DISBANDED -> Component.translatable(DISBANDED_KEY).withColor(UITheme.DEFAULT.errorColor());
-            // A settlement just founded is healthy, and its founding is the news
-            case FOUNDED -> null;
             // The settlement is behind the player, so how it fares is no longer news
             case EXIT -> null;
         };

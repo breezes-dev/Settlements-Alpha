@@ -44,6 +44,7 @@ import dev.breezes.settlements.domain.genetics.GeneticsProfile;
 import dev.breezes.settlements.domain.inventory.EquipmentSlot;
 import dev.breezes.settlements.domain.inventory.VillagerInventory;
 import dev.breezes.settlements.domain.personality.OriginType;
+import dev.breezes.settlements.domain.settlement.founding.SettlementFoundingTally;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.time.ITickable;
 import dev.breezes.settlements.domain.time.Tickable;
@@ -140,8 +141,6 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
     private static final ClockTicks PERCEPTION_COOLDOWN_TICKS = ClockTicks.seconds(1);
     // Occasional name sync for catching direct name data modifications
     private static final ClockTicks NAME_SYNC_COOLDOWN_TICKS = ClockTicks.minutes(1);
-    // How often a villager looks for new settlements or re-checks the settlement it belongs to
-    private static final ClockTicks MEMBERSHIP_CHECK_COOLDOWN_TICKS = ClockTicks.minutes(2);
     // Check frequently enough to catch a member at its bell between strolls out of check-in range
     private static final ClockTicks CHECK_IN_COOLDOWN_TICKS = ClockTicks.seconds(5);
     private static final ClockTicks OWNED_LANTERN_SAMPLE_COOLDOWN_TICKS = ClockTicks.seconds(5);
@@ -209,7 +208,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
     private final ITickable reconcilerCooldown;
     private final ITickable perceptionCooldown;
     private final ITickable nameSyncCooldown;
-    private final ITickable membershipCheckCooldown;
+    private final ITickable settlementReportCooldown;
     private final ITickable checkInCooldown;
     private final ITickable ownedLanternSampleCooldown;
     @Nullable
@@ -237,7 +236,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
         this.reconcilerCooldown = Tickable.staggered(RECONCILER_COOLDOWN_TICKS);
         this.perceptionCooldown = Tickable.staggered(PERCEPTION_COOLDOWN_TICKS);
         this.nameSyncCooldown = Tickable.staggered(NAME_SYNC_COOLDOWN_TICKS);
-        this.membershipCheckCooldown = Tickable.staggered(MEMBERSHIP_CHECK_COOLDOWN_TICKS);
+        this.settlementReportCooldown = Tickable.staggered(SettlementFoundingTally.REPORT_INTERVAL);
         this.checkInCooldown = Tickable.staggered(CHECK_IN_COOLDOWN_TICKS);
         this.ownedLanternSampleCooldown = Tickable.staggered(OWNED_LANTERN_SAMPLE_COOLDOWN_TICKS);
         this.sootyExpiresAtGameTime = 0L;
@@ -728,7 +727,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
         }
 
         this.tickReconciler();
-        this.tickMembershipCheck(server);
+        this.tickSettlementReport(server);
         this.tickCheckIn(server);
 
         // Publish after every walk-target writer has run this tick
@@ -842,19 +841,14 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
     }
 
     /**
-     * Attempts settlement assignment or validates existing membership, throttled to
-     * {@link #MEMBERSHIP_CHECK_COOLDOWN_TICKS}.
+     * Reports where this villager lives, throttled to {@link SettlementFoundingTally#REPORT_INTERVAL}.
      */
-    private void tickMembershipCheck(@Nonnull ServerComponent server) {
-        if (!this.membershipCheckCooldown.tickCheckAndReset(1)) {
+    private void tickSettlementReport(@Nonnull ServerComponent server) {
+        if (!this.settlementReportCooldown.tickCheckAndReset(1)) {
             return;
         }
 
-        if (this.hasData(AttachmentRegistry.SETTLEMENT_MEMBERSHIP)) {
-            server.settlementMembershipService().clearUnresolvableMembership(this);
-        } else {
-            server.settlementAssignmentService().assign(this);
-        }
+        server.settlementAssignmentService().handleReport(this);
     }
 
     /**

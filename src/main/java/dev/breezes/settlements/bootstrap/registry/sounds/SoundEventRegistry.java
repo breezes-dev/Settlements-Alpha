@@ -42,7 +42,7 @@ public final class SoundEventRegistry {
             () -> SoundEvent.createVariableRangeEvent(ResourceLocationUtil.mod("settlement_enter")));
 
     /**
-     * The jingle of a settlement newly known: discovered, or founded around the listener
+     * The jingle of discovering a settlement
      */
     public static final Supplier<SoundEvent> SETTLEMENT_DISCOVERY = REGISTRY.register(
             "settlement_discovery",

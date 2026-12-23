@@ -14,11 +14,6 @@ public enum SettlementAnnouncementType {
     DISCOVERY,
 
     /**
-     * A settlement was founded around the player.
-     */
-    FOUNDED,
-
-    /**
      * The player renamed the settlement.
      */
     RENAMED,
@@ -43,10 +38,7 @@ public enum SettlementAnnouncementType {
      *
      * @param discovered whether the player had discovered the settlement before entering it
      */
-    public static SettlementAnnouncementType ofEntry(@Nonnull SettlementRegionCause cause, boolean discovered) {
-        if (cause == SettlementRegionCause.FOUNDED) {
-            return FOUNDED;
-        }
+    public static SettlementAnnouncementType ofEntry(boolean discovered) {
         return discovered ? ENTRY : DISCOVERY;
     }
 

@@ -1,5 +1,7 @@
 package dev.breezes.settlements.infrastructure.minecraft.attachments;
 
+import lombok.Getter;
+
 import javax.annotation.Nonnull;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -11,16 +13,22 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * What a client is told about the settlements of one dimension: whether settlements can be founded there, and the
- * summary of each settlement the dimension stores, by settlement id.
- * <p>
- * The server's copy is changed in place on the server thread, and remembers the settlements whose summary changed since
- * they were last broadcast. A client's copy is replaced by every sync it receives, so a client reader must look the
- * directory up again rather than keep one.
+ * A dimension's settlement directory, updated in place on the server thread with changes tracked until broadcast.
+ * Each sync replaces the client's copy, so a retained client reference can be stale.
  */
 public final class SettlementDirectory {
 
+    /**
+     * Whether settlements can be founded in this dimension.
+     */
+    @Getter
     private final boolean foundingAllowed;
+
+    /**
+     * The minimum number of unassigned villagers for automatic founding and of living members for settlement health.
+     */
+    @Getter
+    private final int minimumResidents;
 
     private final Map<UUID, SettlementSummary> summaries;
 
@@ -32,16 +40,12 @@ public final class SettlementDirectory {
     /**
      * Creates a directory holding the given summaries, with nothing left to broadcast.
      */
-    public SettlementDirectory(boolean foundingAllowed, @Nonnull Map<UUID, SettlementSummary> summaries) {
+    public SettlementDirectory(boolean foundingAllowed,
+                               int minimumResidents,
+                               @Nonnull Map<UUID, SettlementSummary> summaries) {
         this.foundingAllowed = foundingAllowed;
+        this.minimumResidents = minimumResidents;
         this.summaries = new LinkedHashMap<>(summaries);
-    }
-
-    /**
-     * Returns whether settlements can be founded in this dimension.
-     */
-    public boolean foundingAllowed() {
-        return this.foundingAllowed;
     }
 
     /**

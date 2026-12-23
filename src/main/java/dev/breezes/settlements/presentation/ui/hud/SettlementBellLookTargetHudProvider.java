@@ -2,6 +2,7 @@ package dev.breezes.settlements.presentation.ui.hud;
 
 import dev.breezes.settlements.application.settlement.bell.SettlementBellRules;
 import dev.breezes.settlements.di.ClientScope;
+import dev.breezes.settlements.domain.settlement.founding.SettlementFoundingStatus;
 import dev.breezes.settlements.domain.settlement.naming.SettlementRename;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.SettlementClientView;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.SettlementDirectory;
@@ -23,8 +24,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Look-target HUD content for a bell: the settlement it lets the player into, or what founding one there would take,
- * and the effect of the named name tag the player holds.
+ * Look-target HUD content for a bell. A known claim takes precedence over founding progress and permits a rename
+ * preview when the player may build and holds a named name tag in the main hand.
  */
 @ClientSide
 @ClientScope
@@ -42,7 +43,16 @@ public final class SettlementBellLookTargetHudProvider implements LookTargetHudP
     private static final String ALREADY_NAMED_KEY = "ui.settlements.bell_hud.already_named";
 
     private static final String NO_SETTLEMENT_KEY = "ui.settlements.bell_hud.no_settlement";
-    private static final String FOUNDING_CUE_KEY = "ui.settlements.bell_hud.founding_cue";
+    private static final String NEEDS_ONE_VILLAGER_KEY = "ui.settlements.bell_hud.needs_villagers.one";
+    private static final String NEEDS_MANY_VILLAGERS_KEY = "ui.settlements.bell_hud.needs_villagers.many";
+    private static final String VILLAGERS_MEET_KEY = "ui.settlements.bell_hud.villagers_meet";
+    private static final String BEING_FOUNDED_KEY = "ui.settlements.bell_hud.being_founded";
+    private static final String TOO_LITTLE_LAND_KEY = "ui.settlements.bell_hud.too_little_land";
+    private static final String FOUNDING_FAILED_KEY = "ui.settlements.bell_hud.founding_failed";
+    private static final String ONE_MEMBER_OF_NAMED_KEY = "ui.settlements.bell_hud.members_elsewhere.named.one";
+    private static final String MANY_MEMBERS_OF_NAMED_KEY = "ui.settlements.bell_hud.members_elsewhere.named.many";
+    private static final String ONE_MEMBER_OF_UNNAMED_KEY = "ui.settlements.bell_hud.members_elsewhere.unnamed.one";
+    private static final String MANY_MEMBERS_OF_UNNAMED_KEY = "ui.settlements.bell_hud.members_elsewhere.unnamed.many";
     private static final String FOUNDING_EXCLUDED_KEY = "ui.settlements.bell_hud.founding_excluded";
 
     /**
@@ -86,7 +96,7 @@ public final class SettlementBellLookTargetHudProvider implements LookTargetHudP
                     .map(summary -> inside(summary, directory.get(), mayName, tagName));
         }
 
-        if (!directory.get().foundingAllowed()) {
+        if (!directory.get().isFoundingAllowed()) {
             // The single line and nothing else, since nothing else about the bell applies there
             return Optional.of(HudContent.builder()
                     .accentColor(UITheme.DEFAULT.subtleTextColor())
@@ -94,11 +104,65 @@ public final class SettlementBellLookTargetHudProvider implements LookTargetHudP
                     .build());
         }
 
-        return Optional.of(HudContent.builder()
-                .accentColor(UITheme.DEFAULT.textColor())
-                .headline(Component.translatable(NO_SETTLEMENT_KEY))
-                .detail(Component.translatable(FOUNDING_CUE_KEY))
-                .build());
+        Optional<SettlementFoundingStatus> status = SettlementClientView.foundingStatusAt(level, bell);
+        return Optional.of(unclaimed(directory.get(), status.orElse(null)));
+    }
+
+    /**
+     * The founding progress for an unclaimed bell. Without a status, the bell shows the full resident requirement.
+     *
+     * @param status the synced founding status, or null if the client has none for this bell
+     */
+    private static HudContent unclaimed(SettlementDirectory directory, @Nullable SettlementFoundingStatus status) {
+        HudContent.HudContentBuilder content = HudContent.builder()
+                .accentColor(UITheme.DEFAULT.textColor());
+        SettlementFoundingStatus.Stage stage = status == null
+                ? SettlementFoundingStatus.Stage.GATHERING
+                : status.stage();
+        content.headline(Component.translatable(stage == SettlementFoundingStatus.Stage.BEING_FOUNDED
+                ? BEING_FOUNDED_KEY
+                : NO_SETTLEMENT_KEY));
+
+        switch (stage) {
+            case GATHERING -> content.detail(gathering(directory.getMinimumResidents(),
+                    status == null ? 0 : status.unassignedVillagers()));
+            case TOO_LITTLE_FREE_LAND -> content.detail(Component.translatable(TOO_LITTLE_LAND_KEY));
+            case FAILED -> content.detail(Component.translatable(FOUNDING_FAILED_KEY));
+            case BEING_FOUNDED -> {
+                // The headline already describes the founding, so only a separate membership row can add detail
+            }
+        }
+
+        if (status != null && status.membersOfOtherSettlements() > 0) {
+            content.detail(membersElsewhere(directory, status));
+        }
+        return content.build();
+    }
+
+    private static Component gathering(int minimumResidents, int unassignedVillagers) {
+        if (unassignedVillagers > 0) {
+            return Component.translatable(VILLAGERS_MEET_KEY, unassignedVillagers, minimumResidents);
+        }
+        return minimumResidents == 1
+                ? Component.translatable(NEEDS_ONE_VILLAGER_KEY)
+                : Component.translatable(NEEDS_MANY_VILLAGERS_KEY, minimumResidents);
+    }
+
+    private static Component membersElsewhere(SettlementDirectory directory, SettlementFoundingStatus status) {
+        int members = status.membersOfOtherSettlements();
+        UUID settlementId = status.sharedOtherSettlementId();
+        // Looked up every time, so a rename shows at once
+        Optional<String> name = settlementId == null
+                ? Optional.empty()
+                : directory.find(settlementId).map(SettlementSummary::name);
+        if (name.isEmpty()) {
+            return members == 1
+                    ? Component.translatable(ONE_MEMBER_OF_UNNAMED_KEY)
+                    : Component.translatable(MANY_MEMBERS_OF_UNNAMED_KEY, members);
+        }
+        return members == 1
+                ? Component.translatable(ONE_MEMBER_OF_NAMED_KEY, name.get())
+                : Component.translatable(MANY_MEMBERS_OF_NAMED_KEY, members, name.get());
     }
 
     private HudContent inside(SettlementSummary summary,
@@ -113,7 +177,7 @@ public final class SettlementBellLookTargetHudProvider implements LookTargetHudP
             content.detail(SettlementStatusLine.of(fading));
             // The bell under the crosshair meets the bell condition, so residents are all a revival can still lack, and
             // with enough of them the next health visit revives the settlement
-            int needed = fading.minimumResidents() - fading.livingMembers();
+            int needed = directory.getMinimumResidents() - fading.livingMembers();
             content.detail(needed <= 0
                     ? Component.translatable(RECOVERING_KEY).withColor(UITheme.DEFAULT.progressColor())
                     : needed == 1

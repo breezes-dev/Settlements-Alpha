@@ -51,7 +51,6 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.ai.behavior.AcquirePoi;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LevelHeightAccessor;
@@ -62,7 +61,6 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.Validate;
 
 import javax.annotation.Nonnull;
@@ -73,6 +71,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -143,6 +142,11 @@ public final class SettlementFoundingService {
         ChunkPosition bellChunk = chunkOf(bellPosition);
         Optional<Settlement> claimant = this.settlementStore.findClaiming(level, bellChunk);
         if (claimant.isEmpty()) {
+            // Looking up generated starts could load chunks for a founding that is already ineligible
+            if (!SettlementFounderArea.isReady(level, bellPosition)) {
+                return CompletableFuture.completedFuture(Refused.of(Reason.AREA_NOT_READY));
+            }
+
             // A generated settlement is recorded only once its start chunk loads, which may not have happened yet.
             // Recording it first makes the bell fall to that settlement instead of founding a second one over it.
             for (GeneratedSettlement generated : this.generatedSettlementStarts.covering(level, bellChunk)) {
@@ -162,7 +166,7 @@ public final class SettlementFoundingService {
             return CompletableFuture.completedFuture(Refused.of(Reason.UNNAMED));
         }
 
-        List<BaseVillager> founders = founders(level, bellPos);
+        List<BaseVillager> founders = SettlementFounderArea.findFounders(level, bellPosition);
         if (founders.size() < minimumResidents) {
             return CompletableFuture.completedFuture(Refused.shortOf(Reason.TOO_FEW_FOUNDERS, founders.size(), minimumResidents));
         }
@@ -195,9 +199,10 @@ public final class SettlementFoundingService {
             Surveyed surveyed;
             try {
                 surveyed = this.survey(founding, generator, randomState, heights);
-            } catch (RuntimeException exception) {
+            } catch (Throwable failure) {
+                // An uncaught Error would block further attempts at this bell until the server stops
                 server.execute(() -> this.finish(level, founding, outcome, () -> {
-                    throw exception;
+                    throw new CompletionException(failure);
                 }));
                 return;
             }
@@ -285,20 +290,25 @@ public final class SettlementFoundingService {
         }
 
         CivilDateTime recorded = founding.recorded();
+        SettlementFounding foundingDates = new SettlementFounding(surveyed.history().founded(), recorded);
+        // The villagers living in an established settlement did not found it, so its log records no founding
+        SettlementLog openingLog = foundingDates.isEstablished()
+                ? SettlementLog.EMPTY
+                : new SettlementLog(List.of(SettlementLogEntry.builder()
+                .date(recorded)
+                .type(SettlementLogType.FOUNDED)
+                .build()));
         Settlement settlement = Settlement.builder()
                 .id(founding.id())
                 .name(name.get())
                 .origin(SettlementOrigin.FOUNDED)
                 .bounds(claim)
-                .founding(new SettlementFounding(surveyed.history().founded(), recorded))
+                .founding(foundingDates)
                 .profile(surveyed.profile())
                 .history(surveyed.history().events())
                 .roster(SettlementRoster.EMPTY)
                 .gatherings(SettlementGatherings.NONE)
-                .log(new SettlementLog(List.of(SettlementLogEntry.builder()
-                        .date(recorded)
-                        .type(SettlementLogType.FOUNDED)
-                        .build())))
+                .log(openingLog)
                 .build();
         Optional<Settlement> stored = this.settlementStore.add(level, settlement);
         if (stored.isEmpty()) {
@@ -306,24 +316,17 @@ public final class SettlementFoundingService {
         }
 
         // Stored above on this thread, so the join finds it
-        Settlement founded = this.membershipService.joinFounders(level, stored.get().id(), members).orElseThrow();
+        UUID settlementId = stored.get().id();
+        Optional<Settlement> joined = foundingDates.isEstablished()
+                ? this.membershipService.join(level, settlementId, members)
+                : this.membershipService.joinFounders(level, settlementId, members);
+        Settlement founded = joined.orElseThrow();
 
-        log.info("Founded settlement {} ({}) at {} in {}, claiming {} chunks, with {} founding members",
+        log.info("Founded settlement {} ({}) at {} in {}, claiming {} chunks, with {} first members",
                 founded.name(), founded.id(), bell, level.dimension().location(),
                 founded.bounds().chunks().size(), members.size());
         this.lifecyclePublisher.founded(level, founded);
         return new Founded(founded, founding.requestedClaim(), members);
-    }
-
-    private static List<BaseVillager> founders(ServerLevel level, GlobalPos bell) {
-        Vec3 center = Vec3.atCenterOf(bell.pos());
-        double rangeSqr = (double) AcquirePoi.SCAN_RANGE * AcquirePoi.SCAN_RANGE;
-        return level.getEntitiesOfClass(BaseVillager.class, new AABB(bell.pos()).inflate(AcquirePoi.SCAN_RANGE),
-                villager -> villager.isAlive()
-                        // A founding never takes another settlement's members
-                        && !villager.hasData(AttachmentRegistry.SETTLEMENT_MEMBERSHIP)
-                        && villager.distanceToSqr(center) <= rangeSqr
-                        && villager.getBrain().getMemory(MemoryModuleType.MEETING_POINT).filter(bell::equals).isPresent());
     }
 
     private static List<ChunkPosition> founderPointsOfInterest(ServerLevel level, List<BaseVillager> founders) {
@@ -393,7 +396,10 @@ public final class SettlementFoundingService {
                 .orElse(false);
     }
 
-    private static Optional<Refused> bellRefusal(ServerLevel level, BlockPos bell) {
+    /**
+     * The refusal for an unloaded chunk or a missing meeting point, or empty for a loaded bell. Loads no chunks.
+     */
+    static Optional<Refused> bellRefusal(@Nonnull ServerLevel level, @Nonnull BlockPos bell) {
         // Loaded first, so the meeting point lookup reads the POI section loaded with the chunk rather than from disk.
         // getChunkNow, not isLoaded: isLoaded turns true once the chunk is due to load, before loading reads its column
         if (level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(bell.getX()),

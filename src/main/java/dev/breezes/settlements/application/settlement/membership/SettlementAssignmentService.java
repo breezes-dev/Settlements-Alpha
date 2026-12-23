@@ -1,7 +1,6 @@
 package dev.breezes.settlements.application.settlement.membership;
 
-import dev.breezes.settlements.application.settlement.founding.SettlementFoundingConfig;
-import dev.breezes.settlements.application.settlement.founding.SettlementFoundingService;
+import dev.breezes.settlements.application.settlement.founding.SettlementFoundingTicketService;
 import dev.breezes.settlements.application.settlement.query.SettlementQueryService;
 import dev.breezes.settlements.bootstrap.registry.attachments.AttachmentRegistry;
 import dev.breezes.settlements.di.ServerScope;
@@ -18,11 +17,13 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import org.apache.commons.lang3.Validate;
 
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
- * Service finding a settlement for villagers that belong to none.
+ * Service acting on villagers' reports of where they live.
  * <p>
  * Must be called on the server thread.
  */
@@ -33,21 +34,21 @@ public final class SettlementAssignmentService {
 
     private final SettlementQueryService settlementQueryService;
     private final SettlementMembershipService membershipService;
-    private final SettlementFoundingService foundingService;
-    private final SettlementFoundingConfig foundingConfig;
+    private final SettlementFoundingTicketService foundingTicketService;
 
     /**
-     * Attempts to assign an unassigned villager to a settlement using the villager's entity or meeting point location.
-     * If there are no existing settlements, attempts to found one.
-     * If founding fails, the villager stays unassigned.
+     * Handles a villager's report in its current dimension. A member can count at an unclaimed meeting bell without
+     * filing a founding ticket. An unresolved membership is cleared, leaving assignment until the next report.
+     * <p>
+     * An unassigned villager joins the settlement claiming its meeting bell, or else the settlement claiming the
+     * ground it stands on. If neither is claimed, it can file a founding ticket for its meeting bell.
+     * Both kinds of bell report require a loaded bell in founder range and a dimension that allows founding.
+     * A villager that can make neither has its previous report dropped.
      *
      * @param villager a villager in a server level
+     * @throws IllegalStateException if the villager is not in a server level
      */
-    public void assign(@Nonnull BaseVillager villager) {
-        if (villager.hasData(AttachmentRegistry.SETTLEMENT_MEMBERSHIP)) {
-            return;
-        }
-
+    public void handleReport(@Nonnull BaseVillager villager) {
         Validate.validState(villager.level() instanceof ServerLevel, "Villager %s is not in a server level", villager.getUUID());
         ServerLevel level = (ServerLevel) villager.level();
 
@@ -56,17 +57,46 @@ public final class SettlementAssignmentService {
                 .filter(meetingPoint -> meetingPoint.dimension().equals(level.dimension()))
                 .map(GlobalPos::pos);
 
+        if (villager.hasData(AttachmentRegistry.SETTLEMENT_MEMBERSHIP)) {
+            this.membershipService.clearUnresolvableMembership(villager);
+            this.reportAsMember(level, villager, bell.orElse(null));
+            return;
+        }
+
         Optional<Settlement> settlement = bell
                 .flatMap(position -> this.settlementQueryService.getSettlementAt(level, position))
                 .or(() -> this.settlementQueryService.getSettlementAt(level, villager.blockPosition()));
         if (settlement.isPresent()) {
             this.membershipService.join(level, settlement.get().id(), List.of(villager));
+            // At once, or a founding ticket filed before joining would keep counting until the next report
+            this.reportAsMember(level, villager, bell.orElse(null));
             return;
         }
 
-        // The outcome is left alone: a refusal leaves the villager to try again on its next call, and a founding
-        // makes its founders as members
-        bell.ifPresent(position -> this.foundingService.found(level, position, this.foundingConfig.minimumResidents()));
+        if (bell.isPresent()) {
+            this.foundingTicketService.fileFoundingTicket(level, villager, bell.get());
+        } else {
+            this.foundingTicketService.withdrawReport(level, villager);
+        }
+    }
+
+    /**
+     * Counts the villager at its meeting bell if it is a member and no settlement claims the bell. Otherwise, drops its
+     * last report.
+     */
+    private void reportAsMember(ServerLevel level, BaseVillager villager, @Nullable BlockPos bell) {
+        // Empty when the membership was just cleared
+        Optional<UUID> settlementId = villager.getExistingData(AttachmentRegistry.SETTLEMENT_MEMBERSHIP)
+                .map(SettlementMembership::settlementId);
+        if (settlementId.isEmpty()
+                || bell == null
+                || this.settlementQueryService.getSettlementAt(level, bell).isPresent()) {
+            this.foundingTicketService.withdrawReport(level, villager);
+            return;
+        }
+
+        // A member files no founding ticket, because it could not be a founder
+        this.foundingTicketService.countMemberOfOtherSettlement(level, villager, bell, settlementId.get());
     }
 
 }

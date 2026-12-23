@@ -1,6 +1,7 @@
 package dev.breezes.settlements.infrastructure.minecraft.attachments;
 
 import dev.breezes.settlements.bootstrap.registry.attachments.AttachmentRegistry;
+import dev.breezes.settlements.domain.settlement.founding.SettlementFoundingStatus;
 import dev.breezes.settlements.shared.annotations.functional.ClientSide;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -15,11 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * What a client was told about the settlements of its level, read from {@link AttachmentRegistry#SETTLEMENT_CLAIM} and
- * {@link AttachmentRegistry#SETTLEMENT_DIRECTORY} alone.
- * <p>
- * Every reader takes a client level. Server code reads the settlement store instead, which the attachments are derived
- * from.
+ * A view of the settlement data synced to a client level. Queries read only the client's current attachments.
  */
 @ClientSide
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -48,6 +45,19 @@ public final class SettlementClientView {
      */
     public static Optional<UUID> claimOf(@Nonnull LevelChunk chunk) {
         return chunk.getExistingData(AttachmentRegistry.SETTLEMENT_CLAIM);
+    }
+
+    /**
+     * The bell's synced founding status, or empty if the client lacks the chunk or has no status for that position.
+     */
+    public static Optional<SettlementFoundingStatus> foundingStatusAt(@Nonnull Level level, @Nonnull BlockPos bell) {
+        LevelChunk chunk = level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(bell.getX()),
+                SectionPos.blockToSectionCoord(bell.getZ()));
+        if (chunk == null) {
+            return Optional.empty();
+        }
+        return chunk.getExistingData(AttachmentRegistry.SETTLEMENT_FOUNDING_STATUS)
+                .map(statuses -> statuses.get(bell));
     }
 
     /**

@@ -44,6 +44,7 @@ public final class ServerLifecycleEvents {
         NeoForge.EVENT_BUS.register(serverComponent.uiSyncServerEvents());
         NeoForge.EVENT_BUS.register(serverComponent.courtshipSessionReaperServerEvents());
         NeoForge.EVENT_BUS.register(serverComponent.resourceIndexRefresherServerEvents());
+        NeoForge.EVENT_BUS.register(serverComponent.settlementFoundingTicketServerEvents());
         NeoForge.EVENT_BUS.register(serverComponent.settlementHealthServerEvents());
         NeoForge.EVENT_BUS.register(serverComponent.settlementClaimSyncServerEvents());
         NeoForge.EVENT_BUS.register(serverComponent.settlementDirectorySyncServerEvents());
@@ -94,6 +95,7 @@ public final class ServerLifecycleEvents {
             NeoForge.EVENT_BUS.unregister(serverComponent.uiSyncServerEvents());
             NeoForge.EVENT_BUS.unregister(serverComponent.courtshipSessionReaperServerEvents());
             NeoForge.EVENT_BUS.unregister(serverComponent.resourceIndexRefresherServerEvents());
+            NeoForge.EVENT_BUS.unregister(serverComponent.settlementFoundingTicketServerEvents());
             NeoForge.EVENT_BUS.unregister(serverComponent.settlementHealthServerEvents());
             NeoForge.EVENT_BUS.unregister(serverComponent.settlementClaimSyncServerEvents());
             NeoForge.EVENT_BUS.unregister(serverComponent.settlementDirectorySyncServerEvents());

@@ -31,7 +31,8 @@ public final class SettlementDirectorySyncHandler implements AttachmentSyncHandl
         // A same-dimension respawn retains the client's directory, so a snapshot must explicitly request replacement.
         // Even an update with no pending changes needs a complete payload: NeoForge does not suppress empty update writes.
         buf.writeBoolean(initialSync);
-        buf.writeBoolean(directory.foundingAllowed());
+        buf.writeBoolean(directory.isFoundingAllowed());
+        buf.writeVarInt(directory.getMinimumResidents());
         // Initial sync serves one client; clearing pending changes here would lose updates owed to other clients.
         Collection<UUID> settlementIds = initialSync ? directory.summaries().keySet() : directory.takeUnsent();
         buf.writeVarInt(settlementIds.size());
@@ -53,6 +54,7 @@ public final class SettlementDirectorySyncHandler implements AttachmentSyncHandl
                                     @Nullable SettlementDirectory previousValue) {
         boolean whole = buf.readBoolean();
         boolean foundingAllowed = buf.readBoolean();
+        int minimumResidents = buf.readVarInt();
         Map<UUID, SettlementSummary> summaries = whole || previousValue == null
                 ? new LinkedHashMap<>()
                 : new LinkedHashMap<>(previousValue.summaries());
@@ -66,7 +68,7 @@ public final class SettlementDirectorySyncHandler implements AttachmentSyncHandl
                 summaries.remove(settlementId);
             }
         }
-        return new SettlementDirectory(foundingAllowed, summaries);
+        return new SettlementDirectory(foundingAllowed, minimumResidents, summaries);
     }
 
 }

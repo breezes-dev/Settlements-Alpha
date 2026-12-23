@@ -32,15 +32,13 @@ class SettlementSummaryTest {
 
     private static final ClockTicks DURATION = ClockTicks.of((long) DURATION_DAYS * TimeOfDay.TICKS_PER_DAY);
 
-    private static final int MINIMUM_RESIDENTS = 4;
-
     @Test
     void of_summarizesOnlyTheName_whenNotFading() {
         // Arrange
         Settlement settlement = settlement(ID).fading(null).build();
 
         // Act
-        SettlementSummary summary = SettlementSummary.of(settlement, DURATION, MINIMUM_RESIDENTS);
+        SettlementSummary summary = SettlementSummary.of(settlement, DURATION);
 
         // Assert
         assertEquals(new SettlementSummary(settlement.name(), null), summary);
@@ -64,7 +62,7 @@ class SettlementSummaryTest {
         Settlement settlement = fadedFor((long) daysFaded * TimeOfDay.TICKS_PER_DAY + ticksFaded);
 
         // Act
-        SettlementSummary.Fading fading = SettlementSummary.of(settlement, DURATION, MINIMUM_RESIDENTS).fading();
+        SettlementSummary.Fading fading = SettlementSummary.of(settlement, DURATION).fading();
 
         // Assert
         assertNotNull(fading);
@@ -77,7 +75,7 @@ class SettlementSummaryTest {
         Settlement settlement = fadedFor(DURATION.getTicks() + TimeOfDay.TICKS_PER_DAY);
 
         // Act
-        SettlementSummary.Fading fading = SettlementSummary.of(settlement, DURATION, MINIMUM_RESIDENTS).fading();
+        SettlementSummary.Fading fading = SettlementSummary.of(settlement, DURATION).fading();
 
         // Assert
         assertNotNull(fading);
@@ -90,14 +88,14 @@ class SettlementSummaryTest {
         Settlement settlement = fadedFor(TimeOfDay.TICKS_PER_DAY);
 
         // Act
-        SettlementSummary summary = SettlementSummary.of(settlement, null, MINIMUM_RESIDENTS);
+        SettlementSummary summary = SettlementSummary.of(settlement, null);
 
         // Assert
         assertNull(summary.fading());
     }
 
     @Test
-    void of_countsTheRosterAgainstTheMinimum_whenFading() {
+    void of_countsTheRoster_whenFading() {
         // Arrange
         Settlement settlement = fadedFor(0L).toBuilder()
                 .roster(new SettlementRoster(List.of(firstMember(), secondMember(),
@@ -105,12 +103,11 @@ class SettlementSummaryTest {
                 .build();
 
         // Act
-        SettlementSummary.Fading fading = SettlementSummary.of(settlement, DURATION, MINIMUM_RESIDENTS).fading();
+        SettlementSummary.Fading fading = SettlementSummary.of(settlement, DURATION).fading();
 
         // Assert
         assertNotNull(fading);
         assertEquals(3, fading.livingMembers());
-        assertEquals(MINIMUM_RESIDENTS, fading.minimumResidents());
     }
 
     @Test
@@ -120,8 +117,8 @@ class SettlementSummaryTest {
         Settlement later = fadedFor(2L * TimeOfDay.TICKS_PER_DAY - 1L);
 
         // Act, Assert
-        assertEquals(SettlementSummary.of(earlier, DURATION, MINIMUM_RESIDENTS),
-                SettlementSummary.of(later, DURATION, MINIMUM_RESIDENTS));
+        assertEquals(SettlementSummary.of(earlier, DURATION),
+                SettlementSummary.of(later, DURATION));
     }
 
     @Test
@@ -131,8 +128,8 @@ class SettlementSummaryTest {
         Settlement later = fadedFor(TimeOfDay.TICKS_PER_DAY);
 
         // Act, Assert
-        assertNotEquals(SettlementSummary.of(earlier, DURATION, MINIMUM_RESIDENTS),
-                SettlementSummary.of(later, DURATION, MINIMUM_RESIDENTS));
+        assertNotEquals(SettlementSummary.of(earlier, DURATION),
+                SettlementSummary.of(later, DURATION));
     }
 
     @Test
@@ -143,8 +140,8 @@ class SettlementSummaryTest {
                 .build();
 
         // Act, Assert
-        assertEquals(SettlementSummary.of(before, DURATION, MINIMUM_RESIDENTS),
-                SettlementSummary.of(after, DURATION, MINIMUM_RESIDENTS));
+        assertEquals(SettlementSummary.of(before, DURATION),
+                SettlementSummary.of(after, DURATION));
     }
 
     @Test
@@ -155,8 +152,8 @@ class SettlementSummaryTest {
                 .build();
 
         // Act, Assert
-        assertNotEquals(SettlementSummary.of(before, DURATION, MINIMUM_RESIDENTS),
-                SettlementSummary.of(after, DURATION, MINIMUM_RESIDENTS));
+        assertNotEquals(SettlementSummary.of(before, DURATION),
+                SettlementSummary.of(after, DURATION));
     }
 
     private static Settlement fadedFor(long ticks) {

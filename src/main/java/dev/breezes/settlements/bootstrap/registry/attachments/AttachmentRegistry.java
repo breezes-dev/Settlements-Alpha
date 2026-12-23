@@ -11,9 +11,11 @@ import dev.breezes.settlements.domain.genetics.GeneticsProfile;
 import dev.breezes.settlements.domain.inventory.VillagerInventory;
 import dev.breezes.settlements.domain.personality.PersonaLineageSnapshot;
 import dev.breezes.settlements.domain.personality.VillagerPersonality;
+import dev.breezes.settlements.domain.settlement.founding.SettlementFoundingStatus;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.PlayerSettlementDiscoveries;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.SettlementDirectory;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.SettlementDirectorySyncHandler;
+import dev.breezes.settlements.infrastructure.minecraft.attachments.SettlementFoundingStatusCodec;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.SettlementMembershipAttachmentCodec;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.TeardownLedgerAttachmentSerializer;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.TotemTargetAttachment;
@@ -26,15 +28,18 @@ import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerOrig
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerOriginAttachmentState;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerPersonalityAttachmentCodec;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerTeardownLedger;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.attachment.IAttachmentHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -112,13 +117,23 @@ public final class AttachmentRegistry {
                         // A default UUID would invent a claimant
                         throw new IllegalStateException("Settlement claim read on a chunk no settlement claims");
                     })
-                    // Tracking can include chunks not yet ready to send; their clients would discard claim updates.
-                    // Suppress those updates until the chunk is ready. Initial sync sends the claim after the chunk.
-                    .sync((holder, player) -> holder instanceof LevelChunk chunk
-                                    && chunk.getLevel() instanceof ServerLevel level
-                                    && level.getChunkSource().chunkMap.getChunkToSend(chunk.getPos().toLong()) != null,
-                            UUIDUtil.STREAM_CODEC)
+                    .sync((holder, player) -> isChunkReadyToSend(holder), UUIDUtil.STREAM_CODEC)
                     .build());
+
+    /**
+     * An unmodifiable map of bell positions to founding statuses, synced to players tracking the chunk and never saved.
+     * Absent when the chunk has no statuses or the client has yet to receive them.
+     * Use getExistingData for optional reads because getData throws IllegalStateException when absent.
+     */
+    public static final Supplier<AttachmentType<Map<BlockPos, SettlementFoundingStatus>>> SETTLEMENT_FOUNDING_STATUS =
+            REGISTRY.register("settlement_founding_status",
+                    () -> AttachmentType.<Map<BlockPos, SettlementFoundingStatus>>builder(holder -> {
+                                // An empty default would be a value no chunk is meant to hold
+                                throw new IllegalStateException("Founding status read on a chunk that shows none");
+                            })
+                            .sync((holder, player) -> isChunkReadyToSend(holder),
+                                    SettlementFoundingStatusCodec.BY_BELL_STREAM_CODEC)
+                            .build());
 
     /**
      * A level's settlement directory, synced to players in that level and not persisted.
@@ -254,6 +269,14 @@ public final class AttachmentRegistry {
 
     public static void register(IEventBus eventBus) {
         REGISTRY.register(eventBus);
+    }
+
+    // Tracking can start before the chunk is ready, and clients discard updates that arrive before the chunk
+    private static boolean isChunkReadyToSend(IAttachmentHolder holder) {
+        // An update skipped here is not lost, because the initial attachment sync follows the chunk
+        return holder instanceof LevelChunk chunk
+                && chunk.getLevel() instanceof ServerLevel level
+                && level.getChunkSource().chunkMap.getChunkToSend(chunk.getPos().toLong()) != null;
     }
 
 }

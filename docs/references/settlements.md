@@ -10,8 +10,8 @@ is disbanded, deleting its record. A bell placed back in time revives it under t
 
 This guide covers the relationships between creation, persistence, membership, health, and presentation. Start with
 [Settlement][settlement] for the record, [SettlementStore][store] for persistence, and
-[SettlementStoreModule][store-module] for server bindings. [Generation](generation/overview.md) owns character and
-structure generation; [Player Surfaces](player_surfaces.md) owns the shared HUD rules.
+[SettlementStoreModule][store-module] for server bindings. [Generation][generation] owns character and structure
+generation; [Player Surfaces](player_surfaces.md) owns the shared HUD rules.
 
 ## Authority and persistence
 
@@ -43,33 +43,56 @@ of the record, never in a direct store call. The persistence implementation is
 flowchart LR
     Generation[Structure generation] --> Start[Durable structure record piece]
     Start -->|start chunk loads| Recorder[Generated recording]
-    Assignment[Assignment of an unassigned villager] -->|bell and position unclaimed| Founding[Bell founding]
+    Report[Report of an unassigned villager] -->|bell and position unclaimed| Tickets[Founding tickets]
+    Tickets -->|enough villagers, after a wait| Founding[Bell founding]
     Operator[Operator command] --> Founding
     Founding -->|covering starts first| Recorder
     Recorder -->|empty roster| Store[Dimension settlement store]
     Founding --> Store
     Founding -->|founders| Membership[Membership writer]
-    Assignment -->|claimed bell or position| Membership
+    Report -->|claimed bell or position| Membership
     Membership --> Store
+    Member[Report of a member] -->|bell unclaimed, counted only| Tickets
 ```
 
 [GeneratedSettlementRecorder][recorder] admits the information carried by a generated start. The
-[Minecraft integration guide](generation/minecraft_integration.md) owns the structure-to-recorder handoff. A generated
+[Minecraft integration guide][minecraft-integration] owns the structure-to-recorder handoff. A generated
 settlement has no record until its start chunk fully loads, and that moment, not generation, is its recording date. Its
 roster and log start empty, and its villagers join through ordinary assignment. Keeping the information with the saved
 start makes a missing record recoverable even when generation finishes during shutdown. Loading the start offers it for
 recording again; an existing record is retained, and a tombstoned identity is refused. A record rebuilt this way is
 dated, named, and clipped at the moment of recording, and carries none of the lost record's runtime changes.
 
-[SettlementFoundingService][founding] is the common entry point for automatic and operator-requested bell founding. An
-automatic attempt is made when enough unassigned Settlements villagers share an unclaimed meeting bell in an allowed
-dimension; the service then applies the rest of its admission rules. Operator founding applies the same rules except
-the resident minimum, so a command can found a settlement too small to be healthy. A generated start covering the site
-must be offered for recording before deciding the site is free, or bell founding could create a second identity over
-it.
+[SettlementFoundingService][founding] is the common entry point for automatic and operator-requested bell founding.
+Operator founding applies the same rules except the resident minimum, so a command can found a settlement too small to
+be healthy. A generated start covering the site must be offered for recording before deciding the site is free, or bell
+founding could create a second identity over it.
+
+Automatic founding starts from founding tickets, which have nothing to do with the tickets vanilla uses to reserve a
+bell. An unassigned villager files one for its bell each time it reports, provided the villager could be a founder there
+and the bell still stands. [SettlementFoundingTicketService][founding-tickets] starts a founding once a bell has held
+enough tickets for one more round of reports. The wait is there because the claim is permanent and sized from the
+founders' beds and workstations, which villagers that were just loaded or placed are still taking. It starts over
+whenever a possible founder could be missing, or it could run out before the far side of a village has loaded. A ticket
+is dropped when its villager joins a settlement or reports from where it could not be a founder, and lapses when its
+villager stops reporting. None are saved, since a restart brings the reports back.
+
+A member of another settlement that meets at an unclaimed bell is counted there without a ticket, so it never brings the
+bell closer to a founding. It is counted so that the bell can say why villagers gathered at it are not enough: nothing
+ends a membership while its settlement exists, so most villagers a player can move to a new bell already belong
+somewhere.
+
+Tickets decide when a founding starts, and a scan of the loaded villagers at that moment decides who the founders are.
+The two must stay separate. Only a villager that ticks reports, and a server whose simulation distance is shorter than
+its view distance holds loaded villagers that never tick; founders taken from the tickets would leave them out of the
+permanent claim. For the same reason, every founding, an operator's included, is refused while a possible founder could
+be missing: the whole area founders can be in must have its entities loaded, and no unassigned adult there may be
+without a bell and unable to tick, since a villager takes a bell only by ticking. The check comes before generated
+starts are looked up, because that lookup can load chunks. It covers the founders, not the claim, which can reach
+farther; villagers in a part of the claim that is not loaded are missing from the initial population.
 
 Character generation is shared with worldgen through the
-[character entry point](generation/overview.md#orchestration). Bell founding obtains its initial population from an
+[character entry point][character-entry]. Bell founding obtains its initial population from an
 observed headcount; generation supplies its own starting population. Neither value is the ongoing census. Persisted
 character and history are retained across reloads rather than rerolled.
 
@@ -79,10 +102,17 @@ same bell is held off. Bell availability, free territory, naming, and the surviv
 again before committing. The founded lifecycle event follows admission of the founders, so its consumers receive the
 populated settlement.
 
+The founding service alone knows which bells have a founding in flight. A founding abandoned because its level unloaded
+or the server stopped never reports an outcome, so a second record of the foundings in flight could hold a bell back
+forever. The sweep over the tickets keeps none: a refused bell keeps its tickets and is tried again, at a pace that
+depends on the reason, unless it is claimed, gone, or somewhere foundings are not allowed. A refusal that a player can
+do something about, or that is unlikely to change soon, stays on the bell until its next founding is under way or too
+few tickets remain, so a retry that is refused at once does not flash progress at anyone watching.
+
 Creation origin and historical age answer different questions. A bell-founded settlement inside a recognized village
 structure receives an established past, as a generated settlement does. A founding outside one starts its history when
 its record begins. The founding service makes that distinction, [SettlementFounding][founding-dates] holds the
-resulting dates, and the [history pipeline](generation/pipeline.md#44-history-event-phase) draws and dates the history.
+resulting dates, and the [history pipeline][history-phase] draws and dates the history.
 
 ### Claims preserve identity
 
@@ -118,9 +148,10 @@ The uses of time have different contracts:
 
 The [settlement log][settlement-log] is a bounded record of runtime facts. Consumers must not sort it by timestamp or
 use elapsed calendar days as a reliable event window. Founding history supplies the past before observation; the log
-records what happens during play. Only bell founding writes a founding entry, so a consumer cannot rely on one marking
-the start of a log. Founders' join entries identify them as founders, and rename entries preserve the previous name, so
-consumers need not reconstruct those facts from the current roster or name.
+records what happens during play. Only a settlement whose history begins with its record gets a founding entry, and only
+its first members' join entries identify them as founders: the villagers of an established settlement did not found it.
+A consumer therefore cannot rely on a founding entry marking the start of a log. Rename entries preserve the previous
+name, so consumers need not reconstruct founders or past names from the current roster or name.
 
 The settlement record is ground truth for settlement-level consumers. It does not grant villagers knowledge of events
 they never perceived or heard about. Consumers that inform villagers must establish how they perceived or learned the
@@ -128,10 +159,12 @@ information; settlement-wide records cannot stand in for those observations.
 
 ## Membership, gatherings, and census
 
-[SettlementAssignmentService][assignment] places unassigned villagers: it joins one to the settlement claiming its
-meeting bell or its position, and attempts a founding only when neither is claimed. Once assigned, affiliation survives
-travel, unloading, dimension changes, and loss of a bed or workstation. Crossing a border is a position change, not a
-membership transition.
+Every Settlements villager reports at a regular interval while its AI runs, and
+[SettlementAssignmentService][assignment] acts on the report. It joins an unassigned villager to the settlement claiming
+its meeting bell or its position, and has it file a founding ticket only when neither is claimed. A member files none,
+because a founding never takes a villager from its settlement. A report shows only that the villager is loaded, so it
+never counts as attending a gathering. Once assigned, affiliation survives travel, unloading, dimension changes, and
+loss of a bed or workstation. Crossing a border is a position change, not a membership transition.
 
 [SettlementMembershipService][membership] coordinates attachment changes, roster changes, and member history. The
 roster is a persisted index of living Settlements villagers, babies included, not another authority over affiliation.
@@ -216,8 +249,8 @@ in the same saved data as the deletion, preventing the durable structure start f
 and tombstone together avoids a split between chunk and settlement saves. Founded settlements have no structure record
 to recreate them and need no tombstone.
 
-Members reconcile a reference that no longer resolves on load or their membership cadence, becoming unassigned;
-disbanding does not scan the world's entities. Vanilla villagers carrying the reference are not reconciled and keep it.
+Members reconcile a reference that no longer resolves on load or at their next report, becoming unassigned; disbanding
+does not scan the world's entities. Vanilla villagers carrying the reference are not reconciled and keep it.
 Founding again at the same place creates a new identity rather than restoring the deleted record. The generation origin
 does not exempt a settlement from the shared health rule.
 
@@ -237,17 +270,20 @@ owns the lifecycle event contracts.
 
 ### Client projections
 
-[SettlementClientView][client-view] reads two transient, synced attachments: watched chunks carry their claimant, and
-the level directory carries settlement summaries and whether founding is allowed. Neither is saved or used as a server
-authority. The directory spans the dimension because rename previews need all occupied names; it contains no settlement
-positions. Knowing a name through this projection does not count as discovering its location.
+[SettlementClientView][client-view] reads transient, synced attachments: watched chunks carry their claimant and what
+their unclaimed bells show of a founding, and the level directory carries settlement summaries and what founding needs
+there. None is saved or used as a server authority. The directory spans the dimension because rename previews need all
+occupied names; it contains no settlement positions, which is why the state of a bell travels with its chunk instead.
+Knowing a name through this projection does not count as discovering its location. A bell's state refers to another
+settlement by id, and the client reads the name from the directory, so a rename shows at once.
 
 The directory receives a full snapshot when a player joins, respawns, or changes dimension, and incremental changes
-afterward. Claim state must be reconciled when a player watches a chunk: a chunk can lose full status and return
-without another load event. A load-only update would send stale ownership after a founding or disband. See
-[claim synchronization][claim-sync] and [directory synchronization][directory-sync]. These projections, like the arrival
+afterward. Chunk state must be reconciled when a player watches a chunk: a chunk can lose full status and return
+without another load event. A load-only update would send stale ownership after a founding or disband, or a stale bell
+state. See [claim synchronization][claim-sync], [founding status synchronization][founding-status-sync], and
+[directory synchronization][directory-sync]. These projections, like the arrival
 message below, participate in the network compatibility promise described by
-[P18](../standards/platform.md#p18--payload-negotiation-compares-a-version-string-never-the-codecs).
+[P18][p18].
 
 While a player holds an item in `#settlements:shows_settlement_borders`, [SettlementBorderRenderer][border-renderer]
 draws the outlines of nearby claims on the ground, reading only these projections. A chunk the client does not hold
@@ -267,10 +303,9 @@ movement update can forget which settlement the player occupied.
 
 Transitions publish exits before entries. Building exits precede their settlement exit, and settlement entries precede
 building entries, so consumers never observe a building arrival before its enclosing settlement. The cause travels
-with the event ([SettlementRegionCause][region-cause]): moving into a place, recording it, founding it around a player,
-and disbanding it need different presentation. Logging in, respawning, and changing dimension count as movement and
-publish entries for wherever the player lands. Logout publishes no exits, so a consumer pairing entries with exits must
-treat logout as leaving.
+with the event ([SettlementRegionCause][region-cause]) and states what happened, whether or not a consumer presents it
+differently. Logging in, respawning, and changing dimension count as movement and publish entries for wherever the
+player lands. Logout publishes no exits, so a consumer pairing entries with exits must treat logout as leaving.
 
 ## Bell interactions, arrival, and discovery
 
@@ -279,19 +314,20 @@ settlement. Renaming happens only through a name tag used on a bell in the claim
 writer of a stored name and resolves conflicts within the dimension. Keeping the settlement's name independent of bell
 names prevents two bells in one claim from presenting competing identities.
 
-The [bell hover][bell-hover] shows the claimed settlement and its fading status, or a founding cue on an unclaimed bell,
-and previews the rename a main-hand name tag would make. The [interaction handler][name-tag] uses the same naming rule
-on the server and respects build permission and item-use denials. The preview is a prediction from synced state, so a
-concurrent server change can alter the result.
+The [bell hover][bell-hover] shows the claimed settlement and its fading status, or how far founding has come on an
+unclaimed bell: what it still needs, whether too little land or a failure is holding it back, and whether villagers of
+other settlements meet there. It also previews the rename a main-hand name tag would make. The
+[interaction handler][name-tag] uses the same naming rule on the server and respects build permission and item-use
+denials. The preview is a prediction from synced state, so a concurrent server change can alter the result.
 
 [SettlementArrivalAnnouncer][announcer] decides which settlement moment a player receives;
 [SettlementAnnouncementType][announcement-type] defines the moments and who receives each.
 [PlayerSettlementDiscoveries][discoveries] persists discovery by dimension and identity across death and renaming. That
 record is server-only and never synced. Login prunes discoveries of settlements that a loaded dimension no longer
-stores. Spectators receive no moments and record no discoveries. A founding around a player gets its founding
-announcement; recording a generated settlement participates in ordinary discovery. Rename emphasis belongs to the
-player who renamed it, while the name update reaches the other clients through synchronization. Founding around a
-player and renaming both count as that player's discovery.
+stores. Spectators receive no moments and record no discoveries. A settlement founded or recorded around a player is a
+discovery, just as one the player walks into for the first time is. Rename emphasis belongs to the player who renamed
+it, while the name update reaches the other clients through synchronization. Renaming a settlement also discovers it for
+that player.
 
 Arrival messages carry the information needed to display their moment. In particular, disband presentation cannot
 depend on looking up a summary that has just been removed. The client owns queuing, re-entry suppression, and delayed
@@ -299,7 +335,7 @@ departure display. Discovery is recorded when the server announces it, not when 
 a pending discovery only when the HUD can show it, but can still drop it unshown, so the record and what the player saw
 can disagree. [SettlementArrivalHudRenderer][arrival-hud] draws each moment as a title at the top center of the screen
 and plays any sound the moment carries. It follows the shared suppression rule in
-[Player Surfaces](player_surfaces.md#when-no-hud-region-draws).
+[Player Surfaces][hud-suppression].
 
 ## Contributor seams and current limits
 
@@ -309,7 +345,7 @@ founding and disband actions use the application services, keeping operator acti
 For configuration changes, start at [SettlementFoundingConfig][founding-config],
 [SettlementDecayConfig][decay-config], and [SettlementTitleConfig][title-config]. Naming content enters through
 [SettlementNamePoolDataManager][name-data]; character and history content belong to the
-[generation extension guide](generation/datapack_extensions.md). Values and formats stay with those authorities.
+[generation extension guide][datapack-extensions]. Values and formats stay with those authorities.
 
 Consumers must account for the limits of the available evidence. A villager deleted externally while unloaded can leave
 a stale roster row; the roster is not a live entity census. A stale row still counts toward health, so it can keep a
@@ -328,6 +364,8 @@ from the persistence and observation responsibilities described here.
 [saved-data]: ../../src/main/java/dev/breezes/settlements/infrastructure/minecraft/persistence/SettlementSavedData.java
 [recorder]: ../../src/main/java/dev/breezes/settlements/application/settlement/persistence/GeneratedSettlementRecorder.java
 [founding]: ../../src/main/java/dev/breezes/settlements/application/settlement/founding/SettlementFoundingService.java
+[founding-tickets]: ../../src/main/java/dev/breezes/settlements/application/settlement/founding/SettlementFoundingTicketService.java
+[founding-status-sync]: ../../src/main/java/dev/breezes/settlements/application/settlement/founding/SettlementFoundingStatusSync.java
 [founding-dates]: ../../src/main/java/dev/breezes/settlements/domain/settlement/model/SettlementFounding.java
 [queries]: ../../src/main/java/dev/breezes/settlements/application/settlement/query/SettlementQueryService.java
 [civil-time]: ../../src/main/java/dev/breezes/settlements/domain/world/CivilDateTime.java
@@ -364,3 +402,10 @@ from the persistence and observation responsibilities described here.
 [decay-config]: ../../src/main/java/dev/breezes/settlements/application/settlement/health/SettlementDecayConfig.java
 [title-config]: ../../src/main/java/dev/breezes/settlements/presentation/ui/hud/SettlementTitleConfig.java
 [name-data]: ../../src/main/java/dev/breezes/settlements/infrastructure/minecraft/data/naming/SettlementNamePoolDataManager.java
+[generation]: generation/overview.md
+[minecraft-integration]: generation/minecraft_integration.md
+[character-entry]: generation/overview.md#orchestration
+[history-phase]: generation/pipeline.md#44-history-event-phase
+[p18]: ../standards/platform.md#p18--payload-negotiation-compares-a-version-string-never-the-codecs
+[hud-suppression]: player_surfaces.md#when-no-hud-region-draws
+[datapack-extensions]: generation/datapack_extensions.md

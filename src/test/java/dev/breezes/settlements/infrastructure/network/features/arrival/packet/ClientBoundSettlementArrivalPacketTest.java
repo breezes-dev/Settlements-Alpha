@@ -29,7 +29,7 @@ class ClientBoundSettlementArrivalPacketTest {
                 .dimension(NETHER)
                 .settlementId(SETTLEMENT_ID)
                 .name("Millbrook")
-                .status(new SettlementSummary.Fading(3, 1, 4))
+                .status(new SettlementSummary.Fading(3, 1))
                 .previousName("Ashford")
                 .build();
 

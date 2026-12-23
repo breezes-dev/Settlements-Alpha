@@ -22,45 +22,51 @@ class SettlementDirectorySyncHandlerTest {
 
     private static final SettlementSummary HEALTHY_ASHFORD = new SettlementSummary("Ashford", null);
     private static final SettlementSummary FADING_ASHFORD =
-            new SettlementSummary("Ashford", new SettlementSummary.Fading(2, 1, 2));
+            new SettlementSummary("Ashford", new SettlementSummary.Fading(2, 1));
     private static final SettlementSummary BRAMBLE_SUMMARY = new SettlementSummary("Bramble", null);
     private static final SettlementSummary CRESTON_SUMMARY =
-            new SettlementSummary("Creston", new SettlementSummary.Fading(0, 0, 2));
+            new SettlementSummary("Creston", new SettlementSummary.Fading(0, 0));
+
+    /**
+     * A minimum of the test's own.
+     */
+    private static final int MINIMUM_RESIDENTS = 5;
 
     private final SettlementDirectorySyncHandler handler = new SettlementDirectorySyncHandler();
 
     @Test
     void initialSync_givesAClientTheWholeDirectory() {
         // Arrange
-        SettlementDirectory server = new SettlementDirectory(true,
+        SettlementDirectory server = new SettlementDirectory(true, MINIMUM_RESIDENTS,
                 Map.of(ASHFORD, FADING_ASHFORD, CRESTON, CRESTON_SUMMARY));
 
         // Act
         SettlementDirectory client = this.send(server, true, null);
 
         // Assert
-        assertTrue(client.foundingAllowed());
+        assertTrue(client.isFoundingAllowed());
+        assertEquals(MINIMUM_RESIDENTS, client.getMinimumResidents());
         assertEquals(Map.of(ASHFORD, FADING_ASHFORD, CRESTON, CRESTON_SUMMARY), client.summaries());
     }
 
     @Test
     void initialSync_replacesTheCopyAClientAlreadyHolds() {
         // Arrange: a respawn in the same dimension keeps the client's level, and its stale copy with it
-        SettlementDirectory stale = new SettlementDirectory(true, Map.of(BRAMBLE, BRAMBLE_SUMMARY));
-        SettlementDirectory server = new SettlementDirectory(false, Map.of(ASHFORD, HEALTHY_ASHFORD));
+        SettlementDirectory stale = new SettlementDirectory(true, MINIMUM_RESIDENTS, Map.of(BRAMBLE, BRAMBLE_SUMMARY));
+        SettlementDirectory server = new SettlementDirectory(false, MINIMUM_RESIDENTS, Map.of(ASHFORD, HEALTHY_ASHFORD));
 
         // Act
         SettlementDirectory client = this.send(server, true, stale);
 
         // Assert
-        assertFalse(client.foundingAllowed());
+        assertFalse(client.isFoundingAllowed());
         assertEquals(Map.of(ASHFORD, HEALTHY_ASHFORD), client.summaries());
     }
 
     @Test
     void initialSync_leavesTheChangesOwedToOtherClientsForTheNextBroadcast() {
         // Arrange
-        SettlementDirectory server = new SettlementDirectory(true, Map.of(ASHFORD, HEALTHY_ASHFORD));
+        SettlementDirectory server = new SettlementDirectory(true, MINIMUM_RESIDENTS, Map.of(ASHFORD, HEALTHY_ASHFORD));
         SettlementDirectory earlier = this.send(server, true, null);
         server.put(ASHFORD, FADING_ASHFORD);
         this.send(server, true, null);
@@ -75,7 +81,7 @@ class SettlementDirectorySyncHandlerTest {
     @Test
     void broadcast_bringsAClientCopyUpToDate() {
         // Arrange
-        SettlementDirectory server = new SettlementDirectory(false,
+        SettlementDirectory server = new SettlementDirectory(false, MINIMUM_RESIDENTS,
                 Map.of(ASHFORD, HEALTHY_ASHFORD, BRAMBLE, BRAMBLE_SUMMARY));
         SettlementDirectory client = this.send(server, true, null);
         server.put(ASHFORD, FADING_ASHFORD);
@@ -86,14 +92,15 @@ class SettlementDirectorySyncHandlerTest {
         SettlementDirectory updated = this.send(server, false, client);
 
         // Assert
-        assertFalse(updated.foundingAllowed());
+        assertFalse(updated.isFoundingAllowed());
+        assertEquals(MINIMUM_RESIDENTS, updated.getMinimumResidents());
         assertEquals(Map.of(ASHFORD, FADING_ASHFORD, CRESTON, CRESTON_SUMMARY), updated.summaries());
     }
 
     @Test
     void broadcast_carriesOnlyTheSummariesThatChanged() {
         // Arrange
-        SettlementDirectory server = new SettlementDirectory(true,
+        SettlementDirectory server = new SettlementDirectory(true, MINIMUM_RESIDENTS,
                 Map.of(ASHFORD, HEALTHY_ASHFORD, BRAMBLE, BRAMBLE_SUMMARY));
         server.put(CRESTON, CRESTON_SUMMARY);
 
@@ -107,8 +114,8 @@ class SettlementDirectorySyncHandlerTest {
     @Test
     void broadcast_carriesNothing_forASummaryEqualToTheOneHeld() {
         // Arrange: a check-in, or a fading step that keeps the days left, projects the summary already held
-        SettlementDirectory server = new SettlementDirectory(true, Map.of(ASHFORD, FADING_ASHFORD));
-        boolean changed = server.put(ASHFORD, new SettlementSummary("Ashford", new SettlementSummary.Fading(2, 1, 2)));
+        SettlementDirectory server = new SettlementDirectory(true, MINIMUM_RESIDENTS, Map.of(ASHFORD, FADING_ASHFORD));
+        boolean changed = server.put(ASHFORD, new SettlementSummary("Ashford", new SettlementSummary.Fading(2, 1)));
 
         // Act
         SettlementDirectory carried = this.send(server, false, null);
@@ -121,7 +128,7 @@ class SettlementDirectorySyncHandlerTest {
     @Test
     void broadcast_carriesEachChangeOnce() {
         // Arrange
-        SettlementDirectory server = new SettlementDirectory(true, Map.of(ASHFORD, HEALTHY_ASHFORD));
+        SettlementDirectory server = new SettlementDirectory(true, MINIMUM_RESIDENTS, Map.of(ASHFORD, HEALTHY_ASHFORD));
         server.put(ASHFORD, FADING_ASHFORD);
         this.send(server, false, null);
 
@@ -135,7 +142,7 @@ class SettlementDirectorySyncHandlerTest {
     @Test
     void broadcast_changesNothing_onACopyWhoseInitialSyncAlreadyHeldIt() {
         // Arrange: changes made while the level had no players are broadcast later, to a player who joined since
-        SettlementDirectory server = new SettlementDirectory(true,
+        SettlementDirectory server = new SettlementDirectory(true, MINIMUM_RESIDENTS,
                 Map.of(ASHFORD, HEALTHY_ASHFORD, BRAMBLE, BRAMBLE_SUMMARY));
         server.put(ASHFORD, FADING_ASHFORD);
         server.remove(BRAMBLE);

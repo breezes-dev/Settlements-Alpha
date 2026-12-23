@@ -208,6 +208,19 @@ clear. Split sentences that make the reader untangle several conditions or conse
 Preserve the reasoning, qualifications, units, and exceptions. Straightforward wording does not require shorter
 explanations or less technical detail.
 
+### D14 — Put long link targets at the bottom of the file
+
+Markdown documentation is read and edited as source as well as rendered, and a long path in the middle of a sentence
+makes that sentence hard to read and hard to wrap. Write the link as `[SettlementStore][store]` and define `[store]:`
+in one block at the end of the file.
+
+A target may stay inline only when it is a bare file name, such as `player_surfaces.md`, or a heading on the same page.
+Every other target goes in the block: a source file, a path through another folder, a heading in another file, or a web
+address.
+
+Define each target once, under a short lowercase label that names it, and delete a definition when its last use goes. A
+label with no definition does not render as a link, so check that every label used has one.
+
 ---
 
 ## Worked examples

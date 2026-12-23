@@ -6,7 +6,7 @@ package dev.breezes.settlements.domain.settlement.model;
 public enum SettlementLogType {
 
     /**
-     * The settlement was founded.
+     * The settlement was founded as its record began.
      */
     FOUNDED,
 
@@ -18,7 +18,8 @@ public enum SettlementLogType {
     /**
      * A villager joined or rejoined the living roster.
      * <p>
-     * A founding member's entry has the detail{@link #FOUNDER_DETAIL}.
+     * Only a join at the time of founding carries {@link #FOUNDER_DETAIL}. The first members recorded for an
+     * established settlement join without it.
      */
     JOINED,
 

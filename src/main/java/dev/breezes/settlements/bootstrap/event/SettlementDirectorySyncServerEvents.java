@@ -49,7 +49,8 @@ public final class SettlementDirectorySyncServerEvents implements SettlementStor
             summaries.put(settlement.id(), this.summarize(settlement));
         }
         level.setData(AttachmentRegistry.SETTLEMENT_DIRECTORY,
-                new SettlementDirectory(SettlementFoundingService.dimensionAllowsFounding(level), summaries));
+                new SettlementDirectory(SettlementFoundingService.dimensionAllowsFounding(level),
+                        this.foundingConfig.minimumResidents(), summaries));
     }
 
     @Override
@@ -69,8 +70,7 @@ public final class SettlementDirectorySyncServerEvents implements SettlementStor
     }
 
     private SettlementSummary summarize(Settlement settlement) {
-        return SettlementSummary.of(settlement, this.healthService.fadingDuration().orElse(null),
-                this.foundingConfig.minimumResidents());
+        return SettlementSummary.of(settlement, this.healthService.fadingDuration().orElse(null));
     }
 
 }

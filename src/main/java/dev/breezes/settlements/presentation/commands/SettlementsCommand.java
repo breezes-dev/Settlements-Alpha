@@ -245,7 +245,7 @@ public final class SettlementsCommand {
                 .append(ComponentUtils.copyOnClickText(settlement.id().toString()))
                 .append(", " + (settlement.founding().isEstablished() ? "established" : "new") + ", claiming "
                         + claimed + " of the " + requested + " chunks requested, with " + founded.members().size()
-                        + " founding member(s)"), true);
+                        + " first member(s)"), true);
         describe(source, settlement, level);
     }
 
@@ -258,6 +258,8 @@ public final class SettlementsCommand {
             case IN_FLIGHT -> Component.literal("A settlement is already being founded at " + theBell);
             case CLAIMED -> Component.literal("The bell at " + bell.toShortString() + " stands in ")
                     .append(inspectLink(Objects.requireNonNull(refused.claimant()), dimensionName(level)));
+            case AREA_NOT_READY -> Component.literal("Some villagers around " + theBell + " may not be active yet, and "
+                    + "would be left out. Move closer to the bell, then try again");
             case TOO_FEW_FOUNDERS -> Component.literal("Only " + refused.found() + " unassigned villager(s) gather at "
                     + theBell + ", and founding needs " + refused.required());
             case TOO_FEW_CHUNKS -> Component.literal("Only " + refused.found() + " chunk(s) around " + theBell

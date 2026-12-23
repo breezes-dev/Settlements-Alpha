@@ -68,7 +68,7 @@ public final class SettlementAnnouncementQueue implements ClientSessionResettabl
         PendingTitle pending = this.pendingTitle;
         boolean pendingForThis = pending != null && SettlementKey.of(pending.arrival()).equals(SettlementKey.of(arrival));
         switch (arrival.announcementType()) {
-            case DISCOVERY, FOUNDED, RENAMED, DISBANDED -> this.pendingTitle = new PendingTitle(arrival, nowMillis);
+            case DISCOVERY, RENAMED, DISBANDED -> this.pendingTitle = new PendingTitle(arrival, nowMillis);
             case ENTRY -> {
                 // Routine reentry must not hide an unshown discovery or settlement change for the same settlement.
                 if (!pendingForThis) {

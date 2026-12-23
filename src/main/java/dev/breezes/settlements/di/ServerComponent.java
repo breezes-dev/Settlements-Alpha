@@ -50,6 +50,7 @@ import dev.breezes.settlements.bootstrap.event.ResourceIndexRefresherServerEvent
 import dev.breezes.settlements.bootstrap.event.SettlementArrivalAnnouncer;
 import dev.breezes.settlements.bootstrap.event.SettlementClaimSyncServerEvents;
 import dev.breezes.settlements.bootstrap.event.SettlementDirectorySyncServerEvents;
+import dev.breezes.settlements.bootstrap.event.SettlementFoundingTicketServerEvents;
 import dev.breezes.settlements.bootstrap.event.SettlementHealthServerEvents;
 import dev.breezes.settlements.bootstrap.event.TradeSessionReaperServerEvents;
 import dev.breezes.settlements.bootstrap.event.UiSyncServerEvents;
@@ -154,6 +155,8 @@ public interface ServerComponent {
     WorldEventBusReaperServerEvents worldEventBusReaperServerEvents();
 
     ResourceIndexRefresherServerEvents resourceIndexRefresherServerEvents();
+
+    SettlementFoundingTicketServerEvents settlementFoundingTicketServerEvents();
 
     SettlementHealthServerEvents settlementHealthServerEvents();
 

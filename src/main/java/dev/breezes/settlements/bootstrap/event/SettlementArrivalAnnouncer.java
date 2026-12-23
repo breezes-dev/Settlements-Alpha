@@ -1,6 +1,5 @@
 package dev.breezes.settlements.bootstrap.event;
 
-import dev.breezes.settlements.application.settlement.founding.SettlementFoundingConfig;
 import dev.breezes.settlements.application.settlement.health.SettlementHealthService;
 import dev.breezes.settlements.application.settlement.persistence.SettlementStore;
 import dev.breezes.settlements.bootstrap.registry.attachments.AttachmentRegistry;
@@ -41,7 +40,6 @@ public final class SettlementArrivalAnnouncer {
 
     private final SettlementStore settlementStore;
     private final SettlementHealthService healthService;
-    private final SettlementFoundingConfig foundingConfig;
 
     @SubscribeEvent
     public void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
@@ -75,7 +73,7 @@ public final class SettlementArrivalAnnouncer {
 
         Settlement settlement = event.getSettlement();
         boolean discovered = discover(player, event.getDimension(), settlement.id());
-        send(player, SettlementAnnouncementType.ofEntry(event.getCause(), discovered), event.getDimension(), settlement,
+        send(player, SettlementAnnouncementType.ofEntry(discovered), event.getDimension(), settlement,
                 this.status(settlement), null);
     }
 
@@ -125,8 +123,7 @@ public final class SettlementArrivalAnnouncer {
 
     @Nullable
     private SettlementSummary.Fading status(Settlement settlement) {
-        return SettlementSummary.of(settlement, this.healthService.fadingDuration().orElse(null),
-                this.foundingConfig.minimumResidents()).fading();
+        return SettlementSummary.of(settlement, this.healthService.fadingDuration().orElse(null)).fading();
     }
 
     private static void send(ServerPlayer player, SettlementAnnouncementType announcementType,

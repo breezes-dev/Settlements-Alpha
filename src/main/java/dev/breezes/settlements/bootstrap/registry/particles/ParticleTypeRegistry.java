@@ -31,6 +31,13 @@ public class ParticleTypeRegistry {
             REGISTRY.register("sleeping_z", () -> new SimpleParticleType(false));
 
     /**
+     * Muddy footstep on the ground at the spawn position. Its x speed scales the smudge instead of moving it, with 1 for
+     * an adult wolf's.
+     */
+    public static final Supplier<SimpleParticleType> MUD_SMUDGE =
+            REGISTRY.register("mud_smudge", () -> new SimpleParticleType(false));
+
+    /**
      * Colorable magic orb particle. Carries color + motion mode via {@link OrbParticleOptions}
      * so a single registered type covers all colors and motion styles.
      */

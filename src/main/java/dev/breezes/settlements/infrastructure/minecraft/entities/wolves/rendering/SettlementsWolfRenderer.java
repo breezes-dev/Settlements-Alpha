@@ -10,8 +10,8 @@ import net.minecraft.world.entity.animal.Wolf;
 import javax.annotation.Nonnull;
 
 /**
- * Renders a {@link SettlementsWolf} identically to a vanilla wolf, adding a transient squash-and-stretch
- * when the wolf is petted.
+ * Renders a {@link SettlementsWolf} as a vanilla wolf, adding mud while it is dirty and a transient
+ * squash-and-stretch when it is petted.
  * <p>
  * The squish is a whole-model {@link PoseStack} scale layered on top of vanilla's transforms, so it needs
  * no model subclass and never touches the hitbox. Mirrors the Settlements cat renderer.
@@ -20,6 +20,8 @@ public class SettlementsWolfRenderer extends WolfRenderer {
 
     public SettlementsWolfRenderer(@Nonnull EntityRendererProvider.Context context) {
         super(context);
+        // Added after vanilla's layers, so mud covers the collar too
+        this.addLayer(new SettlementsWolfMudLayer(this));
     }
 
     @Override

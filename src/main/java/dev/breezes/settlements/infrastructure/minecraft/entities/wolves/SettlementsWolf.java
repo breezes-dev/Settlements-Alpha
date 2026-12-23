@@ -4,6 +4,7 @@ import dev.breezes.settlements.application.ai.behavior.usecases.wolf.walkdog.Wol
 import dev.breezes.settlements.application.ai.behavior.usecases.wolf.walkdog.WolfWalkConfig;
 import dev.breezes.settlements.application.ai.brain.DefaultBrain;
 import dev.breezes.settlements.bootstrap.registry.entities.EntityRegistry;
+import dev.breezes.settlements.bootstrap.registry.particles.ParticleTypeRegistry;
 import dev.breezes.settlements.di.SettlementsDagger;
 import dev.breezes.settlements.domain.ai.behavior.contracts.IBehavior;
 import dev.breezes.settlements.domain.ai.behavior.model.BehaviorStatus;
@@ -30,14 +31,18 @@ import dev.breezes.settlements.infrastructure.minecraft.mixins.WolfMixin;
 import dev.breezes.settlements.infrastructure.minecraft.navigation.VanillaBasicNavigationManager;
 import dev.breezes.settlements.shared.util.RandomUtil;
 import lombok.Getter;
-import lombok.Setter;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
@@ -58,6 +63,7 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.EventHooks;
 
 import javax.annotation.Nonnull;
@@ -70,16 +76,20 @@ import java.util.Set;
 
 public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pettable, VillagerPet {
 
+    private static final EntityDataAccessor<Boolean> DATA_DIRTY = SynchedEntityData.defineId(SettlementsWolf.class,
+            EntityDataSerializers.BOOLEAN);
     private static final String DIRTY_NBT_KEY = "Dirty";
     private static final String DISPLAY_COAT_TAG = "coat";
     private static final String DISPLAY_COLLAR_TAG = "collar";
     private static final String DISPLAY_BABY_TAG = "baby";
+    private static final String DISPLAY_MUDDY_TAG = "muddy";
     private static final ClockTicks UNTAMED_LIFETIME = ClockTicks.minutes(30);
     private static final ClockTicks DIRTY_ROLL_INTERVAL = ClockTicks.minutes(1);
     private static final double DIRTY_CHANCE = 0.05D;
     private static final int POOF_PARTICLE_COUNT = 12;
     private static final double POOF_PARTICLE_OFFSET = 0.25D;
     private static final double POOF_PARTICLE_SPEED = 0.02D;
+    private static final float BLOCKS_BETWEEN_MUDDY_FOOTSTEPS = 0.45F;
 
     private final IBrain settlementsBrain;
     @Getter
@@ -90,9 +100,9 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
 
     private final Set<Class<?>> followOwnerLocks;
 
-    @Getter
-    @Setter
-    private boolean dirty;
+    // Advanced only on the client
+    private float distanceSinceMuddyFootstep;
+    private boolean nextMuddyFootstepOnLeft;
 
     private final PetReaction petReaction = PetReaction.builder()
             .cooldown(ClockTicks.seconds(1))
@@ -109,12 +119,25 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
         this.untamedLifetime = UNTAMED_LIFETIME.asTickable();
         this.dirtyRollTimer = Tickable.staggered(DIRTY_ROLL_INTERVAL);
         this.followOwnerLocks = new HashSet<>();
-        this.dirty = false;
 
         if (!level.isClientSide()) {
             // Goals run only on the server
             this.initGoals();
         }
+    }
+
+    @Override
+    protected void defineSynchedData(@Nonnull SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(DATA_DIRTY, false);
+    }
+
+    public boolean isDirty() {
+        return this.entityData.get(DATA_DIRTY);
+    }
+
+    public void setDirty(boolean dirty) {
+        this.entityData.set(DATA_DIRTY, dirty);
     }
 
     public void lockFollowOwner(@Nonnull Class<?> owner) {
@@ -136,13 +159,22 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
     @Override
     public void addAdditionalSaveData(@Nonnull CompoundTag tag) {
         super.addAdditionalSaveData(tag);
-        tag.putBoolean(DIRTY_NBT_KEY, this.dirty);
+        tag.putBoolean(DIRTY_NBT_KEY, this.isDirty());
     }
 
     @Override
     public void readAdditionalSaveData(@Nonnull CompoundTag tag) {
         super.readAdditionalSaveData(tag);
-        this.dirty = tag.getBoolean(DIRTY_NBT_KEY);
+        this.setDirty(tag.getBoolean(DIRTY_NBT_KEY));
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+
+        if (this.level().isClientSide()) {
+            this.tickMuddyFootsteps();
+        }
     }
 
     @Override
@@ -303,13 +335,46 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
     }
 
     private void rollForDirtyState() {
-        if (this.dirty || !this.dirtyRollTimer.tickCheckAndReset(1)) {
+        if (this.isDirty() || !this.dirtyRollTimer.tickCheckAndReset(1)) {
             return;
         }
 
         if (RandomUtil.chance(DIRTY_CHANCE)) {
-            this.dirty = true;
+            this.setDirty(true);
         }
+    }
+
+    private void tickMuddyFootsteps() {
+        if (!this.isDirty() || !this.onGround() || this.isInWater()) {
+            return;
+        }
+
+        // Vanilla's step hook runs only on the server for a mob, so the client measures the walk itself
+        this.distanceSinceMuddyFootstep += (float) Mth.length(this.getX() - this.xo, this.getZ() - this.zo);
+        if (this.distanceSinceMuddyFootstep < BLOCKS_BETWEEN_MUDDY_FOOTSTEPS * this.getAgeScale()) {
+            return;
+        }
+
+        this.distanceSinceMuddyFootstep = 0.0F;
+        this.leaveMuddyFootstep();
+    }
+
+    private void leaveMuddyFootstep() {
+        Vec3 heading = Vec3.directionFromRotation(0.0F, this.yBodyRot);
+        float scale = this.getAgeScale();
+        double sideOffset = (this.nextMuddyFootstepOnLeft ? -0.1D : 0.1D) * scale;
+        this.nextMuddyFootstepOnLeft = !this.nextMuddyFootstepOnLeft;
+
+        double x = this.getX() - heading.z * sideOffset;
+        double z = this.getZ() + heading.x * sideOffset;
+
+        // Past a ledge, the smudge would float
+        BlockPos groundPosition = BlockPos.containing(x, this.getY() - 0.001D, z);
+        if (this.level().getBlockState(groundPosition).getCollisionShape(this.level(), groundPosition).isEmpty()) {
+            return;
+        }
+
+        this.level().addParticle(ParticleTypeRegistry.MUD_SMUDGE.get(), x, this.getY(), z, scale, 0.0D, 0.0D);
     }
 
     private void initGoals() {
@@ -399,7 +464,7 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
     }
 
     /**
-     * Holds the coat, the collar's color, and whether the wolf is a baby.
+     * Holds the coat, the collar's color, whether the wolf is a baby, and whether it is muddy.
      */
     @Override
     public CompoundTag snapshotDisplayTag() {
@@ -408,6 +473,7 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
                 .ifPresent(coat -> displayTag.putString(DISPLAY_COAT_TAG, coat.location().toString()));
         displayTag.putString(DISPLAY_COLLAR_TAG, this.getCollarColor().getSerializedName());
         displayTag.putBoolean(DISPLAY_BABY_TAG, this.isBaby());
+        displayTag.putBoolean(DISPLAY_MUDDY_TAG, this.isDirty());
         return displayTag;
     }
 
@@ -422,6 +488,7 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
         }
         this.applyCollarColor(DyeColor.byName(displayTag.getString(DISPLAY_COLLAR_TAG), this.getCollarColor()));
         this.setBaby(displayTag.getBoolean(DISPLAY_BABY_TAG));
+        this.setDirty(displayTag.getBoolean(DISPLAY_MUDDY_TAG));
     }
 
     /**

@@ -26,6 +26,7 @@ import dev.breezes.settlements.infrastructure.minecraft.items.VillagerTotemItem;
 import dev.breezes.settlements.infrastructure.rendering.debug.DevTooling;
 import dev.breezes.settlements.infrastructure.rendering.particles.AlchemicalSlimeSquishParticle;
 import dev.breezes.settlements.infrastructure.rendering.particles.EggSplatParticle;
+import dev.breezes.settlements.infrastructure.rendering.particles.MudSmudgeParticle;
 import dev.breezes.settlements.infrastructure.rendering.particles.OrbParticle;
 import dev.breezes.settlements.infrastructure.rendering.particles.SleepingZParticle;
 import dev.breezes.settlements.infrastructure.rendering.particles.StunnedStarParticle;
@@ -146,6 +147,7 @@ public class ClientModEvents {
         event.registerSpriteSet(ParticleTypeRegistry.STUNNED_STAR.get(), StunnedStarParticle.Provider::new);
         event.registerSpriteSet(ParticleTypeRegistry.ORB.get(), OrbParticle.Provider::new);
         event.registerSpriteSet(ParticleTypeRegistry.SLEEPING_Z.get(), SleepingZParticle.Provider::new);
+        event.registerSpriteSet(ParticleTypeRegistry.MUD_SMUDGE.get(), MudSmudgeParticle.Provider::new);
     }
 
     @SubscribeEvent

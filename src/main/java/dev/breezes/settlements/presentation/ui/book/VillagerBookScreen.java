@@ -115,8 +115,8 @@ public final class VillagerBookScreen extends Screen {
     }
 
     /**
-     * Attaches the given server session. Replacing a previously attached session clears the book's Day and Goods
-     * facts, so the old session's are never shown as current. Requires the render thread.
+     * Attaches the given server session. Replacing a previously attached session clears the book's Day, Goods,
+     * and Pets facts, so the old session's are never shown as current. Requires the render thread.
      *
      * @param sessionId a positive server session ID associated with this book's villager
      */
@@ -169,13 +169,15 @@ public final class VillagerBookScreen extends Screen {
     @Override
     public void tick() {
         this.uiClientState.tickHeartbeatIfNeeded(this.sessionId);
-        // Refresh synced facts before changing availability so newly available pages show current values
+        // Refresh the facts read on the client before changing availability so newly available pages show current values
         ClientLevel level = this.minecraft.level;
         if (level != null && level.getEntity(this.villagerEntityId) instanceof Villager villager) {
             this.bookState.refreshSyncedFacts(villager);
         }
+        this.bookState.refreshFindablePets();
         this.followChannelPageState();
-        // A clasp close gives input back once it has fastened the book, which then drops away without the screen
+        // A clasp close gives input back once it has fastened the book, which then drops away without the screen, and a
+        // click on a page that closes the book only once the book is gone
         if (!this.bookState.holdsInput()) {
             this.onClose();
         }
@@ -392,8 +394,8 @@ public final class VillagerBookScreen extends Screen {
             this.unavailableLine = unavailableReason.getVisualOrderText();
             this.unavailableLineWidth = this.font.width(this.unavailableLine);
         }
-        // The opening announcement covers the initial page state
-        if (firstFrame) {
+        // The opening announcement covers the initial page state, and a book that is gone leaves no pages to announce
+        if (firstFrame || this.bookState.getOpenSpread() == null) {
             return;
         }
         // Vanilla says only the entries that changed, so the title repeats only when the reason comes, goes, or changes

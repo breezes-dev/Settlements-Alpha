@@ -14,6 +14,7 @@ import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.Cl
 import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookDayRecordPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookLiveFactsPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookNaturePacket;
+import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookPetsPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.book.packet.ClientBoundVillagerBookSupplyDemandPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.bubble.packet.ClientBoundBubbleSnapshotPacket;
 import dev.breezes.settlements.infrastructure.network.features.ui.sync.packet.ClientBoundHeartbeatAckUiPacket;
@@ -38,7 +39,7 @@ public class PacketRegistry {
      * Wire-format compatibility version for Settlements payloads, synced attachments, and synced entity data.
      * Shared payload channels require matching values on the client and server.
      */
-    private static final String NETWORK_VERSION = "27";
+    private static final String NETWORK_VERSION = "28";
 
     public static void bindPacketHandlers(@Nonnull RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(NETWORK_VERSION).optional();
@@ -70,6 +71,7 @@ public class PacketRegistry {
         registerClient(registrar, ClientBoundVillagerBookDayRecordPacket.ID, ClientBoundVillagerBookDayRecordPacket.CODEC);
         registerClient(registrar, ClientBoundVillagerBookBelongingsPacket.ID, ClientBoundVillagerBookBelongingsPacket.CODEC);
         registerClient(registrar, ClientBoundVillagerBookSupplyDemandPacket.ID, ClientBoundVillagerBookSupplyDemandPacket.CODEC);
+        registerClient(registrar, ClientBoundVillagerBookPetsPacket.ID, ClientBoundVillagerBookPetsPacket.CODEC);
     }
 
     private static <T extends ClientBoundPacket> void registerClient(@Nonnull PayloadRegistrar registrar,

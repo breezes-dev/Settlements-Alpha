@@ -229,7 +229,7 @@ public final class IdentityPageTreeBuilder implements NodeTreePage.TreeBuilder {
         return PageIconRowNode.builder()
                 .icon(icon)
                 .name(placeName)
-                .value(Component.literal(position.getX() + ", " + position.getY() + ", " + position.getZ()))
+                .value(Component.literal(position.toShortString()))
                 .valueInk(PageInks.PRIMARY)
                 .build();
     }

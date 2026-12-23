@@ -11,6 +11,7 @@ import dev.breezes.settlements.infrastructure.minecraft.data.schedule.VillageDay
 import dev.breezes.settlements.infrastructure.rendering.border.SettlementBorderRenderer;
 import dev.breezes.settlements.infrastructure.rendering.debug.SettlementDebugOverlayState;
 import dev.breezes.settlements.infrastructure.rendering.flare.FlarePlayback;
+import dev.breezes.settlements.infrastructure.rendering.highlight.FoundPetHighlightProvider;
 import dev.breezes.settlements.infrastructure.rendering.highlight.TotemHighlightProvider;
 import dev.breezes.settlements.infrastructure.rendering.raid.RaidWaveBeamStore;
 import dev.breezes.settlements.infrastructure.rendering.toss.ItemTossFlightStore;
@@ -35,6 +36,10 @@ public abstract class ClientLifecycleModule {
     @Binds
     @IntoSet
     abstract ClientSessionResettable totemHighlightProvider(TotemHighlightProvider implementation);
+
+    @Binds
+    @IntoSet
+    abstract ClientSessionResettable foundPetHighlightProvider(FoundPetHighlightProvider implementation);
 
     @Binds
     @IntoSet

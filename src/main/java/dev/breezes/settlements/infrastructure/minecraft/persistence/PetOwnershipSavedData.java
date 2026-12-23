@@ -2,10 +2,13 @@ package dev.breezes.settlements.infrastructure.minecraft.persistence;
 
 import dev.breezes.settlements.domain.animal.PetOwnershipTable;
 import dev.breezes.settlements.domain.animal.PetOwnershipTable.Bond;
+import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetState;
+import lombok.CustomLog;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -13,14 +16,20 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.saveddata.SavedData;
 
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
- * Persists which villager owns which pets, for every pet type, and marks itself for saving when a bond changes.
- * A bond lasts until its pet is released or its owner's pets are, whether or not either is loaded.
+ * Persists which villager owns which pets, for every pet type, with the last state saved for each pet, and marks
+ * itself for saving when a bond or a state changes. A bond lasts until its pet is released or its owner's pets are,
+ * whether either is loaded. A state is dropped when its pet's bond is dropped or replaced.
  */
+@CustomLog
 public final class PetOwnershipSavedData extends SavedData {
 
     private static final String DATA_NAME = "settlements_pet_ownership";
@@ -28,8 +37,10 @@ public final class PetOwnershipSavedData extends SavedData {
     private static final String PET_UUID_TAG = "pet";
     private static final String OWNER_UUID_TAG = "owner";
     private static final String PET_TYPE_TAG = "type";
+    private static final String PET_STATE_TAG = "state";
 
     private final PetOwnershipTable table;
+    private final Map<UUID, PetState> statesByPetId = new HashMap<>();
 
     public PetOwnershipSavedData() {
         this(new PetOwnershipTable());
@@ -61,6 +72,7 @@ public final class PetOwnershipSavedData extends SavedData {
                                              @Nonnull HolderLookup.Provider registries) {
         List<Bond> bonds = new ArrayList<>();
         ListTag entries = tag.getList(BONDS_TAG, Tag.TAG_COMPOUND);
+        Map<UUID, PetState> states = new HashMap<>();
 
         for (Tag rawEntry : entries) {
             // A malformed entry is skipped, which leaves its pet without an owner on record
@@ -79,16 +91,35 @@ public final class PetOwnershipSavedData extends SavedData {
                     .ownerId(entry.getUUID(OWNER_UUID_TAG))
                     .petTypeId(petTypeId)
                     .build());
+
+            Tag stateTag = entry.get(PET_STATE_TAG);
+            if (stateTag != null) {
+                PetState.CODEC.parse(NbtOps.INSTANCE, stateTag)
+                        .ifError(error -> log.warn("Ignoring malformed saved state of pet {}: {}",
+                                entry.getUUID(PET_UUID_TAG), error.message()))
+                        .result()
+                        .ifPresent(state -> states.put(entry.getUUID(PET_UUID_TAG), state));
+            }
         }
 
-        return new PetOwnershipSavedData(new PetOwnershipTable(bonds));
+        PetOwnershipSavedData data = new PetOwnershipSavedData(new PetOwnershipTable(bonds));
+        data.statesByPetId.putAll(states);
+        return data;
     }
 
     /**
      * Bonds the pet to the owner, replacing any other owner the pet had.
      */
     public void bond(@Nonnull UUID petId, @Nonnull UUID ownerId, @Nonnull EntityType<?> petType) {
-        this.table.bond(petId, ownerId, typeIdOf(petType));
+        this.bond(petId, ownerId, typeIdOf(petType));
+    }
+
+    void bond(UUID petId, UUID ownerId, String petTypeId) {
+        this.table.bond(petId, ownerId, petTypeId);
+        // A state saved under a replaced bond may no longer describe the pet
+        if (this.table.isDirty()) {
+            this.statesByPetId.remove(petId);
+        }
         this.saveIfChanged();
     }
 
@@ -97,6 +128,7 @@ public final class PetOwnershipSavedData extends SavedData {
      */
     public void release(@Nonnull UUID petId) {
         this.table.release(petId);
+        this.statesByPetId.remove(petId);
         this.saveIfChanged();
     }
 
@@ -104,8 +136,30 @@ public final class PetOwnershipSavedData extends SavedData {
      * Drops every bond of the owner.
      */
     public void releaseAllOf(@Nonnull UUID ownerId) {
+        this.table.petIdsOf(ownerId).forEach(this.statesByPetId::remove);
         this.table.releaseAllOf(ownerId);
         this.saveIfChanged();
+    }
+
+    /**
+     * Replaces the state saved for the pet. Does nothing for a pet without a bond.
+     */
+    public void saveState(@Nonnull UUID petId, @Nonnull PetState state) {
+        if (!this.table.isBonded(petId)) {
+            return;
+        }
+
+        if (!state.equals(this.statesByPetId.put(petId, state))) {
+            this.setDirty();
+        }
+    }
+
+    /**
+     * The state last saved for the pet, or null if the record holds none.
+     */
+    @Nullable
+    public PetState savedStateOf(@Nonnull UUID petId) {
+        return this.statesByPetId.get(petId);
     }
 
     /**
@@ -120,6 +174,21 @@ public final class PetOwnershipSavedData extends SavedData {
      */
     public List<UUID> petIdsOf(@Nonnull UUID ownerId, @Nonnull EntityType<?> petType) {
         return this.table.petIdsOf(ownerId, typeIdOf(petType));
+    }
+
+    /**
+     * The owner's bonds of every type, loaded or not, in the order they were made, read lazily. The stream must be
+     * consumed before the record changes.
+     */
+    public Stream<Bond> bondsOf(@Nonnull UUID ownerId) {
+        return this.table.bondsOf(ownerId);
+    }
+
+    /**
+     * How many pets of every type the owner has, loaded or not.
+     */
+    public int countOf(@Nonnull UUID ownerId) {
+        return this.table.countOf(ownerId);
     }
 
     /**
@@ -142,6 +211,10 @@ public final class PetOwnershipSavedData extends SavedData {
             entryTag.putUUID(PET_UUID_TAG, bond.petId());
             entryTag.putUUID(OWNER_UUID_TAG, bond.ownerId());
             entryTag.putString(PET_TYPE_TAG, bond.petTypeId());
+            PetState state = this.statesByPetId.get(bond.petId());
+            if (state != null) {
+                entryTag.put(PET_STATE_TAG, PetState.CODEC.encodeStart(NbtOps.INSTANCE, state).getOrThrow());
+            }
             entries.add(entryTag);
         }
 

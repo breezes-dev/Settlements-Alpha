@@ -8,6 +8,7 @@ import dev.breezes.settlements.di.modules.client.ClientLifecycleModule;
 import dev.breezes.settlements.di.modules.client.ClientNetworkModule;
 import dev.breezes.settlements.di.modules.client.ClientSettlementBellModule;
 import dev.breezes.settlements.di.modules.client.ClientTotemAffordanceModule;
+import dev.breezes.settlements.di.modules.client.ClientVillagerBookModule;
 import dev.breezes.settlements.di.modules.client.HudModule;
 import dev.breezes.settlements.di.modules.client.UiSyncClientModule;
 import dev.breezes.settlements.domain.attachment.AttachmentProvider;
@@ -50,6 +51,7 @@ import java.util.Set;
         ClientNetworkModule.class,
         ClientSettlementBellModule.class,
         ClientTotemAffordanceModule.class,
+        ClientVillagerBookModule.class,
         HudModule.class,
         UiSyncClientModule.class,
 })

@@ -12,6 +12,8 @@ import javax.annotation.Nonnull;
 public interface EntityHighlightSink {
 
     /**
+     * Outlines the entity even when it is invisible, so leave out one the outline must not give away.
+     *
      * @param argbColor packed 0xAARRGGBB
      */
     void highlight(@Nonnull Entity entity, int argbColor);

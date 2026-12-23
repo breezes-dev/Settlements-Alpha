@@ -190,7 +190,7 @@ public class SummonAlchemicalSlimeBehavior extends VillagerStateMachineBehavior 
             return false;
         }
 
-        int limit = this.config.expertiseSlimeLimit().getOrDefault(villager.getExpertise().getConfigName(), 0);
+        int limit = this.config.ownershipLimitAt(villager.getExpertise());
         if (!(villager.level() instanceof ServerLevel serverLevel)) {
             return false;
         }

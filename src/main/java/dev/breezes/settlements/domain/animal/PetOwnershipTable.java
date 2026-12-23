@@ -6,11 +6,13 @@ import lombok.Getter;
 import javax.annotation.Nonnull;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * The bonds between owners and the pets they own, with content-change tracking.
@@ -27,7 +29,7 @@ public final class PetOwnershipTable {
     public record Bond(UUID petId, UUID ownerId, String petTypeId) {
     }
 
-    private final Map<UUID, Bond> bondsByPetId = new HashMap<>();
+    private final Map<UUID, Bond> bondsByPetId = new LinkedHashMap<>();
     private final Map<UUID, Set<UUID>> petIdsByOwnerId = new HashMap<>();
 
     /**
@@ -103,6 +105,20 @@ public final class PetOwnershipTable {
                 .toList();
     }
 
+    /**
+     * The owner's bonds in the order they were made, read lazily. The stream must be consumed before the table changes.
+     */
+    public Stream<Bond> bondsOf(@Nonnull UUID ownerId) {
+        return this.petIdsByOwnerId.getOrDefault(ownerId, Set.of()).stream().map(this.bondsByPetId::get);
+    }
+
+    /**
+     * How many pets of every type the owner has.
+     */
+    public int countOf(@Nonnull UUID ownerId) {
+        return this.petIdsByOwnerId.getOrDefault(ownerId, Set.of()).size();
+    }
+
     public int countOf(@Nonnull UUID ownerId, @Nonnull String petTypeId) {
         return (int) this.petIdsByOwnerId.getOrDefault(ownerId, Set.of()).stream()
                 .filter(petId -> this.bondsByPetId.get(petId).petTypeId().equals(petTypeId))
@@ -118,21 +134,24 @@ public final class PetOwnershipTable {
     }
 
     /**
-     * A snapshot of every bond, in no particular order.
+     * A snapshot of every bond, in the order they were made. A table built from it keeps that order.
      */
     public List<Bond> bondsView() {
         return List.copyOf(this.bondsByPetId.values());
     }
 
     private void bond(Bond bond) {
-        Bond previous = this.bondsByPetId.put(bond.petId(), bond);
+        Bond previous = this.bondsByPetId.get(bond.petId());
         if (bond.equals(previous)) {
             return;
         }
 
         if (previous != null) {
+            // Replacing it in place would keep the old bond's place in the order
+            this.bondsByPetId.remove(bond.petId());
             this.removeFromOwnerIndex(previous);
         }
+        this.bondsByPetId.put(bond.petId(), bond);
         this.petIdsByOwnerId.computeIfAbsent(bond.ownerId(), ownerId -> new LinkedHashSet<>()).add(bond.petId());
         this.dirty = true;
     }

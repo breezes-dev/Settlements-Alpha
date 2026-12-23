@@ -33,16 +33,23 @@ public final class PageTraitWellNode extends PageNode {
 
     @Override
     public void draw(@Nonnull PageCanvas canvas, @Nonnull Font font) {
-        int left = this.getLeft();
-        int top = this.getTop();
-        int right = left + SIZE;
-        int bottom = top + SIZE;
+        drawFrame(canvas, this.getLeft(), this.getTop(), SIZE);
+        this.icon.draw(canvas, font);
+    }
+
+    /**
+     * Draws a square recessed frame with cut corners.
+     *
+     * @param size the side in page pixels
+     */
+    static void drawFrame(@Nonnull PageCanvas canvas, int left, int top, int size) {
+        int right = left + size;
+        int bottom = top + size;
         canvas.fill(left + 1, top + 1, right - 1, bottom - 1, PageGrounds.PAGE_PAPER_HIGH);
         canvas.fill(left + 1, top, right - 1, top + 1, PageInks.FAINT);
         canvas.fill(left + 1, bottom - 1, right - 1, bottom, PageInks.FAINT);
         canvas.fill(left, top + 1, left + 1, bottom - 1, PageInks.FAINT);
         canvas.fill(right - 1, top + 1, right, bottom - 1, PageInks.FAINT);
-        this.icon.draw(canvas, font);
     }
 
 }

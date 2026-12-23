@@ -12,6 +12,10 @@ import dev.breezes.settlements.presentation.ui.book.day.TomorrowAgendaPageTreeBu
 import dev.breezes.settlements.presentation.ui.book.day.TomorrowDayTypePageTreeBuilder;
 import dev.breezes.settlements.presentation.ui.book.goods.BelongingsPageTreeBuilder;
 import dev.breezes.settlements.presentation.ui.book.goods.SellsAndNeedsPageTreeBuilder;
+import dev.breezes.settlements.presentation.ui.book.pets.PetPortrait;
+import dev.breezes.settlements.presentation.ui.book.pets.PetPortraits;
+import dev.breezes.settlements.presentation.ui.book.pets.PetsPageTreeBuilder;
+import dev.breezes.settlements.presentation.ui.book.pets.RoomForMorePageTreeBuilder;
 import dev.breezes.settlements.presentation.ui.pages.PageColumn;
 import dev.breezes.settlements.presentation.ui.pages.PageNode;
 import dev.breezes.settlements.presentation.ui.pages.PageRuledHeadingNode;
@@ -29,6 +33,8 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * The book's spreads in chapter and reading order, with applied availability held steady as the displayed facts
@@ -87,7 +93,8 @@ public final class BookPageSequence {
      * Creates the villager's page sequence and assigns backgrounds in reading order, left page before right page on
      * each spread. Day has one spread for a baby and two for an adult, Today and Tomorrow in that order.
      * Tomorrow can be opened only while the facts hold a plan for the next day. Goods has one spread, Belongings on
-     * the left and Sells and Needs on the right.
+     * the left and Sells and Needs on the right. Pets has one spread, Pets on the left and Room for more on the right,
+     * which a baby's book fills with a picture and a note instead.
      * <p>
      * The chosen spreads stay fixed for the life of the sequence, even when the villager grows up.
      *
@@ -95,11 +102,15 @@ public final class BookPageSequence {
      * @param backgroundDeal the source of successive background textures
      * @param villagerName   the display name for the identity page
      * @param baby           whether the villager is a baby when the book opens
+     * @param petPortraits   the portraits the Pets page draws from
+     * @param findPet        points the reader to the pet with the entity UUID, and answers whether it could
      */
     public static BookPageSequence createForVillager(@Nonnull Font font,
                                                      @Nonnull PageBackgroundDeal backgroundDeal,
                                                      @Nonnull Component villagerName,
-                                                     boolean baby) {
+                                                     boolean baby,
+                                                     @Nonnull PetPortraits<PetPortrait> petPortraits,
+                                                     @Nonnull Predicate<UUID> findPet) {
         // Build in reading order because background assignment advances with each page
         NodeTreePage identity = new NodeTreePage(new IdentityPageTreeBuilder(villagerName),
                 backgroundDeal.dealNextBackgroundTexture(), PageSide.LEFT, font);
@@ -164,12 +175,23 @@ public final class BookPageSequence {
                 .leftPage(belongings)
                 .rightPage(sellsAndNeeds)
                 .build();
+        NodeTreePage petList = new NodeTreePage(new PetsPageTreeBuilder(baby, petPortraits, findPet),
+                backgroundDeal.dealNextBackgroundTexture(), PageSide.LEFT, font);
+        NodeTreePage roomForMore = new NodeTreePage(new RoomForMorePageTreeBuilder(villagerName, baby),
+                backgroundDeal.dealNextBackgroundTexture(), PageSide.RIGHT, font);
+        pagesShowingValues.addAll(List.of(petList, roomForMore));
+        BookSpread pets = BookSpread.builder()
+                .name(BookChapter.PETS.getName())
+                .leftPage(petList)
+                .rightPage(roomForMore)
+                .build();
 
         return new BookPageSequence(Map.of(
                 BookChapter.PERSONA, List.of(persona),
                 BookChapter.TALENTS, List.of(talents),
                 BookChapter.DAY, daySpreads,
-                BookChapter.GOODS, List.of(goods)),
+                BookChapter.GOODS, List.of(goods),
+                BookChapter.PETS, List.of(pets)),
                 pagesShowingValues);
     }
 

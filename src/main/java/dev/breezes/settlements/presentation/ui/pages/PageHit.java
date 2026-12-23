@@ -18,13 +18,15 @@ import javax.annotation.Nullable;
  *                          otherwise; null where there is none. It never makes a box of its own: where the hover box is
  *                          absent, it is absent
  * @param narration         what the narrator says for it; null where it says nothing
+ * @param click             what a click on it does; null where a click does nothing
  */
 @ClientSide
 @Builder
 public record PageHit(@Nullable ItemStack hoverItem,
                       @Nullable Component hoverText,
                       @Nullable Component advancedHoverText,
-                      @Nullable Component narration) {
+                      @Nullable Component narration,
+                      @Nullable PageClick click) {
 
     /**
      * @throws IllegalArgumentException if the hover item is present but empty

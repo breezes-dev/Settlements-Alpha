@@ -1,6 +1,7 @@
 package dev.breezes.settlements.application.ai.behavior.usecases.villager.cleric;
 
 import dev.breezes.settlements.application.config.constants.BehaviorConfigConstants;
+import dev.breezes.settlements.domain.entities.Expertise;
 import dev.breezes.settlements.infrastructure.config.annotations.BehaviorConfig;
 import dev.breezes.settlements.infrastructure.config.annotations.ConfigurationType;
 import dev.breezes.settlements.infrastructure.config.annotations.integers.IntegerConfig;
@@ -8,6 +9,7 @@ import dev.breezes.settlements.infrastructure.config.annotations.maps.MapConfig;
 import dev.breezes.settlements.infrastructure.config.annotations.maps.MapEntry;
 import org.apache.commons.lang3.Validate;
 
+import javax.annotation.Nonnull;
 import java.util.Map;
 
 /**
@@ -49,6 +51,13 @@ public record SummonAlchemicalSlimeConfig(
         Validate.isTrue(expertiseSlimeLimit.values().stream().allMatch(limit -> limit >= 0),
                 "expertise_slime_limit values must each be at least 0: %s", expertiseSlimeLimit);
         Validate.isTrue(experienceReward >= 0, "experience_reward must be at least 0: %s", experienceReward);
+    }
+
+    /**
+     * How many alchemical slimes a villager of the expertise can own, which is 0 when the map has no entry for it.
+     */
+    public int ownershipLimitAt(@Nonnull Expertise expertise) {
+        return this.expertiseSlimeLimit.getOrDefault(expertise.getConfigName(), 0);
     }
 
 }

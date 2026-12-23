@@ -36,7 +36,7 @@ final class BookMotionSequencer {
     static final int MOST_TURNING_SHEETS = Math.max(RIFFLE_SHEETS_TO_AN_ADJACENT_CHAPTER, RIFFLE_SHEETS_PAST_A_CHAPTER);
 
     /**
-     * The length of both closes, the Escape close-out and the clasp close, in milliseconds.
+     * The length of the close, whichever way the player asked for it, in milliseconds.
      */
     static final long CLOSE_MILLIS = 300L;
 
@@ -238,23 +238,25 @@ final class BookMotionSequencer {
     }
 
     /**
-     * Returns whether the book is leaving: rewinding its opening, or playing either close.
+     * Returns whether the book is leaving: rewinding its opening, or playing a close.
      */
     boolean isLeaving() {
-        return this.phase == Phase.OPENING_REWIND
-                || this.phase == Phase.ESCAPE_CLOSE
-                || this.phase == Phase.CLASP_CLOSE;
+        return switch (this.phase) {
+            case OPENING_REWIND, ESCAPE_CLOSE, CLASP_CLOSE, PAGE_CLICK_CLOSE -> true;
+            case GONE, OPENING, AT_REST, PAGE_TURN, RIFFLE -> false;
+        };
     }
 
     /**
      * Returns whether the book currently captures player input. The book can remain visible after releasing input. A
-     * clasp close holds input through its last sample before the clasp has fastened.
+     * clasp close holds input through its last sample before the clasp has fastened, and a page click's close until the
+     * book is gone.
      */
     boolean holdsInput() {
         return switch (this.phase) {
             case GONE, OPENING_REWIND, ESCAPE_CLOSE -> false;
             case CLASP_CLOSE -> this.phaseProgress() <= CLOSE_FASTEN.end();
-            case OPENING, AT_REST, PAGE_TURN, RIFFLE -> true;
+            case OPENING, AT_REST, PAGE_TURN, RIFFLE, PAGE_CLICK_CLOSE -> true;
         };
     }
 
@@ -270,7 +272,8 @@ final class BookMotionSequencer {
             case GONE -> throw new IllegalStateException("A book that is gone has no pose");
             case OPENING -> poseOpening(progress, destination);
             case OPENING_REWIND -> poseOpening(this.rewoundOpeningProgress(), destination);
-            case ESCAPE_CLOSE, CLASP_CLOSE -> poseClose(progress, this.claspUndoneAtCloseStart, destination);
+            case ESCAPE_CLOSE, CLASP_CLOSE, PAGE_CLICK_CLOSE ->
+                    poseClose(progress, this.claspUndoneAtCloseStart, destination);
             case AT_REST, PAGE_TURN, RIFFLE -> {
                 poseAtRest(destination);
                 destination.setClaspUndone(this.hoverCurledClaspUndone());
@@ -426,12 +429,26 @@ final class BookMotionSequencer {
      * @return whether the clasp close started
      */
     boolean requestClaspClose(long now) {
+        return this.closeAtRest(now, Phase.CLASP_CLOSE);
+    }
+
+    /**
+     * Starts the close for a click on a page while the book is at rest. It plays as the Escape close-out does, but
+     * keeps input until the book is gone, so the second press of a double-click never reaches the world.
+     *
+     * @return whether the close started
+     */
+    boolean requestPageClickClose(long now) {
+        return this.closeAtRest(now, Phase.PAGE_CLICK_CLOSE);
+    }
+
+    private boolean closeAtRest(long now, @Nonnull Phase close) {
         this.advanceTo(now);
         if (this.phase != Phase.AT_REST) {
             return false;
         }
 
-        this.startPhase(Phase.CLASP_CLOSE, this.moment, CLOSE_MILLIS);
+        this.startPhase(close, this.moment, CLOSE_MILLIS);
         return true;
     }
 
@@ -502,7 +519,9 @@ final class BookMotionSequencer {
         this.phase = startedPhase;
         this.phaseStartedAt = startedAt;
         this.phaseLength = length;
-        if (startedPhase == Phase.ESCAPE_CLOSE || startedPhase == Phase.CLASP_CLOSE) {
+        if (startedPhase == Phase.ESCAPE_CLOSE
+                || startedPhase == Phase.CLASP_CLOSE
+                || startedPhase == Phase.PAGE_CLICK_CLOSE) {
             // The close carries on from a curled strap, so the curl must not fall back as the close begins
             this.claspUndoneAtCloseStart = this.hoverCurledClaspUndone();
             this.claspCurl.drop(this.moment);
@@ -513,7 +532,7 @@ final class BookMotionSequencer {
     private void endPhase() {
         switch (this.phase) {
             case OPENING, RIFFLE, PAGE_TURN -> this.settleAtRest();
-            case OPENING_REWIND, ESCAPE_CLOSE, CLASP_CLOSE -> this.phase = Phase.GONE;
+            case OPENING_REWIND, ESCAPE_CLOSE, CLASP_CLOSE, PAGE_CLICK_CLOSE -> this.phase = Phase.GONE;
             case GONE, AT_REST -> {
             }
         }
@@ -710,7 +729,8 @@ final class BookMotionSequencer {
         RIFFLE,
         OPENING_REWIND,
         ESCAPE_CLOSE,
-        CLASP_CLOSE
+        CLASP_CLOSE,
+        PAGE_CLICK_CLOSE
 
     }
 

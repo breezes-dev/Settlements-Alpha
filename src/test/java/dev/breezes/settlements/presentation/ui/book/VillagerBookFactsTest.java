@@ -16,6 +16,7 @@ import dev.breezes.settlements.application.ui.book.day.VillagerDayPlanDay;
 import dev.breezes.settlements.application.ui.book.day.VillagerDayPlanSnapshot;
 import dev.breezes.settlements.application.ui.book.day.VillagerDayProgressSnapshot;
 import dev.breezes.settlements.application.ui.book.day.VillagerDayRecordSnapshot;
+import dev.breezes.settlements.application.ui.book.pets.VillagerPetsSnapshot;
 import dev.breezes.settlements.domain.genetics.GeneType;
 import dev.breezes.settlements.domain.personality.OriginType;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -84,6 +86,44 @@ class VillagerBookFactsTest {
 
         // Assert
         assertTrue(equal);
+    }
+
+    @Test
+    void unequalInGroups_whenThePetsChanged() {
+        // Arrange
+        VillagerBookFacts shown = VillagerBookFacts.NONE.withPets(pets(0));
+        VillagerBookFacts latest = shown.withPets(pets(1));
+
+        // Act
+        boolean equal = latest.equalsInGroups(shown, Set.of(VillagerBookFacts.Group.PETS));
+
+        // Assert
+        assertFalse(equal);
+    }
+
+    @Test
+    void unequalInGroups_whenWhichPetsCanBeFoundChanged_andThePetsDidNot() {
+        // Arrange
+        VillagerBookFacts shown = VillagerBookFacts.NONE.withPets(pets(0))
+                .withFindablePets(new VillagerFindablePets(Set.of()));
+        VillagerBookFacts latest = shown.withFindablePets(new VillagerFindablePets(Set.of(new UUID(0, 1))));
+
+        // Act and assert
+        assertFalse(latest.equalsInGroups(shown, Set.of(VillagerBookFacts.Group.FINDABLE_PETS)));
+        assertTrue(latest.equalsInGroups(shown, Set.of(VillagerBookFacts.Group.PETS)));
+    }
+
+    @Test
+    void withoutPets_clearsOnlyThePets_andWhichOfThemCanBeFound() {
+        // Arrange
+        VillagerBookFacts facts = VillagerBookFacts.NONE.withNature(nature()).withPets(pets(0))
+                .withFindablePets(new VillagerFindablePets(Set.of(new UUID(0, 1))));
+
+        // Act
+        VillagerBookFacts cleared = facts.withoutPets();
+
+        // Assert
+        assertEquals(VillagerBookFacts.builder().nature(nature()).build(), cleared);
     }
 
     @Test
@@ -441,6 +481,10 @@ class VillagerBookFactsTest {
         assertTrue(progressDiffers);
         assertTrue(recordDiffers);
         assertTrue(otherGroupsEqual);
+    }
+
+    private static VillagerPetsSnapshot pets(int petsLeftOut) {
+        return VillagerPetsSnapshot.builder().pets(List.of()).petsLeftOut(petsLeftOut).countLimits(List.of()).build();
     }
 
     private static VillagerBookFacts factsHoldingEverythingForSerial(int planSerial) {

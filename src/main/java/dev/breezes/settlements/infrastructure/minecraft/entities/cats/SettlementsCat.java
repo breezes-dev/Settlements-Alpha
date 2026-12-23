@@ -21,7 +21,11 @@ import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVi
 import dev.breezes.settlements.infrastructure.minecraft.mixins.CatMixin;
 import dev.breezes.settlements.infrastructure.minecraft.navigation.VanillaBasicNavigationManager;
 import lombok.Getter;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -46,6 +50,10 @@ import java.util.Set;
 
 @Getter
 public class SettlementsCat extends Cat implements ISettlementsBrainEntity, Pettable, VillagerPet {
+
+    private static final String DISPLAY_COAT_TAG = "coat";
+    private static final String DISPLAY_COLLAR_TAG = "collar";
+    private static final String DISPLAY_BABY_TAG = "baby";
 
     private final IBrain settlementsBrain;
     private final INavigationManager<SettlementsCat> navigationManager;
@@ -145,12 +153,20 @@ public class SettlementsCat extends Cat implements ISettlementsBrainEntity, Pett
     }
 
     /**
-     * Forgets the saved owner on the server if the cat has no recorded bond.
+     * Forgets the saved owner on the server if the cat has no recorded bond, and saves its state with the bond if it
+     * has one.
      */
     @Override
     public void onAddedToLevel() {
         super.onAddedToLevel();
         VillagerPetBonds.forgetOwnerIfUnbonded(this);
+        VillagerPetBonds.saveStateIfBonded(this);
+    }
+
+    @Override
+    public void onRemovedFromLevel() {
+        super.onRemovedFromLevel();
+        VillagerPetBonds.saveStateIfBonded(this);
     }
 
     @Override
@@ -175,6 +191,32 @@ public class SettlementsCat extends Cat implements ISettlementsBrainEntity, Pett
     public void forgetVillagerOwner() {
         this.setOwnerUUID(null);
         this.applyCollarColor(DyeColor.WHITE);
+    }
+
+    /**
+     * Holds the coat, the collar's color, and whether the cat is a baby.
+     */
+    @Override
+    public CompoundTag snapshotDisplayTag() {
+        CompoundTag displayTag = new CompoundTag();
+        this.getVariant().unwrapKey()
+                .ifPresent(coat -> displayTag.putString(DISPLAY_COAT_TAG, coat.location().toString()));
+        displayTag.putString(DISPLAY_COLLAR_TAG, this.getCollarColor().getSerializedName());
+        displayTag.putBoolean(DISPLAY_BABY_TAG, this.isBaby());
+        return displayTag;
+    }
+
+    @Override
+    public void loadDisplayTag(@Nonnull CompoundTag displayTag) {
+        ResourceLocation coatId = ResourceLocation.tryParse(displayTag.getString(DISPLAY_COAT_TAG));
+        if (coatId != null) {
+            // The mod that added the coat may be gone
+            this.registryAccess().registry(Registries.CAT_VARIANT)
+                    .flatMap(coats -> coats.getHolder(coatId))
+                    .ifPresent(this::setVariant);
+        }
+        this.applyCollarColor(DyeColor.byName(displayTag.getString(DISPLAY_COLLAR_TAG), this.getCollarColor()));
+        this.setBaby(displayTag.getBoolean(DISPLAY_BABY_TAG));
     }
 
     /**
@@ -210,6 +252,11 @@ public class SettlementsCat extends Cat implements ISettlementsBrainEntity, Pett
     @Override
     public boolean pet(@Nonnull LivingEntity actor) {
         return this.petReaction.trigger(this);
+    }
+
+    @Override
+    public SoundEvent getPettingSound() {
+        return this.petReaction.getSound();
     }
 
     @Override

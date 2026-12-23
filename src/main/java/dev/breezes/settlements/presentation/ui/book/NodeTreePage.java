@@ -23,7 +23,8 @@ import java.util.Set;
  * stays fixed when the content changes.
  * <p>
  * Drawing, hit tests, and scrolling allocate nothing in this mod's code, except to rebuild a stale page, which
- * whichever of them comes first does, and to lay a scrolled row list's shown rows out again at their new places.
+ * whichever of them comes first does, to lay a scrolled row list's shown rows out again at their new places, and for
+ * whatever a node documents that its drawing makes.
  */
 @ClientSide
 public final class NodeTreePage implements BookPage {

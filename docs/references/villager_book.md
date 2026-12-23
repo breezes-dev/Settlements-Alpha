@@ -17,10 +17,10 @@ game. If the raycast finds no eligible villager in range, the key handler shows 
 - `SceneCamera`, `PageSurface`, and `PlanePicking` provide the reusable 3D-in-GUI camera, texture, and picking
   helpers. [Scene helpers][scene-source]
 - The page tree builders live under `presentation/ui/book`: Persona's and Talents' in `character`, Day's in `day`,
-  and Goods' in `goods`. [Book code][book-source]
+  Goods' in `goods`, and Pets' in `pets`. [Book code][book-source]
 - `UiSyncModule` and `UiSyncClientModule` bind the channel on each side, and `UiSyncModule` holds the ordered list of
-  the book's snapshot publishers. The builders and publishers live in `application/ui/book`, with the Day and Goods
-  ones in `day` and `goods` below it. The packets, codecs, and client dispatcher live in
+  the book's snapshot publishers. The builders and publishers live in `application/ui/book`, with the Day, Goods, and
+  Pets ones in `day`, `goods`, and `pets` below it. The packets, codecs, and client dispatcher live in
   `infrastructure/network/features/ui/book`.
 
 ## Drawing and input
@@ -57,7 +57,9 @@ clicks are accepted at rest. Each turn runs for its set duration, and repeated i
 
 Escape closes the screen immediately. During opening, the book rewinds from its current pose. During a turn or riffle,
 the motion snaps to its destination before the exit animation. A clasp click keeps input until the clasp fastens and
-the screen next ticks. Escape during fastening releases input immediately while the clasp animation continues.
+the screen next ticks. A click on a page that closes the book plays the same exit but keeps input until the book is
+gone, so the second press of a double-click can't hit the villager behind it. Escape during either close releases input
+immediately while the animation continues. The screen closes itself at the first tick the book no longer holds input.
 
 `BookFrames` connects the pose to the model and the perspective scene. The book frame matches the flat Blockbench
 binding. Textured quads and pick rectangles share surface-local GUI pixels with y down. The baked
@@ -74,15 +76,22 @@ and cleared when a turn, riffle, or close begins, because resting rectangles wou
 the clasp and extends linen ribbons using the motion clock. The ribbon or clasp animates back when hover ends.
 
 The nearest rectangle wins. A page can hide a ribbon's target, and an arrow takes precedence over the page beneath it.
-Page hits are converted to page-local pixels for hover, narration, and vertical scrolling. Left-click acts on arrows,
-linen ribbons, and the clasp. The current chapter's ribbon provides hover feedback. Escape is the book's only handled
-key, and the screen has no focus navigation. Narration reports the hovered part and names the villager and chapter.
-It includes the spread name in chapters with multiple spreads and reads the destination during a turn or riffle.
+Page hits are converted to page-local pixels for hover, narration, clicks, and vertical scrolling. Left-click acts on
+arrows, linen ribbons, the clasp, and any page hit that carries a click. The current chapter's ribbon provides hover
+feedback. Escape is the book's only handled key, and the screen has no focus navigation. Narration reports the hovered
+part and names the villager and chapter. It includes the spread name in chapters with multiple spreads and reads the
+destination during a turn or riffle.
 
 A `PageHit` gives the hover box as text, as an item, or as both. With an item, the box is the item's own tooltip, as in
 an inventory, with the text after its lines. A hit can also carry advanced hover text, which ends the box in dark gray
 only while the game's advanced tooltips are on, as vanilla ends an item's tooltip with its id. The screen reads the
 setting each frame, so toggling it needs no rebuild, and the text never makes a box where the hit shows none.
+
+A hit can carry a `PageClick`, which does its work and answers either that it was refused or that the book should close.
+The book plays the interaction-fail sound for a refusal and stays at rest with its hover, so the hit's hover text should
+already say why. Neither the page toolkit nor `VillagerBookClientState` knows what a click does. A click on a hit
+without one does nothing. Clicks work on a grayed book too, whose hits are as they were when its data became
+unavailable, so a click that depends on the world checks it again.
 
 ## Page surfaces
 
@@ -124,6 +133,11 @@ forms are `PageTableRowNode`, an item icon beside a first line with an optional 
 second text; `PageCenteredRuleNode`, a glyph and label between two faint rules; and `PageNoteRowNode`, one line of
 secondary text. `PageIconStripNode` is a label followed by item icons. `PageStatusMark` and `PageRuleGlyph` name the
 sprites under `book/day/` and set their size.
+
+`PageWellRowNode` is a framed square well beside a label with an optional right-justified value, over an optional detail
+line. Its well holds any node and can wash it out with the well's own color. A line may name a `PageLineIcon` sprite to
+stand before it. The sprites live under `book/pets/`. A row can carry a click and a hint about it, and its hover text
+gives what it cut and then that hint.
 
 `PageIconRowNode` is an 18 px row of an item icon, a label, and a value in its own ink. Its icon and value may be
 missing while unknown, the label keeps priority over the value when the row is cut, and a hit anywhere in it narrates
@@ -215,6 +229,50 @@ through the tag's items in order. A tag cell's hover box names the group before 
 or `#` and its id without one. While advanced tooltips are on, the box ends with the `#`-prefixed id. A match with no
 items gets no cell, and so does a need with several choices, because its cell would read as requiring every choice.
 
+### The Pets spread
+
+The Pets chapter is one spread, always available, and both pages read the pets fact group. The left page also reads
+which of those pets can be found. `PetsPageTreeBuilder` builds the left page: a ruled heading over a row list with a row
+per pet, in the order the pets were bonded, keyed by pet id so the list keeps its place as facts change. A row's well
+holds the pet's portrait. Its label is the pet's custom name, or its kind in secondary ink, its value is the pet's
+health, and its detail is where the pet is. A pet with no position reads as far off, and a pet with no known state shows
+a silhouette of its kind and no health. A last line counts the pets the snapshot left out.
+
+A portrait draws a stand-in, never the pet: the client doesn't have a pet past its tracking range, and a live one would
+bring its walk, hurt flash, and name tag onto the page. `PetPortrait` makes the stand-in, a client-only entity that is
+in no level, and gives it the display tag the snapshot carries. Its health is set at each draw, so the Tuffie's cracks
+and a wolf's tail follow the pet's health with the same stand-in. `PetPortraits` keeps the stand-ins across page
+rebuilds, makes one when its row is first drawn, and replaces it only when the pet's kind or display tag changes. A
+stand-in holds the client's level, so the book lets go of them all when it is forgotten, and a level unloading on the
+client forgets the book.
+
+**A pet never takes the page down with it.** A kind with no `PetPortraitFraming`, and a stand-in that throws while it is
+made or drawn, show the item the kind goes by instead. The failure is logged once and not tried again while the pet
+stays in the list. To give a new kind a portrait, implement `VillagerPet`'s display tag methods and add its framing.
+Draw entities on a page only through `PageCanvas.renderEntity`, which puts back the rendering state that vanilla's
+inventory drawing leaves changed after a throw.
+
+Clicking a row finds the pet: the book closes, the pet is outlined for a short time, the action bar says it is glowing,
+and its petting sound plays from its direction. A pet can be found while it is alive in the client's level. Such a row's
+hover box says what a click does. Every other row gives the same reason whatever dimension the pet is in, and refuses
+the click without looking, so a click never does what the row says it can't. `VillagerPetFinder` looks the pet up,
+starts the outline, shows the message, and plays the sound. An invisible pet is outlined too, because the player asked
+for it. A distant pet's sound plays close to the player, still in the pet's direction, so it is heard at any distance
+and a subtitle points the right way. Nothing is sent to the server. The outline belongs to `FoundPetHighlightProvider`,
+not to the book, so it outlives the book and continues when the villager dies. See [Player Surfaces](player_surfaces.md)
+for how outlines share the screen.
+
+`RoomForMorePageTreeBuilder` builds the right page: a row for each kind the villager's trade takes in, with the icon of
+the behavior that gets it that kind, how many it keeps against today's limit, and what a later level adds. The icon is
+washed out while the limit is zero.
+
+A baby's book, and an adult's once the facts show no pets and no room for any, holds a picture slot facing a centered
+note instead. Like the Day chapter, the spread takes the villager's age from when the book opened. While the facts are
+missing, an adult's pages hold their headings alone.
+
+Health and counts can be arbitrarily large, so `PetNumberText` shortens them to fit their lines. Coordinates are written
+as on the Persona page. They are cut like any other text when they are too wide, and the hover box gives them in full.
+
 ### Decorations
 
 `PageDecorationSlot` defines each slot's size and position in page pixels. Art must match the slot's dimensions for
@@ -229,8 +287,10 @@ the same art. It also owns the baby picture's time-of-day selection.
 
 `VillagerBookFacts` holds independent groups because their sources and update rates differ. A book packet carries a
 whole group. Synced facts are read each screen tick from the client copy of the villager when it is present, with an
-allocation-free comparison until the values change. The client also has the name used at open, the world's day time,
-registry contents, and icons. Keeping those inputs client-side keeps most book codecs independent of registry access.
+allocation-free comparison until the values change. Which of the listed pets can be found is read the same way, from the
+client's level, because only the client knows which entities it has. The client also has the name used at open, the
+world's day time, registry contents, and icons. Keeping those inputs client-side keeps most book codecs independent of
+registry access.
 
 ```mermaid
 flowchart LR
@@ -238,7 +298,7 @@ flowchart LR
     B --> C["The channel's snapshot publishers, in list order"]
     C --> D["Book packets and client dispatcher"]
     D --> F["VillagerBookClientState stores latest groups"]
-    E["Client villager and synced facts"] --> F
+    E["Client villager and level"] --> F
     F -->|" When available "| G["BookPageSequence updates fact-reading pages"]
 ```
 
@@ -293,6 +353,18 @@ declare are not among them.
 The backpack's version is `StackLedger`'s own counter, which only a change to the backpack moves.
 `VillagerInventory.getBackpackVersion` exposes it, so a villager swapping its held tool leaves the Goods checks alone.
 
+### Pets facts
+
+The `PETS` group has its own packet and codec. `VillagerPetsSnapshotBuilder` reads the villager's recorded pets and, for
+each, its current state, whether it is loaded or not. It sends a position only for a pet in the villager's dimension,
+since coordinates from another one would read as a place in this one. A state also carries the pet's display tag, which
+the codec bounds in size and never interprets. The state of a pet that isn't loaded is the one saved as it left its
+level, with the display tag it will have when it loads again. `VillagerPetCountLimitLookup` gives how many of each kind
+it keeps and may keep, from the pet-giving behaviors of the villager's profession. `VillagerPetsLimits` bounds the
+lists, and the snapshot counts the pets past the bound. `VillagerPetsSnapshotPublisher` checks on an interval, sends
+only a snapshot that differs from the last one sent, and stops the session's Pets packets until it closes if building or
+sending throws.
+
 ## Common changes
 
 - **Add a chapter.** Add its name key and ribbon glyph to `BookChapter`, localize the name under
@@ -301,7 +373,8 @@ The backpack's version is `StackLedger`'s own counter, which only a change to th
 - **Add a spread or page.** Assemble it in reading order so the background deal follows the sequence. If either page
   gains an arrow, keep its content above the turn row. Register pages that read facts in the sequence's list of
   fact-reading pages and declare the groups each builder reads, plus `dependsOnItemTags` when it resolves tags. For a
-  new interactive node, prepare its `PageHit` during layout so per-frame hit testing can reuse it.
+  new interactive node, prepare its `PageHit` during layout so per-frame hit testing can reuse it. Give the hit a
+  `PageClick` to take clicks.
 - **Add decoration art.** Put the exact-size sprite under
   `assets/settlements/textures/gui/sprites/book/deco/<slot folder>/<subject>.png` and wire it in `BookDecorationTable`.
   For a new slot, define it in `PageDecorationSlot` and place its node in the page layout. `PageDecorationSlotTest`

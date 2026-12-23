@@ -4,6 +4,7 @@ import dev.breezes.settlements.domain.animal.PetSquish;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.location.Location;
 import lombok.Builder;
+import lombok.Getter;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
@@ -40,6 +41,8 @@ public class PetReaction {
     private static final int REGENERATION_AMPLIFIER = 1;
 
     private final ClockTicks cooldown;
+
+    @Getter
     private final SoundEvent sound;
 
     /**

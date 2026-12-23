@@ -8,6 +8,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.TamableAnimal;
 
 import javax.annotation.Nonnull;
@@ -69,6 +70,35 @@ public final class VillagerPetBonds {
         if (!PetOwnershipSavedData.get(serverLevel).isBonded(pet.getUUID())) {
             pet.forgetVillagerOwner();
         }
+    }
+
+    /**
+     * Saves the state of a pet entering or leaving a level with its bond, if it has one. Both are needed, because a pet
+     * teleported into an unloaded chunk enters a level and is never seen leaving it. Does nothing on the client.
+     */
+    public static <P extends LivingEntity & VillagerPet> void saveStateIfBonded(@Nonnull P pet) {
+        if (!(pet.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+
+        PetOwnershipSavedData record = PetOwnershipSavedData.get(serverLevel);
+        if (record.isBonded(pet.getUUID())) {
+            record.saveState(pet.getUUID(), PetState.captureWithDisplayTagAfterReload(pet));
+        }
+    }
+
+    /**
+     * The pet's state, taken from the entity when it is loaded in any dimension and otherwise as last saved with its
+     * bond. Null when the pet is not loaded and has no saved state.
+     */
+    @Nullable
+    public static PetState currentStateOf(@Nonnull MinecraftServer server, @Nonnull UUID petId) {
+        VillagerPet loadedPet = findLoadedPet(server, petId);
+        if (loadedPet instanceof LivingEntity) {
+            return PetState.captureFrom((LivingEntity & VillagerPet) loadedPet);
+        }
+
+        return PetOwnershipSavedData.get(server).savedStateOf(petId);
     }
 
     /**

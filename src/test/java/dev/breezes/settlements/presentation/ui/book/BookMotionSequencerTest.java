@@ -124,7 +124,7 @@ class BookMotionSequencerTest {
 
     @Test
     void closes_swingTheStrapOverWhileTheCoverStillShuts() {
-        for (Timeline timeline : List.of(Timeline.ESCAPE_CLOSE, Timeline.CLASP_CLOSE)) {
+        for (Timeline timeline : List.of(Timeline.ESCAPE_CLOSE, Timeline.CLASP_CLOSE, Timeline.PAGE_CLICK_CLOSE)) {
             // Act
             boolean strapWithCover = anyMomentOf(timeline,
                     pose -> pose.getOpenness() > 0.0F && pose.getClaspUndone() < 1.0F);
@@ -194,21 +194,23 @@ class BookMotionSequencerTest {
     }
 
     @Test
-    void claspClose_movesExactlyAsTheEscapeCloseOutDoes() {
-        // Arrange
-        BookMotionSequencer escaping = Timeline.ESCAPE_CLOSE.start();
-        BookMotionSequencer clasping = Timeline.CLASP_CLOSE.start();
+    void clickedCloses_moveExactlyAsTheEscapeCloseOutDoes() {
+        for (Timeline clicked : List.of(Timeline.CLASP_CLOSE, Timeline.PAGE_CLICK_CLOSE)) {
+            // Arrange
+            BookMotionSequencer escaping = Timeline.ESCAPE_CLOSE.start();
+            BookMotionSequencer closing = clicked.start();
 
-        for (long elapsed = 0L; elapsed <= BookMotionSequencer.CLOSE_MILLIS; elapsed++) {
-            // Act
-            BookPose escapePose = poseAt(escaping, AT_REST + elapsed);
-            BookPose claspPose = poseAt(clasping, AT_REST + elapsed);
+            for (long elapsed = 0L; elapsed <= BookMotionSequencer.CLOSE_MILLIS; elapsed++) {
+                // Act
+                BookPose escapePose = poseAt(escaping, AT_REST + elapsed);
+                BookPose closingPose = poseAt(closing, AT_REST + elapsed);
 
-            // Assert: a clasp close with a choreography of its own leaves the book differently for the same close
-            assertSamePose(escapePose, claspPose, "At " + elapsed + " ms");
+                // Assert: a clicked close with a choreography of its own leaves the book differently for the same close
+                assertSamePose(escapePose, closingPose, clicked + " at " + elapsed + " ms");
+            }
+            closing.advanceTo(AT_REST + BookMotionSequencer.CLOSE_MILLIS + 1L);
+            assertFalse(closing.isVisible(), clicked + " outlives the Escape close-out");
         }
-        clasping.advanceTo(AT_REST + BookMotionSequencer.CLOSE_MILLIS + 1L);
-        assertFalse(clasping.isVisible(), "The clasp close outlives the Escape close-out");
     }
 
     @Test
@@ -230,6 +232,45 @@ class BookMotionSequencerTest {
         assertEquals(0.0F, fastened.getClaspUndone(), VALUE_TOLERANCE);
         assertFalse(motion.holdsInput(), "The fastened book still holds input");
         assertTrue(motion.isLeaving());
+    }
+
+    @Test
+    void pageClickClose_holdsInputUntilTheBookIsGone() {
+        // Arrange
+        BookMotionSequencer motion = Timeline.PAGE_CLICK_CLOSE.start();
+        long end = AT_REST + BookMotionSequencer.CLOSE_MILLIS;
+
+        for (long moment = AT_REST; moment <= end; moment++) {
+            // Act
+            motion.advanceTo(moment);
+
+            // Assert: input given back while the book still drops lets a double-click's second press hit the villager
+            assertTrue(motion.holdsInput(), "Input returns " + (end - moment) + " ms before the book is gone");
+            assertTrue(motion.isLeaving());
+        }
+        motion.advanceTo(end + 1L);
+        assertFalse(motion.holdsInput(), "The book holds input once it is gone");
+        assertFalse(motion.isVisible(), "The book outlives its close");
+    }
+
+    @Test
+    void pageClickClose_startsOnlyAtRest() {
+        // Arrange
+        BookMotionSequencer turning = atRest(SECOND_CHAPTER, FIRST_SPREAD);
+        turning.requestTurn(AT_REST, SECOND_SPREAD);
+        BookMotionSequencer closing = Timeline.PAGE_CLICK_CLOSE.start();
+        long midClose = AT_REST + BookMotionSequencer.CLOSE_MILLIS / 2;
+
+        // Act
+        boolean closedMidTurn = turning.requestPageClickClose(AT_REST + BookMotionSequencer.PAGE_TURN_MILLIS / 2);
+        boolean closedAgain = closing.requestPageClickClose(midClose);
+        closing.advanceTo(AT_REST + BookMotionSequencer.CLOSE_MILLIS + 1L);
+
+        // Assert: a second click that restarts the close plays the book's leaving twice and holds input for longer
+        assertFalse(closedMidTurn);
+        assertFalse(turning.isLeaving());
+        assertFalse(closedAgain);
+        assertFalse(closing.isVisible(), "The second click moved the close's end");
     }
 
     @Test
@@ -641,7 +682,7 @@ class BookMotionSequencerTest {
 
     @Test
     void escape_isIgnored_whileTheBookIsLeaving() {
-        for (Timeline leaving : List.of(Timeline.ESCAPE_CLOSE, Timeline.CLASP_CLOSE)) {
+        for (Timeline leaving : List.of(Timeline.ESCAPE_CLOSE, Timeline.CLASP_CLOSE, Timeline.PAGE_CLICK_CLOSE)) {
             // Arrange
             BookMotionSequencer motion = leaving.start();
 
@@ -669,6 +710,7 @@ class BookMotionSequencerTest {
         assertFalse(motion.requestRiffle(gone, LAST_CHAPTER));
         assertFalse(motion.requestEscape(gone));
         assertFalse(motion.requestClaspClose(gone));
+        assertFalse(motion.requestPageClickClose(gone));
         assertFalse(motion.isVisible());
     }
 
@@ -1077,7 +1119,8 @@ class BookMotionSequencerTest {
          */
         REWIND,
         ESCAPE_CLOSE,
-        CLASP_CLOSE;
+        CLASP_CLOSE,
+        PAGE_CLICK_CLOSE;
 
         /**
          * How long the opening has run when the rewind starts, and so how long the rewind lasts.
@@ -1102,6 +1145,11 @@ class BookMotionSequencerTest {
                     assertTrue(motion.requestClaspClose(AT_REST), "The clasp close didn't start");
                     yield motion;
                 }
+                case PAGE_CLICK_CLOSE -> {
+                    BookMotionSequencer motion = atRest(SECOND_CHAPTER, FIRST_SPREAD);
+                    assertTrue(motion.requestPageClickClose(AT_REST), "The page click's close didn't start");
+                    yield motion;
+                }
             };
         }
 
@@ -1109,7 +1157,7 @@ class BookMotionSequencerTest {
             return switch (this) {
                 case OPENING -> OPENED_AT;
                 case REWIND -> OPENED_AT + REWOUND_OPENING;
-                case ESCAPE_CLOSE, CLASP_CLOSE -> AT_REST;
+                case ESCAPE_CLOSE, CLASP_CLOSE, PAGE_CLICK_CLOSE -> AT_REST;
             };
         }
 
@@ -1117,7 +1165,7 @@ class BookMotionSequencerTest {
             return switch (this) {
                 case OPENING -> BookMotionSequencer.OPENING_MILLIS;
                 case REWIND -> REWOUND_OPENING;
-                case ESCAPE_CLOSE, CLASP_CLOSE -> BookMotionSequencer.CLOSE_MILLIS;
+                case ESCAPE_CLOSE, CLASP_CLOSE, PAGE_CLICK_CLOSE -> BookMotionSequencer.CLOSE_MILLIS;
             };
         }
 

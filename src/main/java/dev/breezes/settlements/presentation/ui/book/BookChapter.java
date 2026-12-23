@@ -18,7 +18,8 @@ public enum BookChapter {
     PERSONA("ui.settlements.book.chapter.persona", ResourceLocationUtil.mod("book/ribbon_quill")),
     TALENTS("ui.settlements.book.chapter.talents", ResourceLocationUtil.mod("book/ribbon_leaf")),
     DAY("ui.settlements.book.chapter.day", ResourceLocationUtil.mod("book/ribbon_sun")),
-    GOODS("ui.settlements.book.chapter.goods", ResourceLocationUtil.mod("book/ribbon_basket"));
+    GOODS("ui.settlements.book.chapter.goods", ResourceLocationUtil.mod("book/ribbon_basket")),
+    PETS("ui.settlements.book.chapter.pets", ResourceLocationUtil.mod("book/ribbon_paw"));
 
     private static final int CHAPTER_COUNT = values().length;
 

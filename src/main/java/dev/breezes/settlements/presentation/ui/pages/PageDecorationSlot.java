@@ -20,7 +20,8 @@ public enum PageDecorationSlot {
     GLYPH("glyph", 32, 32, 125, 5),
     FOOTER_MEDIUM("footer_medium", 152, 32, 5, 163),
     FULL_PAGE("full_page", 152, 190, 5, 5),
-    DAY_TYPE("day_type", 152, 160, 5, 20);
+    DAY_TYPE("day_type", 152, 160, 5, 20),
+    PETS_PICTURE("pets_picture", 152, 190, 5, 5);
 
     /**
      * The name of the slot's folder under the book's decoration sprites.

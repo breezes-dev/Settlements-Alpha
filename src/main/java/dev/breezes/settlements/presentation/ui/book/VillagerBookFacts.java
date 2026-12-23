@@ -12,6 +12,7 @@ import dev.breezes.settlements.application.ui.book.day.VillagerDayProgressSnapsh
 import dev.breezes.settlements.application.ui.book.day.VillagerDayRecordSnapshot;
 import dev.breezes.settlements.application.ui.book.goods.VillagerBelongingsSnapshot;
 import dev.breezes.settlements.application.ui.book.goods.VillagerSupplyDemandSnapshot;
+import dev.breezes.settlements.application.ui.book.pets.VillagerPetsSnapshot;
 import dev.breezes.settlements.shared.annotations.functional.ClientSide;
 import lombok.Builder;
 import lombok.CustomLog;
@@ -41,7 +42,9 @@ public record VillagerBookFacts(
         @Nullable VillagerDayProgressSnapshot dayProgress,
         @Nullable VillagerDayRecordSnapshot dayRecord,
         @Nullable VillagerBelongingsSnapshot belongings,
-        @Nullable VillagerSupplyDemandSnapshot supplyDemand
+        @Nullable VillagerSupplyDemandSnapshot supplyDemand,
+        @Nullable VillagerPetsSnapshot pets,
+        @Nullable VillagerFindablePets findablePets
 ) {
 
     public static final VillagerBookFacts NONE = VillagerBookFacts.builder().build();
@@ -136,6 +139,24 @@ public record VillagerBookFacts(
         return this.toBuilder().supplyDemand(null).build();
     }
 
+    public VillagerBookFacts withPets(@Nonnull VillagerPetsSnapshot pets) {
+        return this.toBuilder().pets(pets).build();
+    }
+
+    /**
+     * Returns facts with which of the listed pets can be found.
+     */
+    public VillagerBookFacts withFindablePets(@Nonnull VillagerFindablePets findablePets) {
+        return this.toBuilder().findablePets(findablePets).build();
+    }
+
+    /**
+     * Returns facts with the pets, and which of them can be found, cleared.
+     */
+    public VillagerBookFacts withoutPets() {
+        return this.toBuilder().pets(null).findablePets(null).build();
+    }
+
     /**
      * Returns facts with all Day data cleared.
      */
@@ -156,7 +177,9 @@ public record VillagerBookFacts(
                 && (!groups.contains(Group.DAY_PROGRESS) || Objects.equals(this.dayProgress, other.dayProgress))
                 && (!groups.contains(Group.DAY_RECORD) || Objects.equals(this.dayRecord, other.dayRecord))
                 && (!groups.contains(Group.BELONGINGS) || Objects.equals(this.belongings, other.belongings))
-                && (!groups.contains(Group.SUPPLY_DEMAND) || Objects.equals(this.supplyDemand, other.supplyDemand));
+                && (!groups.contains(Group.SUPPLY_DEMAND) || Objects.equals(this.supplyDemand, other.supplyDemand))
+                && (!groups.contains(Group.PETS) || Objects.equals(this.pets, other.pets))
+                && (!groups.contains(Group.FINDABLE_PETS) || Objects.equals(this.findablePets, other.findablePets));
     }
 
     private static boolean isPlanWithSerial(@Nullable VillagerDayPlanSnapshot plan, int planSerial) {
@@ -203,7 +226,9 @@ public record VillagerBookFacts(
         DAY_PROGRESS,
         DAY_RECORD,
         BELONGINGS,
-        SUPPLY_DEMAND
+        SUPPLY_DEMAND,
+        PETS,
+        FINDABLE_PETS
     }
 
 }

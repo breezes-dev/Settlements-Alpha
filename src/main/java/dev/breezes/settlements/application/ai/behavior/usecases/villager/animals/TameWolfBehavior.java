@@ -26,7 +26,6 @@ import dev.breezes.settlements.domain.ai.worldevent.WorldEventType;
 import dev.breezes.settlements.domain.animation.AnimationArchetype;
 import dev.breezes.settlements.domain.animation.InteractAnimations;
 import dev.breezes.settlements.domain.economy.catalog.ItemMatch;
-import dev.breezes.settlements.domain.entities.Expertise;
 import dev.breezes.settlements.domain.inventory.VillagerInventory;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.location.Location;
@@ -90,12 +89,8 @@ public class TameWolfBehavior extends VillagerStateMachineBehavior {
 
         // Precondition: ownership below per-expertise limit
         // TODO: we should move this somewhere else
-        this.preconditions.add(ICondition.named("OwnershipBelowLimit", villager -> {
-            Expertise expertise = villager.getExpertise();
-            int limit = this.config.expertiseWolfLimit().getOrDefault(expertise.getConfigName(), 1);
-
-            return countOwnedWolves(villager) < limit;
-        }));
+        this.preconditions.add(ICondition.named("OwnershipBelowLimit", villager ->
+                countOwnedWolves(villager) < this.config.ownershipLimitAt(villager.getExpertise())));
 
         this.initializeStateMachine(this.createControlStep(), TameStage.END);
 
@@ -217,8 +212,7 @@ public class TameWolfBehavior extends VillagerStateMachineBehavior {
                                    @Nonnull BehaviorContext<BaseVillager> context) {
 
         // Enforce wolf ownership limit per expertise
-        Expertise expertise = villager.getExpertise();
-        int limit = this.config.expertiseWolfLimit().getOrDefault(expertise.getConfigName(), 1);
+        int limit = this.config.ownershipLimitAt(villager.getExpertise());
 
         int owned = countOwnedWolves(villager);
         if (owned >= limit) {

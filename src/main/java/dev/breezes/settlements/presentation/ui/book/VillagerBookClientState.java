@@ -8,9 +8,13 @@ import dev.breezes.settlements.application.ui.book.day.VillagerDayProgressSnapsh
 import dev.breezes.settlements.application.ui.book.day.VillagerDayRecordSnapshot;
 import dev.breezes.settlements.application.ui.book.goods.VillagerBelongingsSnapshot;
 import dev.breezes.settlements.application.ui.book.goods.VillagerSupplyDemandSnapshot;
+import dev.breezes.settlements.application.ui.book.pets.VillagerPetsSnapshot;
 import dev.breezes.settlements.bootstrap.registry.sounds.SoundEventRegistry;
 import dev.breezes.settlements.di.ClientScope;
 import dev.breezes.settlements.di.ClientSessionResettable;
+import dev.breezes.settlements.presentation.ui.book.pets.PetPortrait;
+import dev.breezes.settlements.presentation.ui.book.pets.PetPortraits;
+import dev.breezes.settlements.presentation.ui.book.pets.VillagerPetFinder;
 import dev.breezes.settlements.presentation.ui.pages.PageColumn;
 import dev.breezes.settlements.presentation.ui.pages.PageHit;
 import dev.breezes.settlements.presentation.ui.pages.PageSide;
@@ -22,7 +26,7 @@ import dev.breezes.settlements.shared.util.RandomUtil;
 import jakarta.inject.Inject;
 import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.NoArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -45,6 +49,8 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /**
@@ -53,8 +59,11 @@ import java.util.stream.Stream;
  */
 @ClientSide
 @ClientScope
-@NoArgsConstructor(access = AccessLevel.PACKAGE, onConstructor_ = @Inject)
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE, onConstructor_ = @Inject)
 public final class VillagerBookClientState implements ClientSessionResettable {
+
+    // Held in a constant because the check that takes it runs every tick
+    private static final Predicate<UUID> CAN_FIND_PET = VillagerPetFinder::canFind;
 
     private static final int RIFFLE_SHEET_COUNT = 6;
 
@@ -85,6 +94,8 @@ public final class VillagerBookClientState implements ClientSessionResettable {
     private static final int[] CHAPTER_DEPTHS = Arrays.stream(CHAPTERS)
             .mapToInt(BookChapter::getPaperDepth)
             .toArray();
+
+    private final VillagerPetFinder petFinder;
 
     /**
      * The faces the spreads' pages are drawn in. Each keeps the page last drawn into it, so a page a turn carries
@@ -167,6 +178,11 @@ public final class VillagerBookClientState implements ClientSessionResettable {
 
     @Getter(AccessLevel.PACKAGE)
     private final BookMeshes meshes = new BookMeshes();
+
+    /**
+     * The visible book's pet portraits. Each holds the client's level, so none outlives the book or that level.
+     */
+    private final PetPortraits<PetPortrait> petPortraits = new PetPortraits<>(PetPortrait::createFor);
 
     /**
      * How the visible book stands, as last advanced.
@@ -337,7 +353,8 @@ public final class VillagerBookClientState implements ClientSessionResettable {
         PageBackgroundDeal backgroundDeal = new PageBackgroundDeal(RandomUtil.RANDOM);
         // The pages are dealt first, so a pool smaller than the book repeats on the riffle sheets before any page
         // Fix the spreads at open so Day keeps the same pages if the villager grows up
-        BookPageSequence spreads = BookPageSequence.createForVillager(font, backgroundDeal, villagerName, baby);
+        BookPageSequence spreads = BookPageSequence.createForVillager(font, backgroundDeal, villagerName, baby,
+                this.petPortraits, this.petFinder::find);
         this.pageSequence = spreads;
         this.pageState = BookPageState.LOADING;
         List<BookPage> sheets = new ArrayList<>(RIFFLE_SHEET_COUNT);
@@ -457,9 +474,10 @@ public final class VillagerBookClientState implements ClientSessionResettable {
     }
 
     /**
-     * Forgets the book, if any, and frees its GPU resources. Call it on the render thread.
+     * Forgets the book, if any, frees its GPU resources, and lets go of the client's level. Call it on the render
+     * thread.
      */
-    void forget() {
+    public void forget() {
         this.motion = null;
         this.pageSequence = null;
         this.binding = null;
@@ -498,6 +516,7 @@ public final class VillagerBookClientState implements ClientSessionResettable {
         this.coverPlate.release();
         this.pageTurnArrowSurfaces.release();
         this.meshes.release();
+        this.petPortraits.release();
         this.sceneCamera.forgetFrame();
     }
 
@@ -621,14 +640,27 @@ public final class VillagerBookClientState implements ClientSessionResettable {
     }
 
     /**
-     * Clears the visible book's stored Day and Goods facts and updates the content immediately if page data is
+     * Applies a pets snapshot to the visible book's stored facts and updates the content immediately if page data is
      * available. Does nothing when no book is visible. Requires the render thread.
+     */
+    public void applyPets(@Nonnull VillagerPetsSnapshot pets) {
+        if (this.pageSequence == null) {
+            return;
+        }
+        this.petPortraits.keepOnly(pets.pets());
+        this.replaceLatestFacts(this.latestFacts.withPets(pets));
+    }
+
+    /**
+     * Clears the visible book's stored Day, Goods, and Pets facts and updates the content immediately if page data
+     * is available. Does nothing when no book is visible. Requires the render thread.
      */
     public void clearSessionFacts() {
         if (this.pageSequence == null) {
             return;
         }
-        this.replaceLatestFacts(this.latestFacts.withoutDayFacts().withoutBelongings().withoutSupplyDemand());
+        this.replaceLatestFacts(this.latestFacts.withoutDayFacts().withoutBelongings().withoutSupplyDemand()
+                .withoutPets());
     }
 
     /**
@@ -647,6 +679,24 @@ public final class VillagerBookClientState implements ClientSessionResettable {
             return;
         }
         this.replaceLatestFacts(this.latestFacts.withSyncedFacts(VillagerSyncedFacts.readFrom(villager)));
+    }
+
+    /**
+     * Reads which of the villager's listed pets this client can find now. Stores a changed read and updates the content
+     * immediately if page data is available. Does nothing when no book is visible or the pets are missing. Requires the
+     * render thread. It allocates nothing while the reading is unchanged.
+     */
+    void refreshFindablePets() {
+        VillagerPetsSnapshot pets = this.latestFacts.pets();
+        if (this.pageSequence == null || pets == null) {
+            return;
+        }
+        VillagerFindablePets findablePets = this.latestFacts.findablePets();
+        if (findablePets != null && findablePets.matches(pets.pets(), CAN_FIND_PET)) {
+            return;
+        }
+        this.replaceLatestFacts(this.latestFacts.withFindablePets(
+                VillagerFindablePets.readFrom(pets.pets(), CAN_FIND_PET)));
     }
 
     /**
@@ -799,14 +849,21 @@ public final class VillagerBookClientState implements ClientSessionResettable {
 
     /**
      * Handles a click on a resting book. A page arrow turns one spread in its direction, a linen ribbon starts a
-     * riffle to its chapter's first spread, and the clasp starts the close. An arrow to an unavailable spread plays
-     * the interaction-fail sound and leaves the book at rest.
+     * riffle to its chapter's first spread, and the clasp starts the close. What lies on a page does what its own click
+     * says. An arrow to an unavailable spread, or a refused click on a page, plays the interaction-fail sound and leaves
+     * the book at rest.
      *
-     * @return whether the book consumed the click, including a click on an arrow to an unavailable spread
+     * @return whether the book consumed the click, including a refused one
      */
     boolean clickUnderCursor() {
         BookPickTarget target = this.pickUnderCursor();
-        if (target == null || !target.isClickable() || this.motion == null) {
+        if (target == null || this.motion == null) {
+            return false;
+        }
+        if (target.getKind() == BookPickTarget.Kind.PAGE) {
+            return this.clickRestingPage(PAGE_SIDES[target.getIndex()]);
+        }
+        if (!target.isClickable()) {
             return false;
         }
 
@@ -814,8 +871,7 @@ public final class VillagerBookClientState implements ClientSessionResettable {
                 && this.unavailableReasonOfSpreadTurnedToBy(ARROWS[target.getIndex()]) != null;
         if (disabledArrow) {
             // The book stays at rest, so its pick targets and hover remain valid
-            Minecraft.getInstance().getSoundManager()
-                    .play(SimpleSoundInstance.forUI(SoundEventRegistry.INTERACTION_FAIL.get(), 1.0F));
+            playInteractionFailSound();
             return true;
         }
 
@@ -829,6 +885,31 @@ public final class VillagerBookClientState implements ClientSessionResettable {
             this.stopPicking();
         }
         return startedMotion;
+    }
+
+    /**
+     * Performs the click of what lies on the resting page where the last cast hit it.
+     *
+     * @return whether something there takes a click
+     */
+    private boolean clickRestingPage(@Nonnull PageSide side) {
+        PlanePicking.RectangleHit hit = this.pickTargets.getNearestHit();
+        PageHit pageHit = this.getRestingPage(side)
+                .hitTestAt(Mth.floor(hit.getLocalX()), Mth.floor(hit.getLocalY()));
+        if (pageHit == null || pageHit.click() == null) {
+            return false;
+        }
+
+        switch (pageHit.click().perform()) {
+            // The book stays at rest, so its pick targets and hover remain valid
+            case REFUSED -> playInteractionFailSound();
+            case CLOSE_BOOK -> {
+                this.motion.requestPageClickClose(ClientMonotonicClock.nowMillis());
+                // A second click can arrive before the next frame, when the targets would still be there
+                this.stopPicking();
+            }
+        }
+        return true;
     }
 
     /**
@@ -1422,6 +1503,11 @@ public final class VillagerBookClientState implements ClientSessionResettable {
         targets.add(BookPickTarget.Kind.CLASP, 0, true, this.pickFrame,
                 geometry.openStrapRootX() - geometry.openClaspTipX(), 2.0F * halfHeight);
         this.pickTargetsBuilt = true;
+    }
+
+    private static void playInteractionFailSound() {
+        Minecraft.getInstance().getSoundManager()
+                .play(SimpleSoundInstance.forUI(SoundEventRegistry.INTERACTION_FAIL.get(), 1.0F));
     }
 
     private static void playPageTurnSound() {

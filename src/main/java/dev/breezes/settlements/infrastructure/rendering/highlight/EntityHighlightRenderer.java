@@ -19,6 +19,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -26,6 +27,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToDoubleFunction;
+import java.util.function.ToIntFunction;
 
 /**
  * Drives every {@link EntityHighlightProvider} from {@link RenderLevelStageEvent.Stage#AFTER_ENTITIES} and
@@ -73,7 +76,7 @@ public final class EntityHighlightRenderer {
                 .aimedAtEntity(minecraft.crosshairPickEntity)
                 .build();
 
-        Map<Entity, Integer> contributions = collectContributions(frame);
+        Map<Entity, Contribution> contributions = collectContributions(frame);
         List<Entity> toRender = selectEntitiesToRender(event, frame, contributions);
 
         // Short circuit when nothing is highlighted
@@ -89,10 +92,12 @@ public final class EntityHighlightRenderer {
      * Providers run in priority order and claim an entity with {@code putIfAbsent}, so the highest-priority
      * provider to contribute a given entity always wins.
      */
-    private Map<Entity, Integer> collectContributions(@Nonnull EntityHighlightFrame frame) {
-        Map<Entity, Integer> contributions = new LinkedHashMap<>();
+    private Map<Entity, Contribution> collectContributions(@Nonnull EntityHighlightFrame frame) {
+        Map<Entity, Contribution> contributions = new LinkedHashMap<>();
         for (EntityHighlightProvider provider : orderedProviders) {
-            provider.contribute(contributions::putIfAbsent, frame);
+            int priority = provider.priority();
+            provider.contribute((entity, argbColor) ->
+                    contributions.putIfAbsent(entity, new Contribution(argbColor, priority)), frame);
         }
 
         return contributions;
@@ -105,19 +110,21 @@ public final class EntityHighlightRenderer {
 
     private List<Entity> selectEntitiesToRender(@Nonnull RenderLevelStageEvent event,
                                                 @Nonnull EntityHighlightFrame frame,
-                                                @Nonnull Map<Entity, Integer> contributions) {
+                                                @Nonnull Map<Entity, Contribution> contributions) {
         Frustum frustum = event.getFrustum();
         List<Entity> visible = new ArrayList<>(contributions.size());
         for (Entity entity : contributions.keySet()) {
             // Frustum-only, deliberately: allow seeing a highlighted entity through a wall
-            // An entity the player cannot see at gets no outline to reveal it
-            if (frustum.isVisible(entity.getBoundingBox()) && !entity.isInvisibleTo(frame.localPlayer())) {
+            if (frustum.isVisible(entity.getBoundingBox())) {
                 visible.add(entity);
             }
         }
 
         if (visible.size() > MAX_HIGHLIGHTED_ENTITIES) {
-            visible.sort(byAimThenProximity(event, frame));
+            Vec3 cameraPos = event.getCamera().getPosition();
+            visible.sort(byAimThenPriorityThenProximity(frame.aimedAtEntity(),
+                    entity -> contributions.get(entity).providerPriority(),
+                    entity -> entity.distanceToSqr(cameraPos)));
             visible = visible.subList(0, MAX_HIGHLIGHTED_ENTITIES);
         }
 
@@ -125,21 +132,25 @@ public final class EntityHighlightRenderer {
     }
 
     /**
-     * Orders the entity the player is aiming at ahead of every other contribution, then by proximity.
+     * Orders what the player is aiming at ahead of every other contribution, then the contributions of higher-priority
+     * providers, then the nearest.
+     *
+     * @param aimedAt what the player is aiming at, or null for nothing
      */
-    private static Comparator<Entity> byAimThenProximity(@Nonnull RenderLevelStageEvent event,
-                                                         @Nonnull EntityHighlightFrame frame) {
-        Vec3 cameraPos = event.getCamera().getPosition();
-        Entity aimedAt = frame.aimedAtEntity();
-
-        return Comparator.comparingInt((Entity entity) -> entity == aimedAt ? 0 : 1)
-                .thenComparingDouble(entity -> entity.distanceToSqr(cameraPos));
+    @VisibleForTesting
+    static <T> Comparator<T> byAimThenPriorityThenProximity(@Nullable T aimedAt,
+                                                            @Nonnull ToIntFunction<T> providerPriority,
+                                                            @Nonnull ToDoubleFunction<T> distanceSquared) {
+        return Comparator.comparingInt((T highlighted) -> highlighted == aimedAt ? 0 : 1)
+                // Many low-priority outlines near the camera would otherwise crowd out one asked for far away
+                .thenComparing(Comparator.comparingInt(providerPriority).reversed())
+                .thenComparingDouble(distanceSquared);
     }
 
     private void drawOutlines(@Nonnull Minecraft minecraft,
                               @Nonnull RenderLevelStageEvent event,
                               @Nonnull List<Entity> entities,
-                              @Nonnull Map<Entity, Integer> colors) {
+                              @Nonnull Map<Entity, Contribution> contributions) {
         OutlineBufferSource outlineBufferSource = minecraft.renderBuffers().outlineBufferSource();
         MultiBufferSource outlineOnlySource = OutlineOnlyBufferSource.wrapping(outlineBufferSource);
         EntityRenderDispatcher dispatcher = minecraft.getEntityRenderDispatcher();
@@ -149,7 +160,7 @@ public final class EntityHighlightRenderer {
         Vec3 cameraPos = event.getCamera().getPosition();
 
         for (Entity entity : entities) {
-            int color = colors.get(entity);
+            int color = contributions.get(entity).argbColor();
             // OutlineBufferSource#getBuffer snapshots this color into a fresh generator at buffer-acquisition
             // time, so it must be set immediately each own render call for resting and hover colors to coexist
             // correctly within the same frame.
@@ -173,7 +184,25 @@ public final class EntityHighlightRenderer {
         double z = Mth.lerp(partialTick, entity.zOld, entity.getZ()) - cameraPos.z;
         float yaw = Mth.lerp(partialTick, entity.yRotO, entity.getYRot());
 
-        dispatcher.render(entity, x, y, z, yaw, partialTick, poseStack, bufferSource, dispatcher.getPackedLightCoords(entity, partialTick));
+        // Renderers draw no body for an invisible entity, which would leave nothing to outline. Only the outline is
+        // drawn here, so the entity itself stays unseen
+        boolean invisible = entity.isInvisible();
+        if (invisible) {
+            entity.setInvisible(false);
+        }
+        try {
+            dispatcher.render(entity, x, y, z, yaw, partialTick, poseStack, bufferSource, dispatcher.getPackedLightCoords(entity, partialTick));
+        } finally {
+            if (invisible) {
+                entity.setInvisible(true);
+            }
+        }
+    }
+
+    /**
+     * How one entity is outlined, as the provider that claimed it asked.
+     */
+    private record Contribution(int argbColor, int providerPriority) {
     }
 
 }

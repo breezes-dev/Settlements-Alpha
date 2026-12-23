@@ -3,7 +3,9 @@ package dev.breezes.settlements.infrastructure.rendering.highlight;
 import org.junit.jupiter.api.Test;
 
 import javax.annotation.Nonnull;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -34,6 +36,21 @@ class EntityHighlightRendererTest {
 
         // Assert — sorting on priority alone leaves this pair's order undefined.
         assertEquals(List.of(aProvider, zProvider), ordered);
+    }
+
+    @Test
+    void byAimThenPriorityThenProximity_keepsAFarHighPriorityTarget_overNearerLowPriorityOnes() {
+        // Arrange
+        Map<String, Integer> priorities = Map.of("aimed", 0, "far asked for", 1, "near", 0, "nearer", 0);
+        Map<String, Double> distances = Map.of("aimed", 50.0, "far asked for", 9_000.0, "near", 4.0, "nearer", 1.0);
+        List<String> highlighted = new ArrayList<>(List.of("near", "far asked for", "nearer", "aimed"));
+
+        // Act
+        highlighted.sort(EntityHighlightRenderer.byAimThenPriorityThenProximity("aimed", priorities::get,
+                distances::get));
+
+        // Assert
+        assertEquals(List.of("aimed", "far asked for", "nearer", "near"), highlighted);
     }
 
     private static class FakeProvider implements EntityHighlightProvider {

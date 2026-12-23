@@ -2,19 +2,28 @@ package dev.breezes.settlements.presentation.ui.pages;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import dev.breezes.settlements.shared.annotations.functional.ClientSide;
+import net.minecraft.client.GraphicsStatus;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.OptionInstance;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.ItemDecoratorHandler;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 
 import javax.annotation.Nonnull;
@@ -34,6 +43,7 @@ public final class PageCanvas extends GuiGraphics {
 
     private static final int EDGES_PER_CLIP = 4;
     private static final int INITIAL_CLIP_STACK_CAPACITY = 4;
+    private static final Vector3f NO_OFFSET = new Vector3f();
 
     private final RenderTarget target;
     private final int pageWidth;
@@ -208,6 +218,67 @@ public final class PageCanvas extends GuiGraphics {
         super.renderItem(stack, x, y);
         // Under Fabulous graphics, an item render type can leave the main target bound and divert later page draws
         this.target.bindWrite(true);
+    }
+
+    /**
+     * Draws a living entity with vanilla's inventory renderer, clipped to a square and without its shadow or hitbox. It
+     * draws at once, over whatever is in the square.
+     * <p>
+     * Even when the entity's drawing throws, it leaves the pose, the clip, and the game's rendering settings as they
+     * were, vanilla's lights for GUI items set, and the page target bound for writing with its viewport. Part of the
+     * entity may then be drawn.
+     *
+     * @param left           the page x of the square's left edge
+     * @param top            the page y of the square's top edge
+     * @param size           the square's side in page px
+     * @param feetX          the entity's middle, in page px right of the square's left edge
+     * @param feetY          the entity's feet, in page px below the square's top edge
+     * @param pixelsPerBlock the size of one block in page px
+     * @param view           the turn from the entity's own frame to the page's, whose y runs down
+     */
+    public void renderEntity(@Nonnull LivingEntity entity,
+                             int left,
+                             int top,
+                             int size,
+                             float feetX,
+                             float feetY,
+                             float pixelsPerBlock,
+                             @Nonnull Quaternionf view) {
+        Minecraft minecraft = Minecraft.getInstance();
+        EntityRenderDispatcher entityRenderDispatcher = minecraft.getEntityRenderDispatcher();
+        OptionInstance<GraphicsStatus> graphicsMode = minecraft.options.graphicsMode();
+        boolean hitBoxesBefore = entityRenderDispatcher.shouldRenderHitBoxes();
+        GraphicsStatus graphicsModeBefore = graphicsMode.get();
+        PoseStack.Pose poseBefore = this.pose().last();
+
+        this.enableScissor(left, top, left + size, top + size);
+        entityRenderDispatcher.setRenderHitBoxes(false);
+        try {
+            InventoryScreen.renderEntityInInventory(this, left + feetX, top + feetY, pixelsPerBlock, NO_OFFSET, view,
+                    null, entity);
+        } catch (RuntimeException exception) {
+            try {
+                // What the entity batched before it failed belongs inside the clip
+                this.flush();
+            } catch (RuntimeException unfinishedBatch) {
+                exception.addSuppressed(unfinishedBatch);
+            }
+            throw exception;
+        } finally {
+            // Vanilla restores its own changes only after a draw that succeeds
+            while (this.pose().last() != poseBefore) {
+                this.pose().popPose();
+            }
+            if (graphicsMode.get() != graphicsModeBefore) {
+                graphicsMode.set(graphicsModeBefore);
+            }
+            entityRenderDispatcher.setRenderShadow(true);
+            entityRenderDispatcher.setRenderHitBoxes(hitBoxesBefore);
+            Lighting.setupFor3DItems();
+            // Under Fabulous graphics, an entity's render type can leave the main target bound and divert later draws
+            this.target.bindWrite(true);
+            this.disableScissor();
+        }
     }
 
     /**

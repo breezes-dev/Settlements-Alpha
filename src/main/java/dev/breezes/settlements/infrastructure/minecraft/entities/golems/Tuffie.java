@@ -68,6 +68,7 @@ public class Tuffie extends TamableAnimal implements Pettable, VillagerPet {
     private static final EntityDataAccessor<Long> DATA_HOT_UNTIL = SynchedEntityData.defineId(Tuffie.class,
             EntityDataSerializers.LONG);
     private static final String BODY_STATE_TAG = "BodyState";
+    private static final String DISPLAY_HOT_TAG = "hot";
 
     /**
      * The client event for the headbutt clip. Its ID must stay distinct from inherited entity events.
@@ -576,12 +577,44 @@ public class Tuffie extends TamableAnimal implements Pettable, VillagerPet {
     }
 
     /**
-     * Forgets the saved owner on the server if the tuffie has no recorded bond.
+     * Holds only whether the tuffie is hot, so it is displayed standing whatever its body state.
+     */
+    @Override
+    public CompoundTag snapshotDisplayTag() {
+        CompoundTag displayTag = new CompoundTag();
+        displayTag.putBoolean(DISPLAY_HOT_TAG, this.isHot());
+        return displayTag;
+    }
+
+    /**
+     * An empty tag, which displays a cold tuffie, since a save holds no heat.
+     */
+    @Override
+    public CompoundTag snapshotDisplayTagAfterReload() {
+        return new CompoundTag();
+    }
+
+    @Override
+    public void loadDisplayTag(@Nonnull CompoundTag displayTag) {
+        // So far ahead that the heat never fades
+        this.entityData.set(DATA_HOT_UNTIL, displayTag.getBoolean(DISPLAY_HOT_TAG) ? Long.MAX_VALUE : 0L);
+    }
+
+    /**
+     * Forgets the saved owner on the server if the tuffie has no recorded bond, and saves its state with the bond if it
+     * has one.
      */
     @Override
     public void onAddedToLevel() {
         super.onAddedToLevel();
         VillagerPetBonds.forgetOwnerIfUnbonded(this);
+        VillagerPetBonds.saveStateIfBonded(this);
+    }
+
+    @Override
+    public void onRemovedFromLevel() {
+        super.onRemovedFromLevel();
+        VillagerPetBonds.saveStateIfBonded(this);
     }
 
     /**
@@ -631,6 +664,11 @@ public class Tuffie extends TamableAnimal implements Pettable, VillagerPet {
 
         this.setBodyState(helpedState);
         return true;
+    }
+
+    @Override
+    public SoundEvent getPettingSound() {
+        return this.petReaction.getSound();
     }
 
     /**

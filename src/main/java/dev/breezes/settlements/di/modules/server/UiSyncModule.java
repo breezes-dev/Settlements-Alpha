@@ -6,6 +6,7 @@ import dagger.multibindings.IntoMap;
 import dev.breezes.settlements.application.ui.book.VillagerCharacterSnapshotPublisher;
 import dev.breezes.settlements.application.ui.book.day.VillagerDaySnapshotPublisher;
 import dev.breezes.settlements.application.ui.book.goods.VillagerGoodsSnapshotPublisher;
+import dev.breezes.settlements.application.ui.book.pets.VillagerPetsSnapshotPublisher;
 import dev.breezes.settlements.application.ui.sync.UiServerChannelDefinition;
 import dev.breezes.settlements.application.ui.sync.UiSessionValidator;
 import dev.breezes.settlements.di.ServerScope;
@@ -27,7 +28,8 @@ public abstract class UiSyncModule {
     @UiChannelKey(UiChannel.VILLAGER_BOOK)
     static UiServerChannelDefinition villagerBook(VillagerCharacterSnapshotPublisher characterPublisher,
                                                   VillagerDaySnapshotPublisher dayPublisher,
-                                                  VillagerGoodsSnapshotPublisher goodsPublisher) {
+                                                  VillagerGoodsSnapshotPublisher goodsPublisher,
+                                                  VillagerPetsSnapshotPublisher petsPublisher) {
         return UiServerChannelDefinition.builder()
                 .channel(UiChannel.VILLAGER_BOOK)
                 .defaultUnavailableReasonKey("ui.settlements.book.unavailable")
@@ -35,7 +37,8 @@ public abstract class UiSyncModule {
                 .snapshotPublishers(List.of(
                         characterPublisher,
                         dayPublisher,
-                        goodsPublisher
+                        goodsPublisher,
+                        petsPublisher
                 ))
                 .build();
     }

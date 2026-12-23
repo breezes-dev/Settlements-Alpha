@@ -9,6 +9,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 
 @CustomLog
 @EventBusSubscriber(Dist.CLIENT)
@@ -28,6 +29,23 @@ public final class ClientSessionLifecycleEvents {
         log.debug("Clearing client session subcomponent");
         resetClientScopedSessionState();
         SettlementsDagger.clearClientSession();
+    }
+
+    /**
+     * Forgets the villager's book when the client's level unloads, since its villager and its pets' portraits belong to
+     * that level.
+     */
+    @SubscribeEvent
+    public static void onLevelUnload(LevelEvent.Unload event) {
+        // In single player the server's levels post this too, on the server's thread
+        if (!event.getLevel().isClientSide()) {
+            return;
+        }
+
+        ClientComponent clientComponent = SettlementsDagger.clientOrNull();
+        if (clientComponent != null) {
+            clientComponent.villagerBookClientState().forget();
+        }
     }
 
     /**

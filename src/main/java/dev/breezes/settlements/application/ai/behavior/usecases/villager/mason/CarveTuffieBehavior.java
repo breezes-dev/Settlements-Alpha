@@ -254,7 +254,7 @@ public class CarveTuffieBehavior extends VillagerStateMachineBehavior {
     }
 
     private boolean hasRoomForAnotherTuffie(@Nonnull ServerLevel level, @Nonnull BaseVillager mason) {
-        int limit = this.config.expertiseTuffieLimit().getOrDefault(mason.getExpertise().getConfigName(), 0);
+        int limit = this.config.ownershipLimitAt(mason.getExpertise());
         return VillagerPetBonds.hasRoomForAnotherPet(level, mason, EntityRegistry.TUFFIE.get(), limit);
     }
 

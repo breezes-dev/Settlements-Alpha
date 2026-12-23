@@ -17,6 +17,7 @@ import dev.breezes.settlements.shared.util.ResourceLocationUtil;
 import lombok.AccessLevel;
 import lombok.Getter;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -359,12 +360,32 @@ public class AlchemicalSlime extends TamableAnimal implements Pettable, Villager
     }
 
     /**
-     * Forgets the saved owner on the server if the slime has no recorded bond.
+     * An empty tag, since every alchemical slime looks the same.
+     */
+    @Override
+    public CompoundTag snapshotDisplayTag() {
+        return new CompoundTag();
+    }
+
+    @Override
+    public void loadDisplayTag(@Nonnull CompoundTag displayTag) {
+    }
+
+    /**
+     * Forgets the saved owner on the server if the slime has no recorded bond, and saves its state with the bond if it
+     * has one.
      */
     @Override
     public void onAddedToLevel() {
         super.onAddedToLevel();
         VillagerPetBonds.forgetOwnerIfUnbonded(this);
+        VillagerPetBonds.saveStateIfBonded(this);
+    }
+
+    @Override
+    public void onRemovedFromLevel() {
+        super.onRemovedFromLevel();
+        VillagerPetBonds.saveStateIfBonded(this);
     }
 
     /**
@@ -599,6 +620,11 @@ public class AlchemicalSlime extends TamableAnimal implements Pettable, Villager
             this.petBlinkDelayTicksRemaining = PET_BLINK_DELAY.getTicksAsInt();
         }
         return reacted;
+    }
+
+    @Override
+    public SoundEvent getPettingSound() {
+        return this.petReaction.getSound();
     }
 
     /**

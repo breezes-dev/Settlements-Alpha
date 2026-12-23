@@ -72,7 +72,9 @@ public final class TotemHighlightProvider implements EntityHighlightProvider, Cl
         int hoverColor = TotemModeStyle.hoverOutlineColor();
 
         for (Villager villager : nearbyVillagers) {
-            if (!villager.isAlive() || !VillagerTotemItem.isEligibleForConversion(villager, mode)) {
+            // Holding a totem must not give away a villager the player can't see
+            if (!villager.isAlive() || villager.isInvisibleTo(player)
+                    || !VillagerTotemItem.isEligibleForConversion(villager, mode)) {
                 continue;
             }
 

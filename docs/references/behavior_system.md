@@ -220,11 +220,21 @@ unloaded: a pet dies far from its owner, or an owner dies while its pets sit in 
 record across every dimension, so a pet in another dimension still counts against its owner's limit. A bond ends only
 when its pet or its owner is removed for good or its pet is bonded to another villager, never on an unload or a
 dimension change. Every pet a villager owns implements [VillagerPet][villager-pet], so an owner's death frees its pets
-without naming their types, and a pet whose bond ended while it was unloaded forgets its owner when it next loads. For
-persistent non-memory entity state, follow
+without naming their types, and a pet whose bond ended while it was unloaded forgets its owner when it next loads.
+
+The record also keeps the last state of each bonded pet, such as its name, health, and place, because an unloaded pet
+has no entity to ask. A pet saves it as it enters and as it leaves a level, since one teleported into an unloaded chunk
+is never seen leaving it. A loaded pet's entity is always preferred over the saved state, and a state never outlives its
+bond. A state can be older than the pet's chunk after a crash, and it corrects itself when the pet next loads.
+
+A state carries the pet's display tag, a small tag of its appearance that only the pet's own class makes and reads, so a
+new kind of pet adds one without changing the record or the book's packet. A reader keeps its defaults for whatever the
+tag leaves out or names that no longer exists, because a coat can come from a datapack that has since been removed. A
+display tag that is malformed or too large is dropped, and the rest of the state is kept.
+
+For persistent non-memory entity state, follow
 [P17](../standards/platform.md#p17--an-entitys-attachments-are-written-before-addadditionalsavedata) instead of creating
-a
-second authoritative copy.
+a second authoritative copy.
 
 **Spatial-memory identifiers cross the SIS boundary.** [SensedSiteReader][sensed-site-reader] exposes the types in
 `MemoryTypeRegistry.spatialSiteTypes` to planning and snapshots. [SnapshotAssembler][snapshot-assembler] derives wire

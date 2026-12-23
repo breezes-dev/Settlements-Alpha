@@ -178,6 +178,21 @@ class PetOwnershipTableTest {
     }
 
     @Test
+    void bondsOf_listsOnlyTheOwnersBondsInBondOrderAndCountsThem() {
+        // Arrange
+        this.table.bond(SECOND_PET_ID, OWNER_ID, SLIME_TYPE);
+        this.table.bond(THIRD_PET_ID, OTHER_OWNER_ID, SLIME_TYPE);
+        this.table.bond(FIRST_PET_ID, OWNER_ID, SLIME_TYPE);
+
+        // Act
+        List<UUID> petIds = this.table.bondsOf(OWNER_ID).map(Bond::petId).toList();
+
+        // Assert
+        assertEquals(List.of(SECOND_PET_ID, FIRST_PET_ID), petIds);
+        assertEquals(2, this.table.countOf(OWNER_ID));
+    }
+
+    @Test
     void petIdsOf_isEmpty_whenOwnerHasNoPets() {
         // Arrange
         this.table.bond(FIRST_PET_ID, OWNER_ID, SLIME_TYPE);

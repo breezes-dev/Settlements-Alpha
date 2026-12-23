@@ -73,7 +73,7 @@ public abstract class PageNode {
     /**
      * Draws the node in its laid-out bounds.
      * <p>
-     * Allocates nothing in this mod's code.
+     * Allocates nothing in this mod's code, except where a node's own documentation says what it makes.
      *
      * @param font the font used to lay out this node
      */

@@ -119,6 +119,20 @@ crosshair, say). It is resolved with the same tools — declared priority, a det
 applied per entity: the highest-priority contributor to claim a given entity wins that entity's color, regardless of
 which contributor happened to run first.
 
+Each outline draws its entity's model a second time, so the region's owner caps how many it draws in a frame. The same
+priority decides which ones are kept: the entity under the crosshair, then those of higher-priority contributors, then
+the nearest. Proximity alone would let a crowd of nearby outlines crowd out one the player asked for far away.
+
+An outline is either ambient or asked for. An **ambient** one follows what the player holds and marks every entity it
+applies to, as the villager totem's do. One the player **asked for** marks a single entity for a short time, as clicking
+a pet in the villager's book does (see [Villager Book](villager_book.md)). It ranks above the ambient ones, and it ends
+early once its entity dies, leaves the client, or is no longer in the player's level. Its contributor holds the entity
+weakly, so it keeps no level loaded even when no frame is drawn to end it.
+
+An ambient outline never gives away an invisible entity, so its contributor leaves one out. An outline the player asked
+for shows an invisible entity too. A wall doesn't hide either, and neither does a renderer that skips its entity for a
+moment, as a burrowed Tuffie's does, because outlines are drawn without asking it.
+
 This is a distinct region from the crosshair HUD (a different part of the frame, a different rendering stage, a
 different extension seam) that converges on the identical precedence discipline. A further region should reach for the
 same shape rather than re-deriving it: declare priority, break ties deterministically, resolve once, keep suppression

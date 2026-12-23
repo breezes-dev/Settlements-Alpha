@@ -29,12 +29,14 @@ import dev.breezes.settlements.infrastructure.minecraft.entities.wolves.goals.Wo
 import dev.breezes.settlements.infrastructure.minecraft.mixins.WolfMixin;
 import dev.breezes.settlements.infrastructure.minecraft.navigation.VanillaBasicNavigationManager;
 import dev.breezes.settlements.shared.util.RandomUtil;
-import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -66,10 +68,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-@Getter
 public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pettable, VillagerPet {
 
     private static final String DIRTY_NBT_KEY = "Dirty";
+    private static final String DISPLAY_COAT_TAG = "coat";
+    private static final String DISPLAY_COLLAR_TAG = "collar";
+    private static final String DISPLAY_BABY_TAG = "baby";
     private static final ClockTicks UNTAMED_LIFETIME = ClockTicks.minutes(30);
     private static final ClockTicks DIRTY_ROLL_INTERVAL = ClockTicks.minutes(1);
     private static final double DIRTY_CHANCE = 0.05D;
@@ -78,6 +82,7 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
     private static final double POOF_PARTICLE_SPEED = 0.02D;
 
     private final IBrain settlementsBrain;
+    @Getter
     private final INavigationManager<SettlementsWolf> navigationManager;
     private final List<IBehavior<SettlementsWolf>> wolfBehaviors;
     private final ITickable untamedLifetime;
@@ -85,10 +90,10 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
 
     private final Set<Class<?>> followOwnerLocks;
 
+    @Getter
     @Setter
     private boolean dirty;
 
-    @Getter(AccessLevel.NONE)
     private final PetReaction petReaction = PetReaction.builder()
             .cooldown(ClockTicks.seconds(1))
             .sound(SoundEvents.WOLF_AMBIENT)
@@ -243,6 +248,11 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
     }
 
     @Override
+    public SoundEvent getPettingSound() {
+        return this.petReaction.getSound();
+    }
+
+    @Override
     public void handleEntityEvent(byte id) {
         if (this.petReaction.onEntityEvent(id, this.tickCount)) {
             return;
@@ -347,12 +357,20 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
     }
 
     /**
-     * Forgets the saved owner on the server if the wolf has no recorded bond.
+     * Forgets the saved owner on the server if the wolf has no recorded bond, and saves its state with the bond if it
+     * has one.
      */
     @Override
     public void onAddedToLevel() {
         super.onAddedToLevel();
         VillagerPetBonds.forgetOwnerIfUnbonded(this);
+        VillagerPetBonds.saveStateIfBonded(this);
+    }
+
+    @Override
+    public void onRemovedFromLevel() {
+        super.onRemovedFromLevel();
+        VillagerPetBonds.saveStateIfBonded(this);
     }
 
     @Override
@@ -378,6 +396,32 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
     public void forgetVillagerOwner() {
         this.setOwnerUUID(null);
         this.setTame(false, false);
+    }
+
+    /**
+     * Holds the coat, the collar's color, and whether the wolf is a baby.
+     */
+    @Override
+    public CompoundTag snapshotDisplayTag() {
+        CompoundTag displayTag = new CompoundTag();
+        this.getVariant().unwrapKey()
+                .ifPresent(coat -> displayTag.putString(DISPLAY_COAT_TAG, coat.location().toString()));
+        displayTag.putString(DISPLAY_COLLAR_TAG, this.getCollarColor().getSerializedName());
+        displayTag.putBoolean(DISPLAY_BABY_TAG, this.isBaby());
+        return displayTag;
+    }
+
+    @Override
+    public void loadDisplayTag(@Nonnull CompoundTag displayTag) {
+        ResourceLocation coatId = ResourceLocation.tryParse(displayTag.getString(DISPLAY_COAT_TAG));
+        if (coatId != null) {
+            // Coats come from datapacks, so the one written may be gone
+            this.registryAccess().registry(Registries.WOLF_VARIANT)
+                    .flatMap(coats -> coats.getHolder(coatId))
+                    .ifPresent(this::setVariant);
+        }
+        this.applyCollarColor(DyeColor.byName(displayTag.getString(DISPLAY_COLLAR_TAG), this.getCollarColor()));
+        this.setBaby(displayTag.getBoolean(DISPLAY_BABY_TAG));
     }
 
     /**

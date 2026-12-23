@@ -45,7 +45,8 @@ final class BookPickTarget {
     private int index;
 
     /**
-     * Whether clicking it does something; a target that is not clickable only answers hover.
+     * Whether clicking the rectangle itself does something. A page's does not, though what lies on the page can take a
+     * click of its own.
      */
     private boolean clickable;
 

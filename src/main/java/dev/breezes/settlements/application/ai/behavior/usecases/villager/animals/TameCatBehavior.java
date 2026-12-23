@@ -25,7 +25,6 @@ import dev.breezes.settlements.domain.ai.worldevent.WorldEventType;
 import dev.breezes.settlements.domain.animation.AnimationArchetype;
 import dev.breezes.settlements.domain.animation.InteractAnimations;
 import dev.breezes.settlements.domain.economy.catalog.ItemMatch;
-import dev.breezes.settlements.domain.entities.Expertise;
 import dev.breezes.settlements.domain.inventory.VillagerInventory;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.location.Location;
@@ -87,12 +86,8 @@ public class TameCatBehavior extends VillagerStateMachineBehavior {
         // Precondition: has at least one cod
         this.preconditions.add(support.getDemandSignalService().requireItem(new ItemMatch.ItemRef(COD_ID), 1, 50, this.getClass().getSimpleName()));
 
-        this.preconditions.add(ICondition.named("OwnershipBelowLimit", villager -> {
-            Expertise expertise = villager.getExpertise();
-            int limit = this.config.expertiseCatLimit().getOrDefault(expertise.getConfigName(), 1);
-
-            return countOwnedCats(villager) < limit;
-        }));
+        this.preconditions.add(ICondition.named("OwnershipBelowLimit", villager ->
+                countOwnedCats(villager) < this.config.ownershipLimitAt(villager.getExpertise())));
 
         this.initializeStateMachine(this.createControlStep(), TameStage.END);
     }
@@ -188,8 +183,7 @@ public class TameCatBehavior extends VillagerStateMachineBehavior {
     protected void onBehaviorStart(@Nonnull Level world,
                                    @Nonnull BaseVillager villager,
                                    @Nonnull BehaviorContext<BaseVillager> context) {
-        Expertise expertise = villager.getExpertise();
-        int limit = this.config.expertiseCatLimit().getOrDefault(expertise.getConfigName(), 1);
+        int limit = this.config.ownershipLimitAt(villager.getExpertise());
 
         int owned = countOwnedCats(villager);
         if (owned >= limit) {

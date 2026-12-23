@@ -12,8 +12,8 @@ import javax.annotation.Nonnull;
 public interface EntityHighlightProvider {
 
     /**
-     * Cross-provider precedence when two providers highlight the same entity with different colors. Larger
-     * values win.
+     * Cross-provider precedence when two providers highlight the same entity with different colors, and when more
+     * entities are highlighted than can be drawn. Larger values win.
      */
     int priority();
 

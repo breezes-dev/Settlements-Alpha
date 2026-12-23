@@ -42,7 +42,7 @@ public final class VillagerAnimationPipeline {
     private enum ActionIntent {
         NONE,
         /**
-         * A new generation asked for its archetype's clip once.
+         * A request to play the archetype's clip once.
          */
         ONE_SHOT,
         /**
@@ -50,8 +50,8 @@ public final class VillagerAnimationPipeline {
          */
         HELD,
         /**
-         * Already under way at the first observation with a clip that does not loop, so nothing plays unless a later
-         * held item resolves the archetype to a clip that loops.
+         * Already held at the first observation with a clip that does not loop, so nothing plays unless a later held
+         * item resolves the archetype to a clip that loops.
          */
         SEEN_UNDER_WAY
     }
@@ -72,6 +72,7 @@ public final class VillagerAnimationPipeline {
     private boolean observed;
     private AnimationArchetype lastSeenArchetype = AnimationArchetype.NONE;
     private byte lastSeenGeneration;
+    private boolean lastSeenMotionHeld;
     private AnimationSelectionContext lastResolvedContext = AnimationSelectionContext.generic();
     private ActionIntent actionIntent = ActionIntent.NONE;
     private long actionStartTick;
@@ -302,12 +303,13 @@ public final class VillagerAnimationPipeline {
         this.unhappyEaseStartTick = tick;
         this.unhappyEaseStartPartialTicks = observation.getPartialTicks();
 
-        // A one-shot first seen under way is over or already partly missed, and a late replay is worse than skipping
         AnimationArchetype archetype = observation.getMotionArchetype();
         this.lastSeenArchetype = archetype;
         this.lastSeenGeneration = observation.getMotionGeneration();
+        this.lastSeenMotionHeld = observation.isMotionHeld();
         this.lastResolvedContext = observation.getSelectionContext();
-        if (archetype == AnimationArchetype.NONE) {
+        // A one-shot first seen under way is over or already partly missed, and a late replay is worse than skipping
+        if (archetype == AnimationArchetype.NONE || !observation.isMotionHeld()) {
             return;
         }
         this.actionStartTick = tick;
@@ -331,12 +333,14 @@ public final class VillagerAnimationPipeline {
         long tick = observation.getAgeTicks();
         AnimationArchetype archetype = observation.getMotionArchetype();
         byte generation = observation.getMotionGeneration();
+        boolean motionHeld = observation.isMotionHeld();
         AnimationSelectionContext context = observation.getSelectionContext();
 
-        if (archetype != this.lastSeenArchetype || generation != this.lastSeenGeneration) {
-            boolean newGeneration = generation != this.lastSeenGeneration;
+        if (archetype != this.lastSeenArchetype || generation != this.lastSeenGeneration
+                || motionHeld != this.lastSeenMotionHeld) {
             this.lastSeenArchetype = archetype;
             this.lastSeenGeneration = generation;
+            this.lastSeenMotionHeld = motionHeld;
             this.lastResolvedContext = context;
             if (archetype == AnimationArchetype.NONE) {
                 this.actionIntent = ActionIntent.NONE;
@@ -344,7 +348,8 @@ public final class VillagerAnimationPipeline {
                     this.actionLayer.beginClear(tick);
                 }
             } else {
-                this.startAction(newGeneration ? ActionIntent.ONE_SHOT : ActionIntent.HELD,
+                // An unseen trigger can advance the generation even when the current motion is held
+                this.startAction(motionHeld ? ActionIntent.HELD : ActionIntent.ONE_SHOT,
                         this.animationLibrary.resolve(archetype, context), tick);
             }
             return;

@@ -23,6 +23,7 @@ final class VillagerAnimationObservations {
                                                        NavigationType navigationType,
                                                        AnimationArchetype motionArchetype,
                                                        byte motionGeneration,
+                                                       boolean motionHeld,
                                                        AnimationSelectionContext selectionContext,
                                                        boolean sleeping,
                                                        boolean unhappy,
@@ -33,8 +34,9 @@ final class VillagerAnimationObservations {
                                                        boolean nitwit) {
         VillagerAnimationObservation observation = new VillagerAnimationObservation();
         copy(ageTicks, partialTicks, netHeadYawDegrees, headPitchDegrees, bodyHeadingDegrees, upsideDown, limbSwing,
-                limbSwingAmount, navigationType, motionArchetype, motionGeneration, selectionContext, sleeping, unhappy,
-                umbrellaRequested, lanternRequested, lanternCheckDecided, handItemShown, nitwit, observation);
+                limbSwingAmount, navigationType, motionArchetype, motionGeneration, motionHeld, selectionContext,
+                sleeping, unhappy, umbrellaRequested, lanternRequested, lanternCheckDecided, handItemShown, nitwit,
+                observation);
         return observation;
     }
 
@@ -45,7 +47,8 @@ final class VillagerAnimationObservations {
         copy(source.getAgeTicks(), source.getPartialTicks(), source.getNetHeadYawDegrees(),
                 source.getHeadPitchDegrees(), source.getBodyHeadingDegrees(), source.isUpsideDown(),
                 source.getLimbSwing(), source.getLimbSwingAmount(), source.getNavigationType(),
-                source.getMotionArchetype(), source.getMotionGeneration(), source.getSelectionContext(),
+                source.getMotionArchetype(), source.getMotionGeneration(), source.isMotionHeld(),
+                source.getSelectionContext(),
                 source.isSleeping(), source.isUnhappy(), source.isUmbrellaRequested(), source.isLanternRequested(),
                 source.isLanternCheckDecided(), source.isHandItemShown(), source.isNitwit(), target);
     }
@@ -61,6 +64,7 @@ final class VillagerAnimationObservations {
                              NavigationType navigationType,
                              AnimationArchetype motionArchetype,
                              byte motionGeneration,
+                             boolean motionHeld,
                              AnimationSelectionContext selectionContext,
                              boolean sleeping,
                              boolean unhappy,
@@ -76,7 +80,7 @@ final class VillagerAnimationObservations {
         target.setUpsideDown(upsideDown);
         target.setLimbSwing(limbSwing, limbSwingAmount);
         target.setNavigationType(navigationType);
-        target.setMotion(motionArchetype, motionGeneration);
+        target.setMotion(motionArchetype, motionGeneration, motionHeld);
         target.setSelectionContext(selectionContext);
         target.setSleeping(sleeping);
         target.setUnhappy(unhappy);

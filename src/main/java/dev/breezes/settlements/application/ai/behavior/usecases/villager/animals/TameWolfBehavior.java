@@ -43,7 +43,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.animal.WolfVariant;
-import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
@@ -153,9 +152,7 @@ public class TameWolfBehavior extends VillagerStateMachineBehavior {
                         if (wolf instanceof SettlementsWolf alreadySettlementsWolf) {
                             // Target is already a SettlementsWolf — tame it in-place to preserve its
                             // coat variant without discarding and re-spawning the entity.
-                            alreadySettlementsWolf.setTame(true, true);
-                            alreadySettlementsWolf.setOwnerUUID(ctx.getInitiator().getMinecraftEntity().getUUID());
-                            alreadySettlementsWolf.applyCollarColor(DyeColor.LIME);
+                            alreadySettlementsWolf.bindToVillagerOwner(ctx.getInitiator().getMinecraftEntity());
                             settlementsWolf = alreadySettlementsWolf;
                             log.debug("Tamed existing SettlementsWolf {} in-place", settlementsWolf.getUUID());
                         } else {
@@ -169,14 +166,11 @@ public class TameWolfBehavior extends VillagerStateMachineBehavior {
                                 return StepResult.fail("wolf_not_converted");
                             }
                             settlementsWolf.setVariant(variant);
-                            settlementsWolf.setTame(true, true);
-                            settlementsWolf.setOwnerUUID(ctx.getInitiator().getMinecraftEntity().getUUID());
-                            settlementsWolf.applyCollarColor(DyeColor.LIME);
+                            settlementsWolf.bindToVillagerOwner(ctx.getInitiator().getMinecraftEntity());
                             log.debug("Tamed vanilla wolf {}, replaced by SettlementsWolf {}", wolf.getUUID(),
                                     settlementsWolf.getUUID());
                         }
 
-                        this.bondOwnedWolf(ctx.getInitiator().getMinecraftEntity(), settlementsWolf);
                         this.shouldRewardExperience = true;
 
                         BehaviorOutcome tameOutcome = BehaviorOutcome.forDeed(WorldEventType.ANIMAL_TAMED, null);
@@ -285,14 +279,6 @@ public class TameWolfBehavior extends VillagerStateMachineBehavior {
         }
         return PetOwnershipSavedData.get(serverLevel)
                 .countOf(villager.getUUID(), EntityRegistry.SETTLEMENTS_WOLF.get());
-    }
-
-    private void bondOwnedWolf(@Nonnull BaseVillager villager, @Nonnull SettlementsWolf wolf) {
-        if (!(villager.level() instanceof ServerLevel serverLevel)) {
-            return;
-        }
-        log.trace("Bonding tamed wolf {}", wolf.getUUID());
-        PetOwnershipSavedData.get(serverLevel).bond(wolf.getUUID(), villager.getUUID(), wolf.getType());
     }
 
 }

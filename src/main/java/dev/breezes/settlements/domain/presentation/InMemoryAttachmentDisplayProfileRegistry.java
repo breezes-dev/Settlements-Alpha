@@ -43,9 +43,8 @@ public final class InMemoryAttachmentDisplayProfileRegistry implements Attachmen
         profiles.put(AttachmentDisplayProfileKey.of(LanternSlot.LANTERN, ItemCategory.GENERIC), hangingLantern);
         profiles.put(AttachmentDisplayProfileKey.of(EquipmentSlot.MAIN_HAND, ItemCategory.LANTERN), hangingLantern);
 
-        // Hand-held tools and weapons are rendered with the item's thirdperson_righthand JSON display
-        // transform so they look gripped rather than floating flat. Food, carried items, and
-        // categories without an explicit profile fall back to the anchor's GROUND default.
+        // Use a third-person transform for the gripping hand so tools and weapons do not float flat
+        // Leave food and other carried items in the default GROUND pose unless they need a specific grip
         AttachmentDisplayProfile handTool = AttachmentDisplayProfile.builder()
                 .translation(Vec3.ZERO)
                 .rotation(new Vector3f())
@@ -70,6 +69,12 @@ public final class InMemoryAttachmentDisplayProfileRegistry implements Attachmen
                 .translation(new Vec3(0.0, -0.05, -0.15))
                 .rotation(new Vector3f(new Vector3f((float) Math.toRadians(-50), 0.0F, 0.0F)))
                 .displayContextOverride(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)
+                .build());
+        // Angle the blade down, forward, and inward so the butt meets the hammer above the left fist
+        profiles.put(AttachmentDisplayProfileKey.of(EquipmentSlot.OFF_HAND, ItemCategory.CHISEL), AttachmentDisplayProfile.builder()
+                .translation(new Vec3(0.0, -0.05, -0.08))
+                .rotation(new Vector3f((float) Math.toRadians(-125), (float) Math.toRadians(35), (float) Math.toRadians(-25)))
+                .displayContextOverride(ItemDisplayContext.THIRD_PERSON_LEFT_HAND)
                 .build());
         profiles.put(AttachmentDisplayProfileKey.of(EquipmentSlot.MAIN_HAND, ItemCategory.SHOVEL), AttachmentDisplayProfile.builder()
                 .translation(new Vec3(0.0, -0.05, -0.15))

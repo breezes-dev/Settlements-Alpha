@@ -6,6 +6,7 @@ import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.ToIntFunction;
 
 public record DemandSignalSet(List<DemandSignal> entries) {
 
@@ -47,6 +48,18 @@ public record DemandSignalSet(List<DemandSignal> entries) {
                 .filter(entry -> !entry.match().equals(key))
                 .toList();
         return updated.size() == this.entries.size() ? this : new DemandSignalSet(updated);
+    }
+
+    /**
+     * A set containing only the unsatisfied requests, or this set if none were removed.
+     *
+     * @param stockCountForMatch a function that supplies the nonnegative stock count for each match
+     */
+    public DemandSignalSet removeSatisfied(@Nonnull ToIntFunction<ItemMatch> stockCountForMatch) {
+        List<DemandSignal> unmet = this.entries.stream()
+                .filter(entry -> entry.missingCount(stockCountForMatch) > 0)
+                .toList();
+        return unmet.size() == this.entries.size() ? this : new DemandSignalSet(unmet);
     }
 
     public DemandSignalSet removeStale(long currentGameTime, long staleCutoffTicks) {

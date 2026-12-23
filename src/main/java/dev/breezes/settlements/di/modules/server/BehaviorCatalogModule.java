@@ -87,6 +87,8 @@ import dev.breezes.settlements.application.ai.behavior.usecases.villager.librari
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.logistics.CollectDemandedItemBehavior;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.logistics.ManageChestsBehavior;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.logistics.RetrieveProjectilesBehavior;
+import dev.breezes.settlements.application.ai.behavior.usecases.villager.mason.CarveTuffieBehavior;
+import dev.breezes.settlements.application.ai.behavior.usecases.villager.mason.CarveTuffieConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.mason.ExcavateSubstrateBehavior;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.mason.ExcavateSubstrateConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.nitwit.ChaseChickensBehavior;
@@ -1345,6 +1347,31 @@ public final class BehaviorCatalogModule {
                         .iconItemId(ResourceLocation.withDefaultNamespace("iron_shovel"))
                         .build())
                 .factory(request -> new ExcavateSubstrateBehavior(config, support, yieldData))
+                .build();
+    }
+
+    @Provides
+    @IntoSet
+    static BehaviorCatalogEntry carveTuffie(CarveTuffieConfig config, BehaviorSupport support) {
+        return BehaviorCatalogEntry.builder()
+                .descriptor(BehaviorPlanningMetadata.builder()
+                        .key(BehaviorKey.CARVE_TUFFIE)
+                        .displayName("Carve Tuffie")
+                        .description("Carve a stone Tuffie beside the workshop, one stage at a time")
+                        .category(BehaviorCategory.WORK)
+                        .intensity(WorkIntensity.HEAVY)
+                        .requiredChannel(BehaviorChannel.MOVEMENT)
+                        .requiredChannel(BehaviorChannel.INTERACTION)
+                        .requiredChannel(BehaviorChannel.COGNITION)
+                        .estimatedDuration(ClockTicks.seconds(40).asGameTicks())
+                        .planUse(InvocationUse.AGENDA)
+                        .interruptible(true)
+                        .build())
+                .displayInfo(BehaviorDisplayMetadata.builder()
+                        .displayNameKey(BehaviorKey.CARVE_TUFFIE.displayNameKey())
+                        .iconItemId(ResourceLocation.withDefaultNamespace("chiseled_tuff_bricks"))
+                        .build())
+                .factory(request -> new CarveTuffieBehavior(config, support))
                 .build();
     }
 

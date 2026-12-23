@@ -37,7 +37,8 @@ professions share a behavior without duplicating its implementation or planning 
 ### The catalog — `BehaviorCatalogModule`
 
 [BehaviorCatalogModule][catalog-module] owns catalog bindings. [BehaviorCatalogEntry][catalog-entry] joins a behavior's
-planning metadata, display metadata, and factory. [IBehaviorCatalog][catalog-contract] owns the lookup and fresh-instance
+planning metadata, display metadata, and factory. [IBehaviorCatalog][catalog-contract] owns the lookup and
+fresh-instance
 contracts; [BehaviorCatalogImpl][catalog-impl] owns construction validation.
 
 Use the module's `harvestPumpkin` binding as a representative entry. Metadata contracts are declared in
@@ -68,7 +69,8 @@ mapping. Check the activation path when deciding whether an absent pool entry is
 ## Stage 3 — Planning
 
 [HeuristicDayPlanner][heuristic-planner] builds the whole heuristic bundle for a day: sleep, the agenda, and the ordered
-situational-intention list. [DailyPlanningLifecycle][planning-lifecycle] calls it synchronously wherever a day needs a heuristic result, so
+situational-intention list. [DailyPlanningLifecycle][planning-lifecycle] calls it synchronously wherever a day needs a
+heuristic result, so
 every planning generation has a valid bundle at once and inference never gates a day. The agenda's work and free blocks
 follow the daily-rhythm rule (`BackgroundActivityRhythm`). [RestDayPolicy][rest-day-policy] weights options on rest days
 and for professions without work hours. An employed villager who wakes after work on a work day uses ordinary free-time
@@ -104,12 +106,14 @@ rather than restoring a cursor or commitments.
 
 ## Stage 4 — Execution
 
-[ForegroundActionHostBehavior][runner-host] hosts the adult runtime in vanilla CORE so activity transitions do not destroy
+[ForegroundActionHostBehavior][runner-host] hosts the adult runtime in vanilla CORE so activity transitions do not
+destroy
 its coordination point. [DailyPlanningLifecycle][planning-lifecycle] keeps each adult holding a bundle for the clock's
 day and installs its agenda and compiled situational intentions, [PlannedBehaviorSource][planned-source] offers the
 installed agenda's next action, and [SituationalBehaviorSource][situational-source] considers code-owned rules and the
 adopted intention rules.
-[ForegroundActionArbiter][foreground-arbiter] decides which proposal runs, and [ForegroundActionExecutor][foreground-executor]
+[ForegroundActionArbiter][foreground-arbiter] decides which proposal runs,
+and [ForegroundActionExecutor][foreground-executor]
 starts, ticks, and stops the one installed run. Admitted situational work runs even when planned work is not admitted.
 
 Activity selection belongs to [ActivityArbiter][activity-arbiter]. Its decision precedes the vanilla brain tick so the
@@ -120,16 +124,19 @@ execution gate and vanilla packages use the current context. The precedence and 
 ### The `FOREGROUND_ACTION_ACTIVE` latch
 
 `FOREGROUND_ACTION_ACTIVE` is derived, never set by the code that starts work. `ForegroundActionHostBehavior` recomputes
-it every tick (and on `stop()`) from whether the villager has an installed run — present while any planned or situational
+it every tick (and on `stop()`) from whether the villager has an installed run — present while any planned or
+situational
 run is installed, absent otherwise. Its consumer is
-`AmbientBehaviors.gated(...)`, which wraps a vanilla behavior in a `GateBehavior` requiring `FOREGROUND_ACTION_ACTIVE` to
-be **absent**. It wraps most of vanilla ambient life and the raid packages' movement behaviors
-([`behavior_orchestration.md`](behavior_orchestration.md#reactive-and-baby-activities)). So the memory is the
+`AmbientBehaviors.gated(...)`, which wraps a vanilla behavior in a `GateBehavior` requiring `FOREGROUND_ACTION_ACTIVE`
+to
+be **absent**. It wraps most of vanilla ambient life and the raid packages' movement behaviors ([
+`behavior_orchestration.md`](behavior_orchestration.md#reactive-and-baby-activities)). So the memory is the
 mutual-exclusion latch: while a Settlements behavior runs, the vanilla behaviors it gates are suppressed.
 
 **Bound navigation work.** A stalled behavior occupies execution and delays the remaining plan until the runtime ceiling
 ends it. Navigation steps need bounded completion and either target reselection or clean failure; use
-[NavigateToTargetStep][navigation-step] and [HarvestPumpkinBehavior][pumpkin-behavior] as source references. A displacement or
+[NavigateToTargetStep][navigation-step] and [HarvestPumpkinBehavior][pumpkin-behavior] as source references. A
+displacement or
 an activity change stops the current instance; a stopped instance is neither resumed nor retried.
 
 ## Vanilla brain integration that remains
@@ -173,7 +180,8 @@ A sense that needs block-entity data, such as cultivation-lily validity, needs i
 1. Add a matcher in [BlockMatchers][block-matchers]. Use `HARVESTABLE_PUMPKIN` as a representative state-and-neighbor
    predicate; [BlockMatcher][block-matcher] owns the predicate contracts.
 2. Declare a decaying site memory through [Adding a memory](#adding-a-memory).
-3. Add a `BlockResource` multibinding in [SensorCatalogModule][sensor-module]; `ripePumpkin` is the representative binding.
+3. Add a `BlockResource` multibinding in [SensorCatalogModule][sensor-module]; `ripePumpkin` is the representative
+   binding.
 4. Connect a behavior to that memory. [KnownBlockSitesPrecondition][site-precondition] and
    [BlockMemoryTargetResolver][site-resolver] are the entry points for remembered block targets.
 
@@ -188,7 +196,8 @@ A sense that needs block-entity data, such as cultivation-lily validity, needs i
 4. Verify that observations appear and clear under the expected world conditions, including with SIS disabled for
    a base-lane sensor. Dependency validation alone cannot establish that sensing and memory wiring agree.
 
-A vanilla sensor instead needs a type in [SensorTypeRegistry][sensor-registry] and inclusion in `BaseVillager.sensorTypes`.
+A vanilla sensor instead needs a type in [SensorTypeRegistry][sensor-registry] and inclusion in
+`BaseVillager.sensorTypes`.
 
 ## Villager memory
 
@@ -209,9 +218,12 @@ while they are distant or unloaded, so a brain memory carrying such a fact needs
 outside both entities, in [PetOwnershipSavedData][pet-ownership], because either side can end a bond while the other is
 unloaded: a pet dies far from its owner, or an owner dies while its pets sit in unloaded chunks. The server keeps one
 record across every dimension, so a pet in another dimension still counts against its owner's limit. A bond ends only
-when its pet or its owner is removed for good, never on an unload or a dimension change. For persistent non-memory
-entity state, follow
-[P17](../standards/platform.md#p17--an-entitys-attachments-are-written-before-addadditionalsavedata) instead of creating a
+when its pet or its owner is removed for good or its pet is bonded to another villager, never on an unload or a
+dimension change. Every pet a villager owns implements [VillagerPet][villager-pet], so an owner's death frees its pets
+without naming their types, and a pet whose bond ended while it was unloaded forgets its owner when it next loads. For
+persistent non-memory entity state, follow
+[P17](../standards/platform.md#p17--an-entitys-attachments-are-written-before-addadditionalsavedata) instead of creating
+a
 second authoritative copy.
 
 **Spatial-memory identifiers cross the SIS boundary.** [SensedSiteReader][sensed-site-reader] exposes the types in
@@ -224,7 +236,8 @@ whose payload happens to be a list of positions.
 
 For vanilla-backed memory:
 
-1. Register its module in [MemoryModuleTypeRegistry][memory-module-registry], supplying a codec if it must survive reload.
+1. Register its module in [MemoryModuleTypeRegistry][memory-module-registry], supplying a codec if it must survive
+   reload.
 2. Declare its wrapper in [MemoryTypeRegistry][memory-registry].
 3. Include the module in `BaseVillager.memoryTypes` so the brain knows it. Genuinely unregistered memories silently lose
    writes and fail on reads; declaring a wrapper alone does not register the vanilla storage.
@@ -233,7 +246,8 @@ For decaying spatial memory:
 
 1. Declare it in [MemoryTypeRegistry][memory-registry]. Choose retention from how long an observation stays actionable,
    and capacity from the candidate sites consumers need.
-2. Include it in `MemoryTypeRegistry.decayingSpatialTypes` so [SensedSiteReader][sensed-site-reader] exposes it to planning
+2. Include it in `MemoryTypeRegistry.decayingSpatialTypes` so [SensedSiteReader][sensed-site-reader] exposes it to
+   planning
    and SIS snapshots. Follow the identifier contract above.
 
 Decaying memory uses the mod's store and needs no vanilla memory-module registration.
@@ -260,13 +274,16 @@ For a catalog behavior:
 1. If the behavior has settings worth exposing, add its config and provide it through
    [Adding a config](dagger_guide.md#adding-a-config). [HarvestPumpkinConfig][pumpkin-config] shows the
    behavior-specific pattern, and [BehaviorConfigConstants][config-constants] owns the shared identifiers.
-2. Implement the behavior with [VillagerStateMachineBehavior][villager-behavior] and [BehaviorSupport][behavior-support].
-   [IBehavior][behavior-contract] owns the lifecycle contract; [HarvestPumpkinBehavior][pumpkin-behavior] is a representative
+2. Implement the behavior with [VillagerStateMachineBehavior][villager-behavior]
+   and [BehaviorSupport][behavior-support].
+   [IBehavior][behavior-contract] owns the lifecycle contract; [HarvestPumpkinBehavior][pumpkin-behavior] is a
+   representative
    implementation. Follow [Bound navigation work](#the-foreground_action_active-latch) when constructing its steps.
 3. Add its identity in [BehaviorKey][behavior-key].
 4. Add its entry in [BehaviorCatalogModule][catalog-module], including planning and display metadata. Use the
    [planning guidance](#stage-3--planning) when choosing category and intensity.
-   For interruption semantics, consult [Foreground Sources, Arbitration, and Execution](behavior_orchestration.md#foreground-sources-arbitration-and-execution).
+   For interruption semantics,
+   consult [Foreground Sources, Arbitration, and Execution](behavior_orchestration.md#foreground-sources-arbitration-and-execution).
 5. Add the display-name key to the [language resources][language-resources]. Confirm that the screen shows a translated
    name and the intended icon.
 6. For scheduled work, add profession availability in [PoolModule][pool-module], or universal availability in
@@ -323,6 +340,7 @@ For a catalog behavior:
 [memory-module-registry]: ../../src/main/java/dev/breezes/settlements/bootstrap/registry/memory/MemoryModuleTypeRegistry.java
 [memory-store]: ../../src/main/java/dev/breezes/settlements/domain/ai/memory/SettlementsMemoryStore.java
 [pet-ownership]: ../../src/main/java/dev/breezes/settlements/infrastructure/minecraft/persistence/PetOwnershipSavedData.java
+[villager-pet]: ../../src/main/java/dev/breezes/settlements/infrastructure/minecraft/entities/pet/VillagerPet.java
 [sensed-site-reader]: ../../src/main/java/dev/breezes/settlements/application/ai/memory/SensedSiteReader.java
 [snapshot-assembler]: ../../src/main/java/dev/breezes/settlements/application/ai/inference/monologue/SnapshotAssembler.java
 [snapshot-ui]: ../../src/main/java/dev/breezes/settlements/application/ui/book/day/VillagerDaySnapshotBuilder.java

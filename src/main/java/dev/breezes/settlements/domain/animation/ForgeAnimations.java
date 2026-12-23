@@ -14,7 +14,11 @@ import java.util.List;
 public final class ForgeAnimations {
 
     public static final int STRIKE_DURATION_TICKS = 20;
-    public static final int STRIKE_PEAK_TICK = 8;
+
+    /**
+     * The tick within each strike when the hammer lands.
+     */
+    public static final int STRIKE_IMPACT_TICK = 13;
 
     public static KeyframeAnimation forge() {
         return KeyframeAnimation.fromTracks()
@@ -39,7 +43,7 @@ public final class ForgeAnimations {
                         .keyframes(List.of(
                                 new Keyframe<>(0, RotationUtil.degrees(-80.0f, -15.0f, 0.0f), Easing.CUBIC),
                                 new Keyframe<>(8, RotationUtil.degrees(-160.0f, -15.0f, 0.0f), Easing.CUBIC),
-                                new Keyframe<>(13, RotationUtil.degrees(-80.0f, -15.0f, 0.0f), Easing.CUBIC)
+                                new Keyframe<>(STRIKE_IMPACT_TICK, RotationUtil.degrees(-80.0f, -15.0f, 0.0f), Easing.CUBIC)
                         ))
                         .build())
                 .track(AnimationTrack.<Vector3f>builder()

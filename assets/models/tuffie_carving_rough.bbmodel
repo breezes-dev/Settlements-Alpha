@@ -1,0 +1,453 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "java_block",
+    "box_uv": false
+  },
+  "name": "tuffie_carving_rough",
+  "parent": "",
+  "java_block_version": "26.3",
+  "ambientocclusion": true,
+  "front_gui_light": false,
+  "visible_box": [
+    1,
+    1,
+    0
+  ],
+  "variable_placeholders": "",
+  "multi_file_ruleset": "",
+  "variable_placeholder_buttons": [],
+  "unhandled_root_fields": {},
+  "resolution": {
+    "width": 16,
+    "height": 16
+  },
+  "elements": [
+    {
+      "name": "plate",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        1,
+        0,
+        1
+      ],
+      "to": [
+        15,
+        2,
+        15
+      ],
+      "autouv": 0,
+      "color": 0,
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            14,
+            15,
+            16
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            1,
+            14,
+            15,
+            16
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            1,
+            14,
+            15,
+            16
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            1,
+            14,
+            15,
+            16
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        },
+        "down": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "cullface": "down",
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "8101c246-bda2-4338-a9f5-d5ce0c7f3d22"
+    },
+    {
+      "name": "stone",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        1,
+        2,
+        1
+      ],
+      "to": [
+        15,
+        14,
+        15
+      ],
+      "autouv": 0,
+      "color": 1,
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            2,
+            15,
+            14
+          ],
+          "texture": 1
+        },
+        "east": {
+          "uv": [
+            1,
+            2,
+            15,
+            14
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            1,
+            2,
+            15,
+            14
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            1,
+            2,
+            15,
+            14
+          ],
+          "texture": 1
+        },
+        "up": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": 1
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "uuid": "9dfe17bc-558b-454d-9ac2-1887600c4141"
+    },
+    {
+      "name": "stone_top_front",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        1,
+        14,
+        1
+      ],
+      "to": [
+        12,
+        16,
+        4
+      ],
+      "autouv": 0,
+      "color": 2,
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            4,
+            0,
+            15,
+            2
+          ],
+          "texture": 1
+        },
+        "east": {
+          "uv": [
+            12,
+            0,
+            15,
+            2
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        },
+        "west": {
+          "uv": [
+            1,
+            0,
+            4,
+            2
+          ],
+          "texture": 1
+        },
+        "up": {
+          "uv": [
+            1,
+            1,
+            12,
+            4
+          ],
+          "cullface": "up",
+          "texture": 1
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "uuid": "2705eca4-445c-4143-a79e-13890cbcbeda"
+    },
+    {
+      "name": "stone_top_back",
+      "box_uv": false,
+      "render_order": "default",
+      "rescale": false,
+      "locked": false,
+      "shade_direction_override": "",
+      "light_emission": 0,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        1,
+        14,
+        4
+      ],
+      "to": [
+        15,
+        16,
+        15
+      ],
+      "autouv": 0,
+      "color": 3,
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            1,
+            0,
+            15,
+            2
+          ],
+          "texture": 1
+        },
+        "east": {
+          "uv": [
+            1,
+            0,
+            12,
+            2
+          ],
+          "texture": 1
+        },
+        "south": {
+          "uv": [
+            1,
+            0,
+            15,
+            2
+          ],
+          "texture": 1
+        },
+        "west": {
+          "uv": [
+            4,
+            0,
+            15,
+            2
+          ],
+          "texture": 1
+        },
+        "up": {
+          "uv": [
+            1,
+            4,
+            15,
+            15
+          ],
+          "cullface": "up",
+          "texture": 1
+        },
+        "down": {
+          "uv": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "texture": null
+        }
+      },
+      "type": "cube",
+      "uuid": "d3264a74-5173-4782-9595-0a564eeb1e7b"
+    }
+  ],
+  "groups": [],
+  "outliner": [
+    "8101c246-bda2-4338-a9f5-d5ce0c7f3d22",
+    "9dfe17bc-558b-454d-9ac2-1887600c4141",
+    "2705eca4-445c-4143-a79e-13890cbcbeda",
+    "d3264a74-5173-4782-9595-0a564eeb1e7b"
+  ],
+  "textures": [
+    {
+      "name": "polished_blackstone.png",
+      "folder": "block",
+      "namespace": "minecraft",
+      "id": "plate",
+      "group": "",
+      "scope": 0,
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "particle": false,
+      "use_as_default": false,
+      "layers_enabled": false,
+      "sync_to_project": "",
+      "file_format": "png",
+      "render_mode": "default",
+      "render_sides": "auto",
+      "wrap_mode": "limited",
+      "pbr_channel": "color",
+      "fps": 7,
+      "force_translucent": false,
+      "frame_time": 1,
+      "frame_order_type": "loop",
+      "frame_order": "",
+      "frame_interpolate": false,
+      "visible": true,
+      "internal": true,
+      "saved": true,
+      "uuid": "097d9917-4596-4a4c-a960-a2404555cebc",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABZ0lEQVR4AVzTvUoDURAF4OvaaEJAAyJE1AfQxkYQ7C0EKx9dC+00JCBCFEKijaz7zTrLmoXZM3PmzM+9m1R3t/c1u766CeSzftz3M4e7OL+sq9I8i8WyrJYfBbKG6uLpy+s/X56WzabPpUri+PREXZgiDtF6PeeGpWY42o94d3tYqvF4VCSyKDJ/L8KDw7OINMthiGwcR0AQE72/PQoLgTiC5pX5Pj+eHJVoYHpuYiIxbOpKNuTbFC8/GExQ7R0gNLEi1mSGV5CcPF5sExgbmC5IVCg2HSdm4uThYj5rL1FAADcnmNrn+cxmXz+r9ghECqGkqQQMb7KV89yJ3WdU5IKgTTRSpFjh92ddNJMTQ9qdva32KxAqgqV5oCmEkLCh4xcJp08PnR+XSKhIMjE5mLzptvH9cfxooIiQuVlCHBGzBXQMSMf48V/gMEXWVaAJcxeaMvmczqetOCmEGkHr8Rkhw7NsKvcLAAD//8m08JUAAAAGSURBVAMAkr9FbKYjbV8AAAAASUVORK5CYII=",
+      "relative_path": "../../../../settlements-assets/vanilla/assets/minecraft/textures/block/polished_blackstone.png"
+    },
+    {
+      "name": "tuff.png",
+      "folder": "block",
+      "namespace": "minecraft",
+      "id": "stone",
+      "group": "",
+      "scope": 0,
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "particle": true,
+      "use_as_default": false,
+      "layers_enabled": false,
+      "sync_to_project": "",
+      "file_format": "png",
+      "render_mode": "default",
+      "render_sides": "auto",
+      "wrap_mode": "limited",
+      "pbr_channel": "color",
+      "fps": 7,
+      "force_translucent": false,
+      "frame_time": 1,
+      "frame_order_type": "loop",
+      "frame_order": "",
+      "frame_interpolate": false,
+      "visible": true,
+      "internal": true,
+      "saved": true,
+      "uuid": "099b3b80-7357-42e0-8784-59474e0ce0bf",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABfElEQVR4AWzSO0oDURQG4MutE9DCKkY7SWofuAI7QeyzAQtdgKW4HHUBwV581Al2GlNZKCR9nO/AkREMOXNe/39eM3U0Ol2dnV/8EbHjk6PV9dVlxPkpsOLp18HOsLR/i69ZuIe7+6E9vhfLQrrrfW6Zvk4KG7fOP5elt9EJkZUgbMDZ+4RZ1rqdojiRx5GojN72Jvu3CBByBJtHf2sYHREbN/7yJCaYv31E8L8HcjRpppS3igaKsaugNeiHl6cYkw1gR2Q+DCJbnFY8CkggC0gSgJQk65jHxXGfuIFujpTd2kR7AidGMTEYxeIGAAKmACB8cdMQxWlxoiBdgRjGa0+RcTlvibDFkWmTVI7KyGwg3djiSXx8nhYTaoRMw9aDvQEd7zmM5qGyIo1ZEG9u74qD8TWi8+A1v4EkIKuuGzvBCIRvusTXBDlcjgbowlYwYYLl22Sc+A50k1QdGcHuxISa5AowiGI41bi5V7v6/Xhc7K44DKI8kgam4/8AAAD//+vw0o4AAAAGSURBVAMAwBkVoDK7WGsAAAAASUVORK5CYII=",
+      "relative_path": "../../../../settlements-assets/vanilla/assets/minecraft/textures/block/tuff.png"
+    }
+  ]
+}

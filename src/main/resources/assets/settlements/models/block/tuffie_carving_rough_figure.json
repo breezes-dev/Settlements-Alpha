@@ -1,0 +1,467 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "minecraft:block/tuff",
+    "plate": "minecraft:block/polished_blackstone",
+    "stone": "minecraft:block/tuff"
+  },
+  "elements": [
+    {
+      "name": "plate",
+      "from": [
+        1,
+        0,
+        1
+      ],
+      "to": [
+        15,
+        2,
+        15
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": "#plate",
+          "cullface": "down"
+        },
+        "up": {
+          "uv": [
+            1,
+            1,
+            15,
+            15
+          ],
+          "texture": "#plate"
+        },
+        "north": {
+          "uv": [
+            1,
+            14,
+            15,
+            16
+          ],
+          "texture": "#plate"
+        },
+        "south": {
+          "uv": [
+            1,
+            14,
+            15,
+            16
+          ],
+          "texture": "#plate"
+        },
+        "west": {
+          "uv": [
+            1,
+            14,
+            15,
+            16
+          ],
+          "texture": "#plate"
+        },
+        "east": {
+          "uv": [
+            1,
+            14,
+            15,
+            16
+          ],
+          "texture": "#plate"
+        }
+      }
+    },
+    {
+      "name": "mass",
+      "from": [
+        2.8,
+        2,
+        2.8
+      ],
+      "to": [
+        13.2,
+        14,
+        13.2
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            2.8,
+            2.8,
+            13.2,
+            13.2
+          ],
+          "texture": "#stone"
+        },
+        "north": {
+          "uv": [
+            2.8,
+            2,
+            13.2,
+            14
+          ],
+          "texture": "#stone"
+        },
+        "south": {
+          "uv": [
+            2.8,
+            2,
+            13.2,
+            14
+          ],
+          "texture": "#stone"
+        },
+        "west": {
+          "uv": [
+            2.8,
+            2,
+            13.2,
+            14
+          ],
+          "texture": "#stone"
+        },
+        "east": {
+          "uv": [
+            2.8,
+            2,
+            13.2,
+            14
+          ],
+          "texture": "#stone"
+        }
+      }
+    },
+    {
+      "name": "west_arm",
+      "from": [
+        1,
+        5.2,
+        5.2
+      ],
+      "to": [
+        2.8,
+        9.6,
+        8.4
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            1,
+            5.2,
+            2.8,
+            8.4
+          ],
+          "texture": "#stone"
+        },
+        "down": {
+          "uv": [
+            1,
+            7.6,
+            2.8,
+            10.8
+          ],
+          "texture": "#stone"
+        },
+        "north": {
+          "uv": [
+            13.2,
+            6.4,
+            15,
+            10.8
+          ],
+          "texture": "#stone"
+        },
+        "south": {
+          "uv": [
+            1,
+            6.4,
+            2.8,
+            10.8
+          ],
+          "texture": "#stone"
+        },
+        "west": {
+          "uv": [
+            5.2,
+            6.4,
+            8.4,
+            10.8
+          ],
+          "texture": "#stone"
+        }
+      }
+    },
+    {
+      "name": "east_arm",
+      "from": [
+        13.2,
+        5.2,
+        5.2
+      ],
+      "to": [
+        15,
+        9.6,
+        8.4
+      ],
+      "faces": {
+        "up": {
+          "uv": [
+            13.2,
+            5.2,
+            15,
+            8.4
+          ],
+          "texture": "#stone"
+        },
+        "down": {
+          "uv": [
+            13.2,
+            7.6,
+            15,
+            10.8
+          ],
+          "texture": "#stone"
+        },
+        "north": {
+          "uv": [
+            1,
+            6.4,
+            2.8,
+            10.8
+          ],
+          "texture": "#stone"
+        },
+        "south": {
+          "uv": [
+            13.2,
+            6.4,
+            15,
+            10.8
+          ],
+          "texture": "#stone"
+        },
+        "east": {
+          "uv": [
+            7.6,
+            6.4,
+            10.8,
+            10.8
+          ],
+          "texture": "#stone"
+        }
+      }
+    },
+    {
+      "name": "chip_east",
+      "from": [
+        13.4,
+        2,
+        4.2
+      ],
+      "to": [
+        14.4,
+        3,
+        5.2
+      ],
+      "rotation": {
+        "angle": 22.5,
+        "axis": "y",
+        "origin": [
+          13.9,
+          2.5,
+          4.7
+        ]
+      },
+      "faces": {
+        "up": {
+          "uv": [
+            13.4,
+            4.2,
+            14.4,
+            5.2
+          ],
+          "texture": "#stone"
+        },
+        "north": {
+          "uv": [
+            1.6,
+            13,
+            2.6,
+            14
+          ],
+          "texture": "#stone"
+        },
+        "south": {
+          "uv": [
+            13.4,
+            13,
+            14.4,
+            14
+          ],
+          "texture": "#stone"
+        },
+        "west": {
+          "uv": [
+            4.2,
+            13,
+            5.2,
+            14
+          ],
+          "texture": "#stone"
+        },
+        "east": {
+          "uv": [
+            10.8,
+            13,
+            11.8,
+            14
+          ],
+          "texture": "#stone"
+        }
+      }
+    },
+    {
+      "name": "chip_south",
+      "from": [
+        6.4,
+        2,
+        13.5
+      ],
+      "to": [
+        7.4,
+        3,
+        14.5
+      ],
+      "rotation": {
+        "angle": -22.5,
+        "axis": "y",
+        "origin": [
+          6.9,
+          2.5,
+          14
+        ]
+      },
+      "faces": {
+        "up": {
+          "uv": [
+            6.4,
+            13.5,
+            7.4,
+            14.5
+          ],
+          "texture": "#stone"
+        },
+        "north": {
+          "uv": [
+            8.6,
+            13,
+            9.6,
+            14
+          ],
+          "texture": "#stone"
+        },
+        "south": {
+          "uv": [
+            6.4,
+            13,
+            7.4,
+            14
+          ],
+          "texture": "#stone"
+        },
+        "west": {
+          "uv": [
+            13.5,
+            13,
+            14.5,
+            14
+          ],
+          "texture": "#stone"
+        },
+        "east": {
+          "uv": [
+            1.5,
+            13,
+            2.5,
+            14
+          ],
+          "texture": "#stone"
+        }
+      }
+    },
+    {
+      "name": "chip_west",
+      "from": [
+        1.6,
+        2,
+        9.8
+      ],
+      "to": [
+        2.6,
+        3,
+        10.8
+      ],
+      "rotation": {
+        "angle": 0,
+        "axis": "y",
+        "origin": [
+          2.1,
+          2.5,
+          10.3
+        ]
+      },
+      "faces": {
+        "up": {
+          "uv": [
+            1.6,
+            9.8,
+            2.6,
+            10.8
+          ],
+          "texture": "#stone"
+        },
+        "north": {
+          "uv": [
+            13.4,
+            13,
+            14.4,
+            14
+          ],
+          "texture": "#stone"
+        },
+        "south": {
+          "uv": [
+            1.6,
+            13,
+            2.6,
+            14
+          ],
+          "texture": "#stone"
+        },
+        "west": {
+          "uv": [
+            9.8,
+            13,
+            10.8,
+            14
+          ],
+          "texture": "#stone"
+        },
+        "east": {
+          "uv": [
+            5.2,
+            13,
+            6.2,
+            14
+          ],
+          "texture": "#stone"
+        }
+      }
+    }
+  ]
+}

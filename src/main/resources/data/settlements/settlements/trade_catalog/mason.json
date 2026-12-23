@@ -24,6 +24,17 @@
       }
     },
     {
+      "id": "stones",
+      "match": {
+        "tag": "c:stones"
+      },
+      "restock": {
+        "below": 32,
+        "buyPricePerUnit": 1,
+        "priority": 40
+      }
+    },
+    {
       "id": "iron_nugget",
       "match": {
         "item": "minecraft:iron_nugget"

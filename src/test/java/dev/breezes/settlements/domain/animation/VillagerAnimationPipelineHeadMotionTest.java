@@ -233,7 +233,7 @@ class VillagerAnimationPipelineHeadMotionTest {
      * Returns an observation requesting the head-hold action at the given age and look yaw.
      */
     private static VillagerAnimationObservation holdingTheHead(long age, float netHeadYawDegrees) {
-        return looking(age, netHeadYawDegrees).motionArchetype(AnimationArchetype.INTERACT).build();
+        return looking(age, netHeadYawDegrees).motionArchetype(AnimationArchetype.INTERACT).motionHeld(true).build();
     }
 
     /**

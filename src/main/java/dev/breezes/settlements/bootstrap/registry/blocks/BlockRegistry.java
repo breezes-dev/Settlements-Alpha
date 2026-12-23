@@ -2,6 +2,7 @@ package dev.breezes.settlements.bootstrap.registry.blocks;
 
 import dev.breezes.settlements.SettlementsMod;
 import dev.breezes.settlements.infrastructure.minecraft.blocks.DormantOreBlock;
+import dev.breezes.settlements.infrastructure.minecraft.blocks.TuffieCarvingBlock;
 import dev.breezes.settlements.infrastructure.minecraft.blocks.ballista.BallistaBlock;
 import dev.breezes.settlements.infrastructure.minecraft.blocks.cultivation.CultivationLilyBlock;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -62,6 +63,17 @@ public final class BlockRegistry {
                             .strength(2.5F)
                             .sound(SoundType.WOOD)
                             // A model drawn inside an occluding block renders dark and culls its neighbors' faces
+                            .noOcclusion()
+                            .pushReaction(PushReaction.BLOCK)
+            ));
+
+    public static final DeferredHolder<Block, TuffieCarvingBlock> TUFFIE_CARVING = REGISTRY.register("tuffie_carving",
+            () -> new TuffieCarvingBlock(
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.TERRACOTTA_GRAY)
+                            .requiresCorrectToolForDrops()
+                            .strength(1.5F, 6.0F)
+                            .sound(SoundType.TUFF)
                             .noOcclusion()
                             .pushReaction(PushReaction.BLOCK)
             ));

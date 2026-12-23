@@ -83,8 +83,8 @@ class VillagerAnimationPipelineLanternTest {
         assertEquals(ArmConfiguration.BOTH_CROSSED, snapshot.getArmConfiguration());
         VillagerAnimationObservation yielding = observation(FIRST_TICK + 1, true);
         switch (yieldCondition) {
-            case LEFT_STRAIGHT_ARM -> yielding.setMotion(AnimationArchetype.WAVE, (byte) 1);
-            case RIGHT_STRAIGHT_ARM -> yielding.setMotion(AnimationArchetype.INTERACT, (byte) 1);
+            case LEFT_STRAIGHT_ARM -> yielding.setMotion(AnimationArchetype.WAVE, (byte) 1, false);
+            case RIGHT_STRAIGHT_ARM -> yielding.setMotion(AnimationArchetype.INTERACT, (byte) 1, false);
             case HAND_ITEM -> yielding.setHandItemShown(true);
             case SLEEP -> yielding.setSleeping(true);
             case UMBRELLA -> yielding.setUmbrellaRequested(true);
@@ -114,14 +114,14 @@ class VillagerAnimationPipelineLanternTest {
         long beforeBoundaryTick = actionStarts + TIMED_CLAIM_TICK - 1;
         for (long tick = actionStarts; tick < beforeBoundaryTick; tick++) {
             VillagerAnimationObservation acting = observation(tick, true);
-            acting.setMotion(AnimationArchetype.HARVEST, (byte) 1);
+            acting.setMotion(AnimationArchetype.HARVEST, (byte) 1, false);
             pipeline.advance(acting, snapshot);
         }
         VillagerAnimationObservation before = observation(beforeBoundaryTick, true);
-        before.setMotion(AnimationArchetype.HARVEST, (byte) 1);
+        before.setMotion(AnimationArchetype.HARVEST, (byte) 1, false);
         before.setSampleKey(beforeBoundaryTick, 0.99F);
         VillagerAnimationObservation boundary = observation(beforeBoundaryTick, true);
-        boundary.setMotion(AnimationArchetype.HARVEST, (byte) 1);
+        boundary.setMotion(AnimationArchetype.HARVEST, (byte) 1, false);
         boundary.setSampleKey(beforeBoundaryTick, 1.0F);
 
         // Act, Assert: sampling claims at whole ticks would leave the prop visible beside a straight arm.
@@ -173,7 +173,7 @@ class VillagerAnimationPipelineLanternTest {
         // Act
         for (long tick = actionStarts; tick <= returnPeak; tick++) {
             VillagerAnimationObservation crossedAction = observation(tick, true);
-            crossedAction.setMotion(AnimationArchetype.POINT, (byte) 1);
+            crossedAction.setMotion(AnimationArchetype.POINT, (byte) 1, false);
             pipeline.advance(crossedAction, snapshot);
         }
 

@@ -100,6 +100,7 @@ public enum WorldEventType {
     ANIMAL_BRED(ObservationType.RESOURCE, 1.6F, true, true),
     ANIMAL_TAMED(ObservationType.SOCIAL, 1.8F, true, true),
     ALCHEMICAL_SLIME_SUMMONED(ObservationType.SOCIAL, 1.8F, true, true),
+    TUFFIE_CARVED(ObservationType.SOCIAL, 1.8F, true, true),
     WOLF_WASHED(ObservationType.RESOURCE, 1.2F, true, true),
     WOLF_FED(ObservationType.RESOURCE, 1.2F, true, true),
     ALCHEMICAL_SLIME_FED(ObservationType.RESOURCE, 1.2F, true, true),

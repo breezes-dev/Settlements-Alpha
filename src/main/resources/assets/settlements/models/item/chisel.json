@@ -1,0 +1,434 @@
+{
+  "textures": {
+    "wood": "minecraft:block/spruce_log",
+    "steel": "minecraft:block/anvil",
+    "edge": "minecraft:block/iron_block",
+    "particle": "minecraft:block/anvil"
+  },
+  "elements": [
+    {
+      "name": "handle",
+      "from": [
+        7,
+        0,
+        7
+      ],
+      "to": [
+        9,
+        8,
+        9
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7,
+            8,
+            9,
+            16
+          ],
+          "texture": "#wood"
+        },
+        "east": {
+          "uv": [
+            7,
+            8,
+            9,
+            16
+          ],
+          "texture": "#wood"
+        },
+        "south": {
+          "uv": [
+            7,
+            8,
+            9,
+            16
+          ],
+          "texture": "#wood"
+        },
+        "west": {
+          "uv": [
+            7,
+            8,
+            9,
+            16
+          ],
+          "texture": "#wood"
+        },
+        "down": {
+          "uv": [
+            7,
+            7,
+            9,
+            9
+          ],
+          "texture": "#wood"
+        }
+      }
+    },
+    {
+      "name": "ferrule",
+      "from": [
+        6.75,
+        8,
+        6.75
+      ],
+      "to": [
+        9.25,
+        9,
+        9.25
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            6.75,
+            7,
+            9.25,
+            8
+          ],
+          "texture": "#steel"
+        },
+        "east": {
+          "uv": [
+            6.75,
+            7,
+            9.25,
+            8
+          ],
+          "texture": "#steel"
+        },
+        "south": {
+          "uv": [
+            6.75,
+            7,
+            9.25,
+            8
+          ],
+          "texture": "#steel"
+        },
+        "west": {
+          "uv": [
+            6.75,
+            7,
+            9.25,
+            8
+          ],
+          "texture": "#steel"
+        },
+        "up": {
+          "uv": [
+            6.75,
+            6.75,
+            9.25,
+            9.25
+          ],
+          "texture": "#steel"
+        },
+        "down": {
+          "uv": [
+            6.75,
+            6.75,
+            9.25,
+            9.25
+          ],
+          "texture": "#steel"
+        }
+      }
+    },
+    {
+      "name": "shank",
+      "from": [
+        7.5,
+        9,
+        7.5
+      ],
+      "to": [
+        8.5,
+        12,
+        8.5
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7.5,
+            4,
+            8.5,
+            7
+          ],
+          "texture": "#steel"
+        },
+        "east": {
+          "uv": [
+            7.5,
+            4,
+            8.5,
+            7
+          ],
+          "texture": "#steel"
+        },
+        "south": {
+          "uv": [
+            7.5,
+            4,
+            8.5,
+            7
+          ],
+          "texture": "#steel"
+        },
+        "west": {
+          "uv": [
+            7.5,
+            4,
+            8.5,
+            7
+          ],
+          "texture": "#steel"
+        },
+        "up": {
+          "uv": [
+            7.5,
+            7.5,
+            8.5,
+            8.5
+          ],
+          "texture": "#steel"
+        }
+      }
+    },
+    {
+      "name": "blade",
+      "from": [
+        7,
+        12,
+        7.75
+      ],
+      "to": [
+        9,
+        14.5,
+        8.25
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7,
+            1.5,
+            9,
+            4
+          ],
+          "texture": "#steel"
+        },
+        "east": {
+          "uv": [
+            7.75,
+            1.5,
+            8.25,
+            4
+          ],
+          "texture": "#steel"
+        },
+        "south": {
+          "uv": [
+            7,
+            1.5,
+            9,
+            4
+          ],
+          "texture": "#steel"
+        },
+        "west": {
+          "uv": [
+            7.75,
+            1.5,
+            8.25,
+            4
+          ],
+          "texture": "#steel"
+        },
+        "up": {
+          "uv": [
+            7,
+            7.75,
+            9,
+            8.25
+          ],
+          "texture": "#steel"
+        },
+        "down": {
+          "uv": [
+            7,
+            7.75,
+            9,
+            8.25
+          ],
+          "texture": "#steel"
+        }
+      }
+    },
+    {
+      "name": "edge",
+      "from": [
+        7,
+        14.5,
+        7.875
+      ],
+      "to": [
+        9,
+        15,
+        8.125
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            7,
+            1,
+            9,
+            1.5
+          ],
+          "texture": "#edge"
+        },
+        "east": {
+          "uv": [
+            7.875,
+            1,
+            8.125,
+            1.5
+          ],
+          "texture": "#edge"
+        },
+        "south": {
+          "uv": [
+            7,
+            1,
+            9,
+            1.5
+          ],
+          "texture": "#edge"
+        },
+        "west": {
+          "uv": [
+            7.875,
+            1,
+            8.125,
+            1.5
+          ],
+          "texture": "#edge"
+        },
+        "up": {
+          "uv": [
+            7,
+            7.875,
+            9,
+            8.125
+          ],
+          "texture": "#edge"
+        }
+      }
+    }
+  ],
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "translation": [
+        0,
+        0.25,
+        1.5
+      ],
+      "scale": [
+        0.6,
+        0.6,
+        0.6
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "translation": [
+        0,
+        0.25,
+        1.5
+      ],
+      "scale": [
+        0.6,
+        0.6,
+        0.6
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.6,
+        0.6,
+        0.6
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.6,
+        0.6,
+        0.6
+      ]
+    },
+    "ground": {
+      "translation": [
+        0,
+        2,
+        0
+      ],
+      "scale": [
+        0.6,
+        0.6,
+        0.6
+      ]
+    },
+    "head": {
+      "rotation": [
+        0,
+        0,
+        -120.5
+      ],
+      "translation": [
+        -1.75,
+        11,
+        0
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        0,
+        45
+      ],
+      "scale": [
+        0.6,
+        0.6,
+        0.6
+      ]
+    }
+  }
+}

@@ -43,7 +43,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Cat;
 import net.minecraft.world.entity.animal.CatVariant;
-import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
@@ -148,10 +147,7 @@ public class TameCatBehavior extends VillagerStateMachineBehavior {
                             return StepResult.fail("cat_not_converted");
                         }
                         settlementsCat.setVariant(variant);
-                        settlementsCat.setTame(true, true);
-                        settlementsCat.setOwnerUUID(ctx.getInitiator().getMinecraftEntity().getUUID());
-                        settlementsCat.applyCollarColor(DyeColor.LIME);
-                        this.bondOwnedCat(ctx.getInitiator().getMinecraftEntity(), settlementsCat);
+                        settlementsCat.bindToVillagerOwner(ctx.getInitiator().getMinecraftEntity());
                         this.shouldRewardExperience = true;
 
                         BehaviorOutcome tameOutcome = BehaviorOutcome.forDeed(WorldEventType.ANIMAL_TAMED, null);
@@ -247,13 +243,6 @@ public class TameCatBehavior extends VillagerStateMachineBehavior {
             return 0;
         }
         return PetOwnershipSavedData.get(serverLevel).countOf(villager.getUUID(), EntityRegistry.SETTLEMENTS_CAT.get());
-    }
-
-    private void bondOwnedCat(@Nonnull BaseVillager villager, @Nonnull SettlementsCat cat) {
-        if (!(villager.level() instanceof ServerLevel serverLevel)) {
-            return;
-        }
-        PetOwnershipSavedData.get(serverLevel).bond(cat.getUUID(), villager.getUUID(), cat.getType());
     }
 
 }

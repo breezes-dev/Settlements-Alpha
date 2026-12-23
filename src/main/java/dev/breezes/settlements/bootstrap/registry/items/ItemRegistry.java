@@ -24,10 +24,17 @@ public final class ItemRegistry {
     public static final DeferredHolder<Item, SpawnEggItem> ALCHEMICAL_SLIME_SPAWN_EGG = REGISTRY.register("alchemical_slime_spawn_egg",
             () -> new DeferredSpawnEggItem(EntityRegistry.ALCHEMICAL_SLIME, 0x9153D6, 0xB77FEE, new Item.Properties()));
 
+    // The grays of vanilla tuff and polished tuff
+    public static final DeferredHolder<Item, SpawnEggItem> TUFFIE_SPAWN_EGG = REGISTRY.register("tuffie_spawn_egg",
+            () -> new DeferredSpawnEggItem(EntityRegistry.TUFFIE, 0x6C6D66, 0x8C8D85, new Item.Properties()));
+
     public static final DeferredHolder<Item, Item> VILLAGER_FISHING_ROD = REGISTRY.register("villager_fishing_rod",
             () -> new Item(new Item.Properties().stacksTo(1)));
 
     public static final DeferredHolder<Item, Item> HAMMER = REGISTRY.register("hammer",
+            () -> new Item(new Item.Properties().stacksTo(1)));
+
+    public static final DeferredHolder<Item, Item> CHISEL = REGISTRY.register("chisel",
             () -> new Item(new Item.Properties().stacksTo(1)));
 
     public static final DeferredHolder<Item, Item> VILLAGER_TOTEM = REGISTRY.register("villager_totem",

@@ -109,6 +109,13 @@ public final class PetOwnershipSavedData extends SavedData {
     }
 
     /**
+     * The ids of the owner's pets of every type, loaded or not, in the order they were bonded.
+     */
+    public List<UUID> petIdsOf(@Nonnull UUID ownerId) {
+        return this.table.petIdsOf(ownerId);
+    }
+
+    /**
      * The ids of the owner's pets of one type, loaded or not, in the order they were bonded.
      */
     public List<UUID> petIdsOf(@Nonnull UUID ownerId, @Nonnull EntityType<?> petType) {

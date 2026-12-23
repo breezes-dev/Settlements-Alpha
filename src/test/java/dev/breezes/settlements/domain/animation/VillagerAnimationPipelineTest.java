@@ -428,6 +428,7 @@ class VillagerAnimationPipelineTest {
                 + BLINK.getDurationTicks() + 1); age++) {
             step(fishing, lookingAside(age)
                     .motionArchetype(AnimationArchetype.REEL_OUT)
+                    .motionHeld(true)
                     .selectionContext(HOLDING_ROD)
                     .build(), fishingSnapshot);
             step(control, lookingAside(age).build(), controlSnapshot);
@@ -533,7 +534,8 @@ class VillagerAnimationPipelineTest {
 
     @Test
     void triggeredAction_expiresAfterItsClip_whileASustainedActionHolds() {
-        // Arrange: the same archetype, once on a new generation and once on the current one
+        // Arrange
+        // Using the same clip rules out a difference in clip duration
         VillagerAnimationPipeline triggered = pipeline();
         VillagerAnimationPipeline sustained = pipeline();
         VillagerAnimationSnapshot triggeredSnapshot = new VillagerAnimationSnapshot();
@@ -546,7 +548,8 @@ class VillagerAnimationPipelineTest {
         // Act
         for (long age = start; age <= pastTheClip; age++) {
             step(triggered, waving(lookingAside(age)).build(), triggeredSnapshot);
-            step(sustained, lookingAside(age).motionArchetype(AnimationArchetype.WAVE).build(), sustainedSnapshot);
+            step(sustained, lookingAside(age).motionArchetype(AnimationArchetype.WAVE).motionHeld(true).build(),
+                    sustainedSnapshot);
         }
 
         // Assert
@@ -554,6 +557,53 @@ class VillagerAnimationPipelineTest {
                 REGISTRY.baked(WAVE).leftArmClaimAt(0.0F), REGISTRY.baked(WAVE).rightArmClaimAt(0.0F));
         assertEquals(ArmConfiguration.BOTH_CROSSED, triggeredSnapshot.getArmConfiguration());
         assertEquals(waveArms, sustainedSnapshot.getArmConfiguration());
+    }
+
+    @Test
+    void heldAction_thatFollowsATriggerNoFrameShowed_isStillHeld() {
+        // Arrange
+        // The cast fell between frames, so its generation change first appears with the held fishing motion
+        VillagerAnimationPipeline pipeline = pipeline();
+        VillagerAnimationSnapshot snapshot = new VillagerAnimationSnapshot();
+        long start = LONG_LIVED_AGE_TICKS;
+        seenStanding(pipeline, snapshot, start - 1);
+        long wellPastOneCycle = start + 3L * FISHING_LOOP.getDurationTicks();
+
+        // Act
+        for (long age = start; age <= wellPastOneCycle; age++) {
+            step(pipeline, lookingAside(age).motionArchetype(AnimationArchetype.FISHING_WAIT)
+                    .motionGeneration((byte) 1).motionHeld(true).selectionContext(HOLDING_ROD).build(), snapshot);
+        }
+
+        // Assert
+        assertTrue(headLeftTheLook(snapshot), "the fishing loop stopped after playing once");
+    }
+
+    @Test
+    void heldAction_thatFollowsATriggerOfTheSameAction_isHeld() {
+        // Arrange: only the held flag tells the hold from the trigger before it, which has already run out
+        VillagerAnimationPipeline pipeline = pipeline();
+        VillagerAnimationSnapshot snapshot = new VillagerAnimationSnapshot();
+        long start = LONG_LIVED_AGE_TICKS;
+        long playOnceTicks = WAVE.getDurationTicks() + WAVE.getBlendOutTicks() + 2L;
+        long held = start + playOnceTicks;
+        seenStanding(pipeline, snapshot, start - 1);
+        for (long age = start; age < held; age++) {
+            step(pipeline, lookingAside(age).motionArchetype(AnimationArchetype.WAVE)
+                    .motionGeneration((byte) 1).motionHeld(false).build(), snapshot);
+        }
+        assertEquals(ArmConfiguration.BOTH_CROSSED, snapshot.getArmConfiguration(), "the trigger never ran out");
+
+        // Act
+        for (long age = held; age <= held + playOnceTicks; age++) {
+            step(pipeline, lookingAside(age).motionArchetype(AnimationArchetype.WAVE)
+                    .motionGeneration((byte) 1).motionHeld(true).build(), snapshot);
+        }
+
+        // Assert
+        ArmConfiguration waveArms = ArmConfiguration.of(
+                REGISTRY.baked(WAVE).leftArmClaimAt(0.0F), REGISTRY.baked(WAVE).rightArmClaimAt(0.0F));
+        assertEquals(waveArms, snapshot.getArmConfiguration());
     }
 
     @Test
@@ -601,8 +651,8 @@ class VillagerAnimationPipelineTest {
         seenStanding(onlyInteracts, interactSnapshot, interactStart - 1);
         seenStanding(onlyWaves, waveSnapshot, interactStart - 1);
         for (long age = interactStart; age < waveStart; age++) {
-            step(replaced, holdingInteract(lookingAside(age)).motionGeneration((byte) 1).build(), replacedSnapshot);
-            step(onlyInteracts, holdingInteract(lookingAside(age)).motionGeneration((byte) 1).build(),
+            step(replaced, triggeringInteract(lookingAside(age)).build(), replacedSnapshot);
+            step(onlyInteracts, triggeringInteract(lookingAside(age)).build(),
                     interactSnapshot);
             step(onlyWaves, lookingAside(age).build(), waveSnapshot);
         }
@@ -612,7 +662,7 @@ class VillagerAnimationPipelineTest {
         // mid-crossfade sample on one of the two controls
         for (long age = waveStart; age <= blendedIn; age++) {
             step(replaced, waving(lookingAside(age)).motionGeneration((byte) 2).build(), replacedSnapshot);
-            step(onlyInteracts, holdingInteract(lookingAside(age)).motionGeneration((byte) 1).build(),
+            step(onlyInteracts, triggeringInteract(lookingAside(age)).build(),
                     interactSnapshot);
             step(onlyWaves, waving(lookingAside(age)).build(), waveSnapshot);
             if (age == waveStart) {
@@ -662,6 +712,7 @@ class VillagerAnimationPipelineTest {
         seenStanding(pipeline, snapshot, archetypeArrives - 1);
         step(pipeline, lookingAside(archetypeArrives)
                 .motionArchetype(AnimationArchetype.FISHING_WAIT)
+                .motionHeld(true)
                 .build(), snapshot);
         boolean lookedAsideBeforeTheRod = !headLeftTheLook(snapshot);
 
@@ -671,6 +722,7 @@ class VillagerAnimationPipelineTest {
         for (long age = rodArrives; age <= settled; age++) {
             step(pipeline, lookingAside(age)
                     .motionArchetype(AnimationArchetype.FISHING_WAIT)
+                    .motionHeld(true)
                     .selectionContext(HOLDING_ROD)
                     .build(), snapshot);
         }
@@ -782,7 +834,7 @@ class VillagerAnimationPipelineTest {
         // Act, Assert: playing the wave now would replay the tail of a clip that was never this action's
         for (long age = trigger; age <= axeArrives + WAVE.getBlendInTicks() + 2L; age++) {
             AnimationSelectionContext context = age >= axeArrives ? HOLDING_AXE : GENERIC;
-            step(interacting, holdingInteract(lookingAside(age)).motionGeneration((byte) 1).selectionContext(context)
+            step(interacting, triggeringInteract(lookingAside(age)).selectionContext(context)
                     .build(), interactingSnapshot);
             step(neverActs, lookingAside(age).selectionContext(context).build(), inactiveSnapshot);
             if (age >= axeArrives) {
@@ -844,9 +896,10 @@ class VillagerAnimationPipelineTest {
         // Act, Assert
         for (long age = firstSeen; age <= cleared + FISHING_LOOP.getBlendOutTicks() + 2L; age++) {
             AnimationArchetype archetype = age < cleared ? AnimationArchetype.FISHING_WAIT : AnimationArchetype.NONE;
-            step(seenFishing, lookingAside(age).motionArchetype(archetype).motionGeneration((byte) 1)
+            step(seenFishing, lookingAside(age).motionArchetype(archetype).motionGeneration((byte) 1).motionHeld(true)
                     .selectionContext(HOLDING_ROD).build(), seenSnapshot);
-            step(control, lookingAside(age).motionArchetype(archetype).selectionContext(HOLDING_ROD).build(),
+            step(control, lookingAside(age).motionArchetype(archetype).motionHeld(true)
+                            .selectionContext(HOLDING_ROD).build(),
                     controlSnapshot);
             assertSameSnapshotExceptFollowers(controlSnapshot, seenSnapshot, VillagerAnimationRig.EYELIDS);
             fished |= headLeftTheLook(seenSnapshot);
@@ -870,7 +923,7 @@ class VillagerAnimationPipelineTest {
         // Act, Assert
         for (long age = firstSeen + 1; age <= firstSeen + 2L * FISHING_LOOP.getDurationTicks(); age++) {
             step(seenFishing, fishingAfterACast(age, HOLDING_ROD), seenSnapshot);
-            step(control, lookingAside(age).motionArchetype(AnimationArchetype.FISHING_WAIT)
+            step(control, lookingAside(age).motionArchetype(AnimationArchetype.FISHING_WAIT).motionHeld(true)
                     .selectionContext(HOLDING_ROD).build(), controlSnapshot);
             assertSameSnapshotExceptFollowers(controlSnapshot, seenSnapshot, VillagerAnimationRig.EYELIDS);
         }
@@ -895,6 +948,23 @@ class VillagerAnimationPipelineTest {
             step(neverActs, lookingAside(age).selectionContext(context).build(), inactiveSnapshot);
             assertSameSnapshot(inactiveSnapshot, seenSnapshot);
         }
+    }
+
+    @Test
+    void firstObservation_ofATriggerUnderWay_skipsIt_evenWhenItsClipLoops() {
+        // Arrange
+        VillagerAnimationPipeline seenFishing = pipeline();
+        VillagerAnimationPipeline neverActs = pipeline();
+        VillagerAnimationSnapshot seenSnapshot = new VillagerAnimationSnapshot();
+        VillagerAnimationSnapshot inactiveSnapshot = new VillagerAnimationSnapshot();
+
+        // Act
+        step(seenFishing, lookingAside(LONG_LIVED_AGE_TICKS).motionArchetype(AnimationArchetype.FISHING_WAIT)
+                .motionGeneration((byte) 1).motionHeld(false).selectionContext(HOLDING_ROD).build(), seenSnapshot);
+        step(neverActs, lookingAside(LONG_LIVED_AGE_TICKS).selectionContext(HOLDING_ROD).build(), inactiveSnapshot);
+
+        // Assert: nothing would ever end a trigger that was held for looping
+        assertSameSnapshot(inactiveSnapshot, seenSnapshot);
     }
 
     @Test
@@ -1030,6 +1100,7 @@ class VillagerAnimationPipelineTest {
                 .limbSwing(7.0F)
                 .limbSwingAmount(VillagerAnimationPipeline.FULL_WEIGHT_LIMB_SWING_AMOUNT)
                 .motionArchetype(AnimationArchetype.REEL_OUT)
+                .motionHeld(true)
                 .motionGeneration((byte) 9)
                 .selectionContext(HOLDING_ROD)
                 .sleeping(state != LiveState.ASLEEP)
@@ -1060,7 +1131,7 @@ class VillagerAnimationPipelineTest {
         switch (state) {
             case WALKING_IN_THE_RAIN -> step(pipeline, walkingInTheRain(++age), snapshot);
             case ACTION_CROSSFADE -> {
-                step(pipeline, holdingInteract(lookingAside(++age)).motionGeneration((byte) 1).build(), snapshot);
+                step(pipeline, triggeringInteract(lookingAside(++age)).build(), snapshot);
                 // The wave's blend-in carries the crossfade from the interact past the next tick
                 assertTrue(WAVE.getBlendInTicks() > 1, "the wave's blend-in must outlast a tick");
                 step(pipeline, continuing(LiveState.ACTION_CROSSFADE, ++age), snapshot);
@@ -1180,6 +1251,7 @@ class VillagerAnimationPipelineTest {
     private static VillagerAnimationObservation fishingAfterACast(long age, AnimationSelectionContext context) {
         return lookingAside(age)
                 .motionArchetype(AnimationArchetype.FISHING_WAIT)
+                .motionHeld(true)
                 .motionGeneration((byte) 1)
                 .selectionContext(context)
                 .build();
@@ -1187,7 +1259,12 @@ class VillagerAnimationPipelineTest {
 
     private static VillagerAnimationObservations.ObservationBuilder holdingInteract(
             VillagerAnimationObservations.ObservationBuilder builder) {
-        return builder.motionArchetype(AnimationArchetype.INTERACT);
+        return builder.motionArchetype(AnimationArchetype.INTERACT).motionHeld(true);
+    }
+
+    private static VillagerAnimationObservations.ObservationBuilder triggeringInteract(
+            VillagerAnimationObservations.ObservationBuilder builder) {
+        return builder.motionArchetype(AnimationArchetype.INTERACT).motionGeneration((byte) 1);
     }
 
     private static VillagerAnimationObservations.ObservationBuilder waving(
@@ -1266,7 +1343,7 @@ class VillagerAnimationPipelineTest {
                                         long endAge) {
         seenStanding(pipeline, snapshot, startAge);
         for (long age = startAge; age < endAge; age++) {
-            step(pipeline, lookingAside(age).motionArchetype(AnimationArchetype.FISHING_WAIT)
+            step(pipeline, lookingAside(age).motionArchetype(AnimationArchetype.FISHING_WAIT).motionHeld(true)
                     .selectionContext(HOLDING_ROD).build(), snapshot);
         }
     }

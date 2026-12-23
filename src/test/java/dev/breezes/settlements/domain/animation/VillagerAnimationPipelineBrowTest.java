@@ -163,7 +163,8 @@ class VillagerAnimationPipelineBrowTest {
 
         for (long age = AGE_TICKS; age <= AGE_TICKS + FIRST_BROW_MOTION_SPAN; age++) {
             // Act
-            holding.advance(looking(age, WIDE_LOOK_YAW_DEGREES).motionArchetype(AnimationArchetype.EAT).build(),
+            holding.advance(looking(age, WIDE_LOOK_YAW_DEGREES)
+                            .motionArchetype(AnimationArchetype.EAT).motionHeld(true).build(),
                     holdingSnapshot);
             control.advance(looking(age, 0.0F).build(), controlSnapshot);
             controlRaised |= controlSnapshot.getPose().get(BROW_TRANSLATION, Y) < -TOLERANCE;
@@ -189,9 +190,11 @@ class VillagerAnimationPipelineBrowTest {
 
         // Act: long enough for an ambient brow motion to come due
         for (long age = AGE_TICKS; age <= AGE_TICKS + FIRST_BROW_MOTION_SPAN; age++) {
-            suppressed.advance(looking(age, LOOK_YAW_DEGREES).motionArchetype(AnimationArchetype.WAVE).build(),
+            suppressed.advance(looking(age, LOOK_YAW_DEGREES)
+                            .motionArchetype(AnimationArchetype.WAVE).motionHeld(true).build(),
                     suppressedSnapshot);
-            control.advance(looking(age, LOOK_YAW_DEGREES).motionArchetype(AnimationArchetype.INTERACT).build(),
+            control.advance(looking(age, LOOK_YAW_DEGREES)
+                            .motionArchetype(AnimationArchetype.INTERACT).motionHeld(true).build(),
                     controlSnapshot);
             controlMoved |= movesTheBrow(controlSnapshot);
             suppressedMoved |= movesTheBrow(suppressedSnapshot);
@@ -354,7 +357,7 @@ class VillagerAnimationPipelineBrowTest {
      * Returns an observation holding the head straight ahead at the given age and look yaw.
      */
     private static VillagerAnimationObservation holdingTheHead(long age, float netHeadYawDegrees) {
-        return looking(age, netHeadYawDegrees).motionArchetype(AnimationArchetype.INTERACT).build();
+        return looking(age, netHeadYawDegrees).motionArchetype(AnimationArchetype.INTERACT).motionHeld(true).build();
     }
 
     /**

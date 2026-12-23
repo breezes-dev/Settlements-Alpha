@@ -13,6 +13,8 @@ import dev.breezes.settlements.infrastructure.minecraft.entities.cats.rendering.
 import dev.breezes.settlements.infrastructure.minecraft.entities.client.BallistaBoltModel;
 import dev.breezes.settlements.infrastructure.minecraft.entities.client.BallistaBoltRenderer;
 import dev.breezes.settlements.infrastructure.minecraft.entities.client.VillagerFishingHookRenderer;
+import dev.breezes.settlements.infrastructure.minecraft.entities.golems.rendering.TuffieModel;
+import dev.breezes.settlements.infrastructure.minecraft.entities.golems.rendering.TuffieRenderer;
 import dev.breezes.settlements.infrastructure.minecraft.entities.slimes.rendering.AlchemicalSlimeModel;
 import dev.breezes.settlements.infrastructure.minecraft.entities.slimes.rendering.AlchemicalSlimeRenderer;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
@@ -73,6 +75,7 @@ public class ClientModEvents {
         EntityRenderers.register(EntityRegistry.SETTLEMENTS_WOLF.get(), SettlementsWolfRenderer::new);
         EntityRenderers.register(EntityRegistry.CUCCO.get(), ChickenRenderer::new);
         EntityRenderers.register(EntityRegistry.ALCHEMICAL_SLIME.get(), AlchemicalSlimeRenderer::new);
+        EntityRenderers.register(EntityRegistry.TUFFIE.get(), TuffieRenderer::new);
         EntityRenderers.register(EntityRegistry.VILLAGER_FISHING_HOOK.get(), VillagerFishingHookRenderer::new);
         EntityRenderers.register(EntityRegistry.SETTLEMENTS_EGG.get(), ThrownItemRenderer::new);
         EntityRenderers.register(EntityRegistry.BALLISTA_BOLT.get(), BallistaBoltRenderer::new);
@@ -116,6 +119,7 @@ public class ClientModEvents {
         event.registerLayerDefinition(BallistaBoltModel.LAYER, BallistaBoltModel::createBodyLayer);
         event.registerLayerDefinition(VillagerBookBindingModel.LAYER, VillagerBookBindingModel::createBodyLayer);
         event.registerLayerDefinition(AlchemicalSlimeModel.LAYER, AlchemicalSlimeModel::createBodyLayer);
+        event.registerLayerDefinition(TuffieModel.LAYER, TuffieModel::createBodyLayer);
     }
 
     @SubscribeEvent

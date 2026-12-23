@@ -100,6 +100,7 @@ public record BehaviorKey(String id) {
     public static final BehaviorKey FORGE_TOOL = new BehaviorKey("forge_tool");
     public static final BehaviorKey HARVEST_ORE = new BehaviorKey("harvest_ore");
     public static final BehaviorKey EXCAVATE_SUBSTRATE = new BehaviorKey("excavate_substrate");
+    public static final BehaviorKey CARVE_TUFFIE = new BehaviorKey("carve_tuffie");
 
     // Enchanting
     public static final BehaviorKey ENCHANT_ITEM = new BehaviorKey("enchant_item");

@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.breezes.settlements.domain.economy.catalog.ItemMatchCodec;
 
+import java.util.List;
 import java.util.Optional;
 
 public final class DemandSignalCodec {
@@ -11,15 +12,18 @@ public final class DemandSignalCodec {
     public static final Codec<DemandSignal> DEMAND_SIGNAL_CODEC = RecordCodecBuilder.create(instance ->
             instance.group(
                     ItemMatchCodec.CODEC.fieldOf("match").forGetter(DemandSignal::match),
+                    ItemMatchCodec.CODEC.listOf().optionalFieldOf("alternatives", List.of())
+                            .forGetter(DemandSignal::alternatives),
                     Codec.INT.fieldOf("desiredCount").forGetter(DemandSignal::desiredCount),
                     Codec.INT.fieldOf("priorityBoost").forGetter(DemandSignal::priorityBoost),
                     Codec.INT.optionalFieldOf("pricePerUnitOverride").forGetter(signal -> Optional.ofNullable(signal.pricePerUnitOverride())),
                     Codec.STRING.fieldOf("source").forGetter(DemandSignal::source),
                     Codec.LONG.fieldOf("createdGameTime").forGetter(DemandSignal::createdGameTime),
                     Codec.LONG.fieldOf("lastTouchedGameTime").forGetter(DemandSignal::lastTouchedGameTime)
-            ).apply(instance, (match, desiredCount, priorityBoost, pricePerUnitOverride, source, createdGameTime, lastTouchedGameTime) ->
+            ).apply(instance, (match, alternatives, desiredCount, priorityBoost, pricePerUnitOverride, source, createdGameTime, lastTouchedGameTime) ->
                     DemandSignal.builder()
                             .match(match)
+                            .alternatives(alternatives)
                             .desiredCount(desiredCount)
                             .priorityBoost(priorityBoost)
                             .pricePerUnitOverride(pricePerUnitOverride.orElse(null))

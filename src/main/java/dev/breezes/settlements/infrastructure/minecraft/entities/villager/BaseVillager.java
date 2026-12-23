@@ -55,12 +55,11 @@ import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerHung
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerOriginAttachment;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerPersonaLineageAttachment;
 import dev.breezes.settlements.infrastructure.minecraft.behavior.foreground.ForegroundActionHostBehavior;
-import dev.breezes.settlements.infrastructure.minecraft.entities.slimes.AlchemicalSlime;
+import dev.breezes.settlements.infrastructure.minecraft.entities.pet.VillagerPetBonds;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.genetics.VillagerGeneticAttributes;
 import dev.breezes.settlements.infrastructure.minecraft.mixins.VillagerMixin;
 import dev.breezes.settlements.infrastructure.minecraft.navigation.SettlementsGroundPathNavigation;
 import dev.breezes.settlements.infrastructure.minecraft.navigation.VanillaMemoryNavigationManager;
-import dev.breezes.settlements.infrastructure.minecraft.persistence.PetOwnershipSavedData;
 import dev.breezes.settlements.infrastructure.rendering.animation.VillagerAnimatorFactory;
 import dev.breezes.settlements.infrastructure.rendering.bubbles.BubbleManager;
 import dev.breezes.settlements.shared.annotations.functional.ClientSide;
@@ -156,6 +155,11 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
             .entityClass(BaseVillager.class)
             .serializer(EntityDataSerializers.BYTE)
             .defaultValue((byte) 0)
+            .build();
+    private static final SyncedDataWrapper<Boolean> DATA_MOTION_HELD = SyncedDataWrapper.<Boolean>builder()
+            .entityClass(BaseVillager.class)
+            .serializer(EntityDataSerializers.BOOLEAN)
+            .defaultValue(false)
             .build();
     private static final SyncedDataWrapper<Byte> DATA_LOCOMOTION_NAVIGATION_TYPE = SyncedDataWrapper.<Byte>builder()
             .entityClass(BaseVillager.class)
@@ -264,6 +268,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
         super.defineSynchedData(builder);
         DATA_MOTION_ARCHETYPE.define(builder);
         DATA_MOTION_GENERATION.define(builder);
+        DATA_MOTION_HELD.define(builder);
         DATA_LOCOMOTION_NAVIGATION_TYPE.define(builder);
         DATA_BOBBER_DEPLOYED.define(builder);
         DATA_SOOTY.define(builder);
@@ -277,6 +282,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
      * @see #triggerMotion(AnimationArchetype)
      */
     public void setMotion(@Nonnull AnimationArchetype archetype) {
+        DATA_MOTION_HELD.set(this.entityData, true);
         DATA_MOTION_ARCHETYPE.set(this.entityData, archetype.toNetworkByte());
     }
 
@@ -288,6 +294,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
     public void triggerMotion(@Nonnull AnimationArchetype archetype) {
         // Only a change in generation matters, so byte overflow intentionally wraps.
         DATA_MOTION_GENERATION.set(this.entityData, (byte) (DATA_MOTION_GENERATION.get(this.entityData) + 1));
+        DATA_MOTION_HELD.set(this.entityData, false);
         DATA_MOTION_ARCHETYPE.set(this.entityData, archetype.toNetworkByte());
     }
 
@@ -297,6 +304,14 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
 
     public byte getMotionGeneration() {
         return DATA_MOTION_GENERATION.get(this.entityData);
+    }
+
+    /**
+     * Returns whether the current motion is held until it changes. False requests a single play.
+     * Meaningful only for archetypes other than NONE.
+     */
+    public boolean isMotionHeld() {
+        return DATA_MOTION_HELD.get(this.entityData);
     }
 
     /**
@@ -600,6 +615,10 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
         // Restore attachments before filling missing genes or inventory so saved state takes precedence.
         VillagerGeneticAttributes.apply(this);
         this.seedStartingInventoryIfAbsent();
+
+        // Saved data includes both hands, but interrupted work never resumes to clear its props
+        this.clearHeldItem();
+        this.clearOffhandItem();
     }
 
     @Override
@@ -615,6 +634,25 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
         } else {
             this.restockReaction.tickClient(this);
             this.carriedPropConditions.tickClient(this);
+        }
+    }
+
+    /**
+     * Returns whether other entities may push the villager, which they can't while it sleeps.
+     */
+    @Override
+    public boolean isPushable() {
+        // A pushed sleeper slides off its bed, and nothing puts it back until it wakes
+        return !this.isSleeping() && super.isPushable();
+    }
+
+    /**
+     * Does nothing while the villager sleeps, so a sleeper never shoves anyone away from its bed.
+     */
+    @Override
+    protected void pushEntities() {
+        if (!this.isSleeping()) {
+            super.pushEntities();
         }
     }
 
@@ -832,9 +870,8 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
     }
 
     /**
-     * Also forgets the POI positions vanilla's death releases, including when the death event is canceled. The pet
-     * bonds this villager owns are dropped, and its loaded alchemical slimes forget it as their owner, only when the
-     * villager really died.
+     * Forgets released POI positions even if the death event is canceled. Frees this villager's pets only if the
+     * villager dies.
      */
     @Override
     public void die(@Nonnull DamageSource cause) {
@@ -842,7 +879,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
 
         // Vanilla sets dead only once the cancelable death event has passed
         if (this.dead && this.level() instanceof ServerLevel serverLevel) {
-            this.releaseOwnedPets(serverLevel);
+            VillagerPetBonds.freeAllPetsOf(this, serverLevel.getServer());
         }
 
         // Vanilla POI reservation tickets don't record their holder, so a remembered position whose ticket is
@@ -865,7 +902,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
         // Preserve directory entries and pet bonds for villagers that can return after a temporary unload.
         if (server != null && reason.shouldDestroy()) {
             if (this.level() instanceof ServerLevel serverLevel) {
-                this.releaseOwnedPets(serverLevel);
+                VillagerPetBonds.freeAllPetsOf(this, serverLevel.getServer());
             }
             server.villagerNameDirectory().remove(this.getUUID());
             // Drop the cache too: if this same instance is ever revived, onAddedToLevel must re-publish
@@ -881,32 +918,18 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
     }
 
     /**
-     * Makes the loaded alchemical slimes this villager owns forget it, then drops every pet bond it owns. Dropping
-     * bonds already dropped changes nothing.
-     */
-    private void releaseOwnedPets(@Nonnull ServerLevel serverLevel) {
-        AlchemicalSlime.forgetOwnerOnLoadedSlimesOf(this, serverLevel);
-        PetOwnershipSavedData.get(serverLevel).releaseAllOf(this.getUUID());
-    }
-
-    /**
-     * When enabled, scatters a capped sample of this villager's Settlements inventory in addition to vanilla death loot.
+     * Excludes both hands from death drops. When inventory drops are enabled, scatters a capped sample of the
+     * backpack in addition to vanilla death loot.
      */
     @Override
     protected void dropCustomDeathLoot(@Nonnull ServerLevel level, @Nonnull DamageSource damageSource, boolean recentlyHit) {
-        boolean scatterInventory = this.hasSettlementsInventory()
-                && ConfigFactory.create(DropInventoryOnDeathConfig.class).enabled();
-
-        if (scatterInventory) {
-            // The held and off-hand items are mirrored into the vanilla equipment slots, so clearing those
-            // slots here stops vanilla's equipment drop from duplicating the inventory drops below.
-            this.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-            this.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
-        }
+        // Hands hold props, which could otherwise drop as real items, as vanilla equipment and again from the inventory
+        this.clearHeldItem();
+        this.clearOffhandItem();
 
         super.dropCustomDeathLoot(level, damageSource, recentlyHit);
 
-        if (scatterInventory) {
+        if (this.hasSettlementsInventory() && ConfigFactory.create(DropInventoryOnDeathConfig.class).enabled()) {
             // The inventory is drained in full regardless of the cap, since the entity is going away either way.
             for (ItemStack stack : this.selectDeathDrops(this.getSettlementsInventory().drainAll())) {
                 ItemEntity itemEntity = new ItemEntity(level, this.getX(), this.getEyeY() - 0.3D, this.getZ(), stack);

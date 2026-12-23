@@ -88,6 +88,13 @@ public final class PetOwnershipTable {
     }
 
     /**
+     * The ids of the owner's pets of every type, in the order they were bonded.
+     */
+    public List<UUID> petIdsOf(@Nonnull UUID ownerId) {
+        return List.copyOf(this.petIdsByOwnerId.getOrDefault(ownerId, Set.of()));
+    }
+
+    /**
      * The ids of the owner's pets of one type, in the order they were bonded.
      */
     public List<UUID> petIdsOf(@Nonnull UUID ownerId, @Nonnull String petTypeId) {

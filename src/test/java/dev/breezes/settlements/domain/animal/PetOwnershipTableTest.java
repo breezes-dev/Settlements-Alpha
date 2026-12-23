@@ -164,6 +164,32 @@ class PetOwnershipTableTest {
     }
 
     @Test
+    void petIdsOf_listsOwnerPetsOfEveryTypeInBondOrder() {
+        // Arrange
+        this.table.bond(FIRST_PET_ID, OWNER_ID, SLIME_TYPE);
+        this.table.bond(SECOND_PET_ID, OTHER_OWNER_ID, SLIME_TYPE);
+        this.table.bond(THIRD_PET_ID, OWNER_ID, WOLF_TYPE);
+
+        // Act
+        List<UUID> petIds = this.table.petIdsOf(OWNER_ID);
+
+        // Assert
+        assertEquals(List.of(FIRST_PET_ID, THIRD_PET_ID), petIds);
+    }
+
+    @Test
+    void petIdsOf_isEmpty_whenOwnerHasNoPets() {
+        // Arrange
+        this.table.bond(FIRST_PET_ID, OWNER_ID, SLIME_TYPE);
+
+        // Act
+        List<UUID> petIds = this.table.petIdsOf(OTHER_OWNER_ID);
+
+        // Assert
+        assertEquals(List.of(), petIds);
+    }
+
+    @Test
     void construction_restoresBondsAndStartsClean() {
         // Arrange
         List<Bond> saved = List.of(

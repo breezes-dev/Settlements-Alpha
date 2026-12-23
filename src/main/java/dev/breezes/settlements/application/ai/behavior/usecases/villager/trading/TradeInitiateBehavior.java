@@ -21,8 +21,6 @@ import dev.breezes.settlements.application.ai.trading.TradeSessionRegistry;
 import dev.breezes.settlements.application.ai.trading.TradingConfig;
 import dev.breezes.settlements.application.economy.VillagerWallet;
 import dev.breezes.settlements.application.economy.catalog.TradePriceResolver;
-import dev.breezes.settlements.application.economy.demand.ActiveDemand;
-import dev.breezes.settlements.application.economy.demand.DemandSignalService;
 import dev.breezes.settlements.domain.ai.conditions.ICondition;
 import dev.breezes.settlements.domain.ai.memory.MemoryTypeRegistry;
 import dev.breezes.settlements.domain.ai.navigation.NavigationType;
@@ -65,7 +63,6 @@ public final class TradeInitiateBehavior extends VillagerStateMachineBehavior {
     private final TradeSessionRegistry sessionRegistry;
     private final TradeCatalogRegistry tradeCatalogRegistry;
     private final TradePriceResolver tradePriceResolver;
-    private final DemandSignalService demandSignalService;
     private final VillagerWallet villagerWallet;
     private final TradeExecutor tradeExecutor;
     private final TradeSessionPresenter tradeSessionPresenter;
@@ -74,8 +71,6 @@ public final class TradeInitiateBehavior extends VillagerStateMachineBehavior {
 
     @Nullable
     private PartnerScanner.TradeCandidate pendingCandidate;
-    @Nullable
-    private ActiveDemand activeDemand;
     @Nullable
     private UUID activeSessionId;
     private boolean tradeExecuted;
@@ -100,7 +95,6 @@ public final class TradeInitiateBehavior extends VillagerStateMachineBehavior {
         this.sessionRegistry = sessionRegistry;
         this.tradeCatalogRegistry = tradeCatalogRegistry;
         this.tradePriceResolver = tradePriceResolver;
-        this.demandSignalService = support.getDemandSignalService();
         this.villagerWallet = villagerWallet;
         this.tradeExecutor = tradeExecutor;
         this.tradeSessionPresenter = tradeSessionPresenter;
@@ -116,7 +110,6 @@ public final class TradeInitiateBehavior extends VillagerStateMachineBehavior {
                                    @Nonnull BaseVillager villager,
                                    @Nonnull BehaviorContext<BaseVillager> context) {
         context.declarePrimaryDeed(BehaviorOutcome.silent());
-        this.activeDemand = null;
         this.activeSessionId = null;
         this.tradeExecuted = false;
         this.exchangeBeatsPlayedThroughTick = NO_EXCHANGE_BEATS_PLAYED;
@@ -140,7 +133,6 @@ public final class TradeInitiateBehavior extends VillagerStateMachineBehavior {
         });
 
         this.pendingCandidate = null;
-        this.activeDemand = null;
         this.activeSessionId = null;
         this.tradeExecuted = false;
         this.exchangeBeatsPlayedThroughTick = NO_EXCHANGE_BEATS_PLAYED;
@@ -197,8 +189,6 @@ public final class TradeInitiateBehavior extends VillagerStateMachineBehavior {
             return StepResult.complete();
         }
 
-        // Retain the matched demand for settlement; a later partner scan must not change which demand this trade fulfills.
-        this.activeDemand = this.pendingCandidate.activeDemand();
         int priceJitter = this.pendingCandidate.offerEntry().priceJitter();
 
         long currentGameTime = buyer.level().getGameTime();
@@ -408,10 +398,6 @@ public final class TradeInitiateBehavior extends VillagerStateMachineBehavior {
                 log.error("Trade execution failed, converting to walk-away: sessionId={}, buyer={}, seller={}",
                         session.getSessionId(), buyer.getUUID(), seller.getUUID(), exception);
                 return this.enterWalkAway(buyer, seller, session);
-            }
-            if (this.activeDemand != null
-                    && this.activeDemand.origin() != ActiveDemand.Origin.STATIC_SHORTFALL) {
-                this.demandSignalService.remove(buyer, this.activeDemand.match());
             }
             this.tradeExecuted = true;
         }

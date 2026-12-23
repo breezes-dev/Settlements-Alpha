@@ -27,9 +27,9 @@ import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.blocks.BlockFlag;
 import dev.breezes.settlements.domain.world.blocks.PhysicalBlock;
 import dev.breezes.settlements.domain.world.location.Location;
+import dev.breezes.settlements.infrastructure.minecraft.entities.pet.VillagerPetBonds;
 import dev.breezes.settlements.infrastructure.minecraft.entities.slimes.AlchemicalSlime;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
-import dev.breezes.settlements.infrastructure.minecraft.persistence.PetOwnershipSavedData;
 import dev.breezes.settlements.infrastructure.network.features.ui.toss.packet.ClientBoundItemTossPacket;
 import dev.breezes.settlements.shared.util.RandomUtil;
 import lombok.CustomLog;
@@ -194,10 +194,8 @@ public class SummonAlchemicalSlimeBehavior extends VillagerStateMachineBehavior 
         if (!(villager.level() instanceof ServerLevel serverLevel)) {
             return false;
         }
-        // The record counts unloaded slimes too, so unloading a slime never frees space under the cap
-        int owned = PetOwnershipSavedData.get(serverLevel)
-                .countOf(villager.getUUID(), EntityRegistry.ALCHEMICAL_SLIME.get());
-        return owned < limit;
+
+        return VillagerPetBonds.hasRoomForAnotherPet(serverLevel, villager, EntityRegistry.ALCHEMICAL_SLIME.get(), limit);
     }
 
     /**
@@ -205,11 +203,12 @@ public class SummonAlchemicalSlimeBehavior extends VillagerStateMachineBehavior 
      * reachable leatherworker point of interest with room above it, within the search radius, trying at most a few
      * empty candidates for reachability. Centers the search on the cleric's job site in this dimension, or on the
      * cleric if there is no such job site.
-     * Returns false for a null villager, a villager outside a server level, or a villager at or above the slime limit.
+     * Returns false for a null villager, a villager outside a server level, or a villager with no room for another
+     * slime.
      */
     private boolean selectReachableEmptyCauldron(@Nullable BaseVillager villager) {
         this.candidateCauldronPos = null;
-        // A cleric at the cap can skip scanning point-of-interest data in every nearby chunk section
+        // A cleric with no room can skip scanning point-of-interest data in every nearby chunk section
         if (villager == null || !(villager.level() instanceof ServerLevel level)
                 || !this.hasRoomForAnotherSlime(villager)) {
             return false;

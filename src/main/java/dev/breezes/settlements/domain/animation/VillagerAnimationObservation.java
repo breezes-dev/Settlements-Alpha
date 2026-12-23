@@ -72,6 +72,12 @@ public final class VillagerAnimationObservation {
     private byte motionGeneration;
 
     /**
+     * Whether the synced action is held until it changes. False requests a single play.
+     * Meaningful only for archetypes other than NONE.
+     */
+    private boolean motionHeld;
+
+    /**
      * The held-item context that selects among an archetype's clips.
      */
     private AnimationSelectionContext selectionContext = AnimationSelectionContext.generic();
@@ -155,9 +161,10 @@ public final class VillagerAnimationObservation {
     /**
      * @throws NullPointerException if the archetype is null
      */
-    public void setMotion(@Nonnull AnimationArchetype motionArchetype, byte motionGeneration) {
+    public void setMotion(@Nonnull AnimationArchetype motionArchetype, byte motionGeneration, boolean motionHeld) {
         this.motionArchetype = Objects.requireNonNull(motionArchetype, "Observation motion archetype must not be null");
         this.motionGeneration = motionGeneration;
+        this.motionHeld = motionHeld;
     }
 
     /**

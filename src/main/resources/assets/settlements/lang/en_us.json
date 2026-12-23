@@ -3,8 +3,10 @@
 
   "item.settlements.base_villager_spawn_egg": "Settlements Villager Spawn Egg",
   "item.settlements.alchemical_slime_spawn_egg": "Alchemical Slime Spawn Egg",
+  "item.settlements.tuffie_spawn_egg": "Tuffie Spawn Egg",
   "item.settlements.villager_fishing_rod": "Villager Fishing Rod",
   "item.settlements.hammer": "Hammer",
+  "item.settlements.chisel": "Chisel",
   "item.settlements.villager_totem": "Villager Totem",
   "item.settlements.villager_totem.mode.vanilla": "Vanilla",
   "item.settlements.villager_totem.mode.settlements": "Settlements",
@@ -80,6 +82,7 @@
   "block.settlements.dormant_deepslate_ore": "Dormant Deepslate Ore",
   "block.settlements.cultivation_lily": "Cultivation Lily",
   "block.settlements.ballista": "Ballista",
+  "block.settlements.tuffie_carving": "Tuffie Carving",
 
   "effect.settlements.bound": "Bound",
 
@@ -88,6 +91,7 @@
   "ui.settlements.behavior.behavior.harvest_sugarcane": "Harvest Sugarcane",
   "ui.settlements.behavior.behavior.harvest_ore": "Harvest Ore",
   "ui.settlements.behavior.behavior.excavate_substrate": "Excavate Substrate",
+  "ui.settlements.behavior.behavior.carve_tuffie": "Carve Tuffie",
   "ui.settlements.behavior.behavior.shear_sheep": "Shear Sheep",
   "ui.settlements.behavior.behavior.dye_sheep": "Dye Sheep",
   "ui.settlements.behavior.behavior.milk_cow": "Milk Cow",
@@ -306,12 +310,14 @@
   "tag.item.c.dyes": "Dyes",
   "tag.item.c.foods": "Foods",
   "tag.item.c.seeds": "Seeds",
+  "tag.item.c.stones": "Stones",
   "tag.item.minecraft.wool": "Wool",
 
   "entity.settlements.settlements_wolf": "Wolf",
   "entity.settlements.settlements_cat": "Cat",
   "entity.settlements.cucco": "Chicken",
   "entity.settlements.alchemical_slime": "Alchemical Slime",
+  "entity.settlements.tuffie": "Tuffie",
   "entity.settlements.ballista_bolt": "Ballista Bolt",
   "entity.settlements.settlements_egg": "Egg",
   "entity.settlements.villager_fishing_hook": "Villager Fishing Hook",

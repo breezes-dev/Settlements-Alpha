@@ -3,6 +3,7 @@
   "values": [
     "settlements:settlements_cat",
     "settlements:settlements_wolf",
-    "settlements:alchemical_slime"
+    "settlements:alchemical_slime",
+    "settlements:tuffie"
   ]
 }

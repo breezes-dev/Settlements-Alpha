@@ -139,7 +139,8 @@ class VillagerAnimationPipelineGazeTest {
         VillagerAnimationSnapshot followingSnapshot = new VillagerAnimationSnapshot();
 
         // Act
-        holding.advance(looking(AGE_TICKS, LOOK_YAW_DEGREES).motionArchetype(AnimationArchetype.THROW).build(),
+        holding.advance(looking(AGE_TICKS, LOOK_YAW_DEGREES)
+                        .motionArchetype(AnimationArchetype.THROW).motionHeld(true).build(),
                 holdingSnapshot);
         following.advance(looking(AGE_TICKS, LOOK_YAW_DEGREES).build(), followingSnapshot);
 
@@ -162,9 +163,9 @@ class VillagerAnimationPipelineGazeTest {
 
         // Act
         suppressed.advance(looking(AGE_TICKS, LOOK_YAW_DEGREES).headPitchDegrees(LOOK_YAW_DEGREES)
-                .motionArchetype(AnimationArchetype.EAT).build(), suppressedSnapshot);
+                .motionArchetype(AnimationArchetype.EAT).motionHeld(true).build(), suppressedSnapshot);
         control.advance(looking(AGE_TICKS, LOOK_YAW_DEGREES).headPitchDegrees(LOOK_YAW_DEGREES)
-                .motionArchetype(AnimationArchetype.THROW).build(), controlSnapshot);
+                .motionArchetype(AnimationArchetype.THROW).motionHeld(true).build(), controlSnapshot);
 
         // Assert: a gaze ignoring its remaining weight would move the suppressed pupils as the control's move
         assertTrue(pupilsOffRest(controlSnapshot), "the control's eyes did not carry the look");
@@ -183,7 +184,8 @@ class VillagerAnimationPipelineGazeTest {
         VillagerAnimationSnapshot asleepAheadSnapshot = new VillagerAnimationSnapshot();
 
         // Act
-        awake.advance(lookingFarDownLeft(AGE_TICKS).motionArchetype(AnimationArchetype.REEL_IN).build(), awakeSnapshot);
+        awake.advance(lookingFarDownLeft(AGE_TICKS).motionArchetype(AnimationArchetype.REEL_IN).motionHeld(true).build(),
+                awakeSnapshot);
         asleepLookingAside.advance(lookingFarDownLeft(AGE_TICKS).sleeping(true).build(), asleepAsideSnapshot);
         asleepLookingAhead.advance(looking(AGE_TICKS, 0.0F).sleeping(true).build(), asleepAheadSnapshot);
 

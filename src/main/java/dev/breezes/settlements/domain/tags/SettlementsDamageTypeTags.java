@@ -21,4 +21,10 @@ public final class SettlementsDamageTypeTags {
     public static final TagKey<DamageType> DOES_NOT_ALARM_VILLAGERS = TagKey.create(Registries.DAMAGE_TYPE,
             ResourceLocationUtil.mod("does_not_alarm_villagers"));
 
+    /**
+     * Damage types that mark a tuffie as standing in a heat source, even though its fire immunity refuses the damage.
+     */
+    public static final TagKey<DamageType> HEATS_TUFFIE = TagKey.create(Registries.DAMAGE_TYPE,
+            ResourceLocationUtil.mod("heats_tuffie"));
+
 }

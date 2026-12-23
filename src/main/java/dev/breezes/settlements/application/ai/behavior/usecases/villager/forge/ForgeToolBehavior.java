@@ -179,7 +179,8 @@ public class ForgeToolBehavior extends VillagerStateMachineBehavior {
                 .name("ForgeToolBehavior.forge")
                 .withTickable(ClockTicks.of(sessionTicks).asTickable())
                 .onStart(this::startForging)
-                .addPeriodicStep(ForgeAnimations.STRIKE_DURATION_TICKS, ForgeAnimations.STRIKE_PEAK_TICK, this::playStrikeBeat)
+                .addPeriodicStep(ForgeAnimations.STRIKE_DURATION_TICKS, ForgeAnimations.STRIKE_IMPACT_TICK,
+                        this::playStrikeBeat)
                 .build();
     }
 

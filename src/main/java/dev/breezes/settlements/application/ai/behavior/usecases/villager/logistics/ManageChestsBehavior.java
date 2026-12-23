@@ -25,6 +25,7 @@ import dev.breezes.settlements.domain.ai.navigation.NavigationType;
 import dev.breezes.settlements.domain.ai.worldevent.WorldEventType;
 import dev.breezes.settlements.domain.animation.AnimationArchetype;
 import dev.breezes.settlements.domain.animation.InteractAnimations;
+import dev.breezes.settlements.domain.economy.catalog.ItemMatch;
 import dev.breezes.settlements.domain.economy.catalog.ItemMatches;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.blocks.PhysicalBlock;
@@ -230,41 +231,62 @@ public class ManageChestsBehavior extends VillagerStateMachineBehavior {
      * Returns the total number of items taken this leg.
      */
     private int takeDemandedItems(@Nonnull BaseVillager villager, @Nonnull IItemHandler handler, @Nonnull BlockPos chestPos) {
-        List<ActiveDemand> demands = this.demandEvaluator.resolve(villager);
         int takenHere = 0;
+        Set<ItemMatch> attempted = new HashSet<>();
+        ActiveDemand demand = this.findNextDemand(villager, attempted);
+        while (demand != null) {
+            attempted.add(demand.match());
+            takenHere += this.takeForDemand(villager, handler, demand);
+            // Looked up again each time, since what was just taken can meet other demands too
+            demand = this.findNextDemand(villager, attempted);
+        }
+        return takenHere;
+    }
 
-        for (ActiveDemand demand : demands) {
-            int extractedForDemand = 0;
-            for (int slot = 0; slot < handler.getSlots(); slot++) {
-                ItemStack stackInSlot = handler.getStackInSlot(slot);
-                if (stackInSlot.isEmpty() || !ItemMatches.test(demand.match(), stackInSlot)) {
-                    continue;
-                }
-
-                int targetTakeCount = calculateTargetTakeCount(stackInSlot, demand.desiredCount());
-                int needed = targetTakeCount - extractedForDemand;
-                if (needed <= 0) {
-                    break;
-                }
-
-                ItemStack extracted = handler.extractItem(slot, needed, false);
-                if (extracted.isEmpty()) {
-                    continue;
-                }
-
-                extractedForDemand += extracted.getCount();
-                takenHere += extracted.getCount();
-                villager.getSettlementsInventory().add(extracted);
-                villager.setHeldItem(extracted.copyWithCount(1));
-                this.recordTaken(extracted.getItem().toString(), extracted.getCount());
-
-                if (extractedForDemand >= targetTakeCount) {
-                    break;
-                }
+    /**
+     * Returns the villager's highest-priority demand whose match was not attempted yet, or null if none is left.
+     */
+    @Nullable
+    private ActiveDemand findNextDemand(@Nonnull BaseVillager villager, @Nonnull Set<ItemMatch> attempted) {
+        for (ActiveDemand demand : this.demandEvaluator.resolve(villager)) {
+            if (!attempted.contains(demand.match())) {
+                return demand;
             }
         }
+        return null;
+    }
 
-        return takenHere;
+    private int takeForDemand(@Nonnull BaseVillager villager,
+                              @Nonnull IItemHandler handler,
+                              @Nonnull ActiveDemand demand) {
+        int extractedForDemand = 0;
+        for (int slot = 0; slot < handler.getSlots(); slot++) {
+            ItemStack stackInSlot = handler.getStackInSlot(slot);
+            if (stackInSlot.isEmpty() || !ItemMatches.test(demand.match(), stackInSlot)) {
+                continue;
+            }
+
+            int targetTakeCount = calculateTargetTakeCount(stackInSlot, demand.desiredCount());
+            int needed = targetTakeCount - extractedForDemand;
+            if (needed <= 0) {
+                break;
+            }
+
+            ItemStack extracted = handler.extractItem(slot, needed, false);
+            if (extracted.isEmpty()) {
+                continue;
+            }
+
+            extractedForDemand += extracted.getCount();
+            villager.getSettlementsInventory().add(extracted);
+            villager.setHeldItem(extracted.copyWithCount(1));
+            this.recordTaken(extracted.getItem().toString(), extracted.getCount());
+
+            if (extractedForDemand >= targetTakeCount) {
+                break;
+            }
+        }
+        return extractedForDemand;
     }
 
     /**

@@ -10,6 +10,7 @@ import dev.breezes.settlements.bootstrap.registry.entities.EntityRegistry;
 import dev.breezes.settlements.bootstrap.registry.items.ItemRegistry;
 import dev.breezes.settlements.bootstrap.registry.memory.MemoryModuleTypeRegistry;
 import dev.breezes.settlements.bootstrap.registry.particles.ParticleTypeRegistry;
+import dev.breezes.settlements.bootstrap.registry.poi.PointOfInterestTypeRegistry;
 import dev.breezes.settlements.bootstrap.registry.schedules.ScheduleRegistry;
 import dev.breezes.settlements.bootstrap.registry.sensors.SensorTypeRegistry;
 import dev.breezes.settlements.bootstrap.registry.sounds.SoundEventRegistry;
@@ -49,6 +50,7 @@ public final class SettlementsMod {
         MemoryModuleTypeRegistry.register(modEventBus);
         SensorTypeRegistry.register(modEventBus);
         SoundEventRegistry.register(modEventBus);
+        PointOfInterestTypeRegistry.register(modEventBus);
         StructureRegistry.register(modEventBus);
         ActivityRegistry.register(modEventBus);
         ScheduleRegistry.register(modEventBus);

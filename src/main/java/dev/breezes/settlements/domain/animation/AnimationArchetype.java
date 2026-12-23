@@ -25,6 +25,7 @@ public enum AnimationArchetype {
     READ_BOOK,
     SIGHT_WITH_SPYGLASS,
     BIND_VEXES,
+    CARVE,
     ;
 
     private static final AnimationArchetype[] VALUES = values();

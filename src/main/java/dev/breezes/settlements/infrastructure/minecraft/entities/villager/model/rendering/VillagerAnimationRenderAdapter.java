@@ -76,7 +76,7 @@ public final class VillagerAnimationRenderAdapter implements SettlementsVillager
         VillagerAnimationObservation observation = this.observationFor(villager);
         observation.setSampleKey(villager.tickCount, partialTicks);
         observation.setNavigationType(villager.getLocomotionNavigationType());
-        observation.setMotion(villager.getMotion(), villager.getMotionGeneration());
+        observation.setMotion(villager.getMotion(), villager.getMotionGeneration(), villager.isMotionHeld());
         ItemStack mainHandItem = EquipmentLookup.findEquippedOrEmpty(villager, EquipmentSlot.MAIN_HAND);
         ItemStack offHandItem = EquipmentLookup.findEquippedOrEmpty(villager, EquipmentSlot.OFF_HAND);
         observation.setSelectionContext(AnimationSelectionContext.of(ItemCategory.of(mainHandItem)));

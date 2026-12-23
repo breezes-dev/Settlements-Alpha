@@ -21,6 +21,7 @@ public enum ItemCategory {
     MACE,
     PICKAXE,
     HAMMER,
+    CHISEL,
     SHOVEL,
     HOE,
     FISHING_ROD,
@@ -80,6 +81,9 @@ public enum ItemCategory {
         }
         if (stack.is(ItemRegistry.HAMMER.get())) {
             return HAMMER;
+        }
+        if (stack.is(ItemRegistry.CHISEL.get())) {
+            return CHISEL;
         }
 
         return GENERIC;

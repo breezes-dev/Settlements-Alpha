@@ -12,21 +12,22 @@ import dev.breezes.settlements.domain.ai.brain.ISettlementsBrainEntity;
 import dev.breezes.settlements.domain.ai.navigation.INavigationManager;
 import dev.breezes.settlements.domain.animal.PetSquish;
 import dev.breezes.settlements.domain.exceptions.SpawnFailedException;
-import dev.breezes.settlements.domain.tags.SettlementsEntityTypeTags;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.time.ITickable;
 import dev.breezes.settlements.domain.time.Tickable;
 import dev.breezes.settlements.domain.world.location.Location;
+import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetCombatTargeting;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetFollowOwnerGoal;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetOwnerLookup;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetReaction;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetVillageBoundStrollGoal;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.Pettable;
+import dev.breezes.settlements.infrastructure.minecraft.entities.pet.VillagerPet;
+import dev.breezes.settlements.infrastructure.minecraft.entities.pet.VillagerPetBonds;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.infrastructure.minecraft.entities.wolves.goals.WolfSitWhenOrderedToGoal;
 import dev.breezes.settlements.infrastructure.minecraft.mixins.WolfMixin;
 import dev.breezes.settlements.infrastructure.minecraft.navigation.VanillaBasicNavigationManager;
-import dev.breezes.settlements.infrastructure.minecraft.persistence.PetOwnershipSavedData;
 import dev.breezes.settlements.shared.util.RandomUtil;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -66,7 +67,7 @@ import java.util.Optional;
 import java.util.Set;
 
 @Getter
-public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pettable {
+public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pettable, VillagerPet {
 
     private static final String DIRTY_NBT_KEY = "Dirty";
     private static final ClockTicks UNTAMED_LIFETIME = ClockTicks.minutes(30);
@@ -316,7 +317,7 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
 
         // Add target to all mobs that are hostile to villagers
         this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(this, LivingEntity.class, true,
-                target -> target.getType().is(SettlementsEntityTypeTags.VILLAGER_ENEMIES)));
+                PetCombatTargeting::isVillagerEnemy));
     }
 
     /**
@@ -327,8 +328,8 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
         super.die(damageSource);
 
         // Vanilla sets dead only once the cancelable death event has passed
-        if (this.dead && this.level() instanceof ServerLevel serverLevel) {
-            PetOwnershipSavedData.get(serverLevel).release(this.getUUID());
+        if (this.dead) {
+            VillagerPetBonds.releaseBondOf(this);
         }
     }
 
@@ -338,17 +339,45 @@ public class SettlementsWolf extends Wolf implements ISettlementsBrainEntity, Pe
      */
     @Override
     public void remove(@Nonnull RemovalReason reason) {
-        if (reason.shouldDestroy() && this.level() instanceof ServerLevel serverLevel) {
-            PetOwnershipSavedData.get(serverLevel).release(this.getUUID());
+        if (reason.shouldDestroy()) {
+            VillagerPetBonds.releaseBondOf(this);
         }
 
         super.remove(reason);
+    }
+
+    /**
+     * Forgets the saved owner on the server if the wolf has no recorded bond.
+     */
+    @Override
+    public void onAddedToLevel() {
+        super.onAddedToLevel();
+        VillagerPetBonds.forgetOwnerIfUnbonded(this);
     }
 
     @Override
     @Nullable
     public BaseVillager getOwner() {
         return PetOwnerLookup.findLoadedVillagerOwner(this);
+    }
+
+    /**
+     * Binds the wolf and puts on the lime collar of a villager's wolf.
+     */
+    @Override
+    public void bindToVillagerOwner(@Nonnull BaseVillager owner) {
+        VillagerPetBonds.bindToVillagerOwner(this, owner);
+        this.applyCollarColor(DyeColor.LIME);
+    }
+
+    /**
+     * Clears the owner UUID and the tame flag. The wolf's untamed lifetime resumes, and a player can claim it
+     * with bones while it isn't angry.
+     */
+    @Override
+    public void forgetVillagerOwner() {
+        this.setOwnerUUID(null);
+        this.setTame(false, false);
     }
 
     /**

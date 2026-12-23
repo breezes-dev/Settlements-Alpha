@@ -3,8 +3,10 @@
 
   "item.settlements.base_villager_spawn_egg": "万家烟火村民刷怪蛋",
   "item.settlements.alchemical_slime_spawn_egg": "炼金史莱姆刷怪蛋",
+  "item.settlements.tuffie_spawn_egg": "石墩墩刷怪蛋",
   "item.settlements.villager_fishing_rod": "村民钓鱼竿",
   "item.settlements.hammer": "锤子",
+  "item.settlements.chisel": "凿子",
   "item.settlements.villager_totem": "村民图腾",
   "item.settlements.villager_totem.mode.vanilla": "MC原版",
   "item.settlements.villager_totem.mode.settlements": "万家烟火",
@@ -80,6 +82,7 @@
   "block.settlements.dormant_deepslate_ore": "待生长的深板岩矿石",
   "block.settlements.cultivation_lily": "耕作睡莲",
   "block.settlements.ballista": "弩炮",
+  "block.settlements.tuffie_carving": "石墩墩雕像",
 
   "effect.settlements.bound": "束缚",
 
@@ -88,6 +91,7 @@
   "ui.settlements.behavior.behavior.harvest_sugarcane": "收甘蔗",
   "ui.settlements.behavior.behavior.harvest_ore": "采矿石",
   "ui.settlements.behavior.behavior.excavate_substrate": "采集沙石",
+  "ui.settlements.behavior.behavior.carve_tuffie": "雕刻石墩墩",
   "ui.settlements.behavior.behavior.shear_sheep": "剪羊毛",
   "ui.settlements.behavior.behavior.dye_sheep": "给绵羊染色",
   "ui.settlements.behavior.behavior.milk_cow": "挤牛奶",
@@ -306,12 +310,14 @@
   "tag.item.c.dyes": "染料",
   "tag.item.c.foods": "食物",
   "tag.item.c.seeds": "种子",
+  "tag.item.c.stones": "石头",
   "tag.item.minecraft.wool": "羊毛",
 
   "entity.settlements.settlements_wolf": "狼",
   "entity.settlements.settlements_cat": "猫",
   "entity.settlements.cucco": "鸡",
   "entity.settlements.alchemical_slime": "炼金史莱姆",
+  "entity.settlements.tuffie": "石墩墩",
   "entity.settlements.ballista_bolt": "弩箭",
   "entity.settlements.settlements_egg": "鸡蛋",
   "entity.settlements.villager_fishing_hook": "村民鱼钩",

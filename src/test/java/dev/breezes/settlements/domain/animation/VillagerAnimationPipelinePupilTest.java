@@ -61,7 +61,7 @@ class VillagerAnimationPipelinePupilTest {
         VillagerAnimationSnapshot asleepSnapshot = new VillagerAnimationSnapshot();
 
         // Act
-        awake.advance(observation().motionArchetype(AnimationArchetype.WAVE).build(), awakeSnapshot);
+        awake.advance(observation().motionArchetype(AnimationArchetype.WAVE).motionHeld(true).build(), awakeSnapshot);
         asleep.advance(observation().sleeping(true).build(), asleepSnapshot);
 
         // Assert: containment skipped under sleep, or applied before a slot that moves the pupils, would leave the

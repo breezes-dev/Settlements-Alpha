@@ -69,9 +69,9 @@ umbrella prop
 and the ballista
 ([BallistaAnimationTargets](../../src/main/java/dev/breezes/settlements/domain/animation/BallistaAnimationTargets.java)).
 
-A pose ([AnimationPose](../../src/main/java/dev/breezes/settlements/domain/animation/AnimationPose.java)) is one value per
-channel, held densely in rig order, and every value is relative to rest: rotation and translation are deltas that add
-onto the bone's rest transform, and scale is a factor that multiplies its rest scale. Rest is zero for rotation and
+A pose ([AnimationPose](../../src/main/java/dev/breezes/settlements/domain/animation/AnimationPose.java)) is one value
+per channel, held densely in rig order, and every value is relative to rest: rotation and translation are deltas that
+add onto the bone's rest transform, and scale is a factor that multiplies its rest scale. Rest is zero for rotation and
 translation and one for scale, so a pose reset to rest draws the model exactly as it was baked.
 
 Each model draws a pose through
@@ -311,7 +311,8 @@ and `setupRotations` overrides, and nothing in the domain.
 ### Continuous followers
 
 The head trail, the nose lag, and the brow reaction are the pipeline's continuous followers: each is a value that
-closes a share of its distance to a target per unit of time ([ExponentialFollower](../../src/main/java/dev/breezes/settlements/domain/animation/ExponentialFollower.java)),
+closes a share of its distance to a target per unit of time
+([ExponentialFollower](../../src/main/java/dev/breezes/settlements/domain/animation/ExponentialFollower.java)),
 stepped over the interval between accepted samples
 ([FollowerStep](../../src/main/java/dev/breezes/settlements/domain/animation/FollowerStep.java)). The interval is
 measured on the sample key, whole ticks and partial tick apart, for the same reason the clock keeps them apart.
@@ -337,8 +338,8 @@ already matches the flipped model, so they take no flip at all; adding one would
 turn the eyes away from the look.
 
 The Look slot uses the **head trail** so a body turn under a fixed look does not create a new look target.
-[HeadTrail](../../src/main/java/dev/breezes/settlements/domain/animation/HeadTrail.java) owns the follower's response and
-body-relative yaw limit.
+[HeadTrail](../../src/main/java/dev/breezes/settlements/domain/animation/HeadTrail.java) owns the follower's response
+and body-relative yaw limit.
 
 The **nose lag** follows the drawn head's world heading and rolls the nose by how far it trails, on top of the authored
 nose roll, at `NOSE_LAG`'s remaining weight. It follows the head frame rather than the look because an authored head
@@ -477,16 +478,17 @@ later render APIs, which marking the buffer source would not.
 
 ### Motion replay and action lifetime
 
-Motion synchronization uses two values:
+Motion synchronization uses three values:
 
 - the archetype identifies the action;
+- the held flag says whether the action holds until the motion changes or plays once;
 - the generation changes when the same one-shot must replay.
 
-A new generation plays its archetype's clip once; a changed archetype under the same generation holds its clip until
-the motion changes; `NONE` fades the action out. Use the continuous setter for level states that should not restart
-when written repeatedly, and the trigger setter for discrete actions that must restart even when the archetype is
-unchanged. One-shots expire after their duration and blend-out; behavior code should not repeatedly restore idle during
-the clip.
+A change in any of them starts the archetype's clip with the lifetime the held flag gives, and `NONE` fades the action
+out. The generation alone cannot give the lifetime: a trigger that no frame showed still moves it on, so a held action
+can arrive together with a new generation. Use the continuous setter for level states that should not restart when
+written repeatedly, and the trigger setter for discrete actions that must restart even when the archetype is unchanged.
+One-shots expire after their duration and blend-out; behavior code should not repeatedly restore idle during the clip.
 
 The pipeline keeps what the motion asks for apart from the layer playing it, so the request outlives a layer that
 expires early or changes clip:
@@ -497,9 +499,10 @@ expires early or changes clip:
   on the empty clip before its item arrived plays the right clip the same way, while that clip still covers the time
   since the start; a one-shot that played its own clip to the end stays over.
 - **First observation.** A villager is often first seen with an action already under way. The first observation adopts
-  the synced motion as already seen, so nothing counts as a trigger. A looping clip holds from that observation at full
-  weight, its blend-in already past; a clip that plays once is skipped, being over or already partly missed, unless a
-  later held item resolves the action to a looping clip, which then holds the same way.
+  the synced motion as already seen, so nothing counts as a trigger. A one-shot is skipped, being over or already
+  partly missed. A held action holds its looping clip from that observation at full weight, its blend-in already past;
+  if its clip does not loop, nothing plays until a later held item resolves the action to a looping clip, which then
+  holds the same way.
 
 ---
 
@@ -584,10 +587,11 @@ timing and visibility; the snapshot carries both to rendering. Ownership is sync
 [CarriedPropConditions](../../src/main/java/dev/breezes/settlements/infrastructure/minecraft/entities/villager/CarriedPropConditions.java)
 decides whether the villager should carry it from the client's world conditions.
 
-A per-villager gate delay staggers both show and stow across a crowd. While shown, the crossed arms rest in a hold pose between rest and the interact peak. The show
-and stow gestures share the interact clip's timing, and the lantern appears or disappears at the gesture's peak,
-including between whole ticks. A gesture finishes before acting on an opposing gate change, so a brief request change
-cannot restart the motion or move the pop. The pose relationship and gesture timing belong to
+A per-villager gate delay staggers both show and stow across a crowd. While shown, the crossed arms rest in a hold pose
+between rest and the interact peak. The show and stow gestures share the interact clip's timing, and the lantern appears
+or disappears at the gesture's peak, including between whole ticks. A gesture finishes before acting on an opposing gate
+change, so a brief request change cannot restart the motion or move the pop. The pose relationship and gesture timing
+belong to
 [LanternCarryAnimations](../../src/main/java/dev/breezes/settlements/domain/animation/LanternCarryAnimations.java) and
 [InteractAnimations](../../src/main/java/dev/breezes/settlements/domain/animation/InteractAnimations.java).
 
@@ -634,7 +638,8 @@ A [RenderableAttachment](../../src/main/java/dev/breezes/settlements/domain/atta
 describes a slot, content, and
 category. [AttachmentProvider](../../src/main/java/dev/breezes/settlements/domain/attachment/AttachmentProvider.java)
 implementations receive the villager and the snapshot for this render and return what to draw; client bindings are
-assembled in [ClientAttachmentModule](../../src/main/java/dev/breezes/settlements/di/modules/client/ClientAttachmentModule.java).
+assembled
+in [ClientAttachmentModule](../../src/main/java/dev/breezes/settlements/di/modules/client/ClientAttachmentModule.java).
 A model content carries its prop's pose on its own rig, taken from the snapshot by the provider that emits it.
 
 Presentation is resolved independently:

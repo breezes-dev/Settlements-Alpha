@@ -40,6 +40,7 @@ import dev.breezes.settlements.application.ai.behavior.usecases.villager.idle.Wa
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.leatherworking.dyeleather.DyeLeatherConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.leatherworking.washleather.WashLeatherConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.librarian.BindVexesConfig;
+import dev.breezes.settlements.application.ai.behavior.usecases.villager.mason.CarveTuffieConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.mason.ExcavateSubstrateConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.nitwit.ChaseChickensConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.nitwit.RingBellConfig;
@@ -328,6 +329,12 @@ public final class ConfigModule {
     @Singleton
     static ExcavateSubstrateConfig excavateSubstrateConfig() {
         return ConfigFactory.create(ExcavateSubstrateConfig.class);
+    }
+
+    @Provides
+    @Singleton
+    static CarveTuffieConfig carveTuffieConfig() {
+        return ConfigFactory.create(CarveTuffieConfig.class);
     }
 
     @Provides

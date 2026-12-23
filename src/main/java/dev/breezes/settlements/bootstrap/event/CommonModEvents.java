@@ -7,6 +7,7 @@ import dev.breezes.settlements.di.SettlementsComponent;
 import dev.breezes.settlements.di.SettlementsDagger;
 import dev.breezes.settlements.infrastructure.minecraft.entities.cats.SettlementsCat;
 import dev.breezes.settlements.infrastructure.minecraft.entities.cuccos.CuccoEntity;
+import dev.breezes.settlements.infrastructure.minecraft.entities.golems.Tuffie;
 import dev.breezes.settlements.infrastructure.minecraft.entities.slimes.AlchemicalSlime;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.infrastructure.minecraft.entities.wolves.SettlementsWolf;
@@ -42,6 +43,7 @@ public class CommonModEvents {
         event.put(EntityRegistry.SETTLEMENTS_WOLF.get(), SettlementsWolf.createAttributes().build());
         event.put(EntityRegistry.CUCCO.get(), CuccoEntity.createAttributes().build());
         event.put(EntityRegistry.ALCHEMICAL_SLIME.get(), AlchemicalSlime.createAttributes().build());
+        event.put(EntityRegistry.TUFFIE.get(), Tuffie.createAttributes().build());
     }
 
     @SubscribeEvent

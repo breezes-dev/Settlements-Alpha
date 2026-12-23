@@ -1,17 +1,17 @@
 package dev.breezes.settlements.infrastructure.minecraft.entities.slimes;
 
-import dev.breezes.settlements.bootstrap.registry.entities.EntityRegistry;
 import dev.breezes.settlements.bootstrap.registry.particles.ParticleTypeRegistry;
 import dev.breezes.settlements.bootstrap.registry.sounds.SoundRegistry;
 import dev.breezes.settlements.domain.animal.PetSquish;
-import dev.breezes.settlements.domain.tags.SettlementsEntityTypeTags;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.location.Location;
+import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetCombatTargeting;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetOwnerLookup;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetReaction;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.Pettable;
+import dev.breezes.settlements.infrastructure.minecraft.entities.pet.VillagerPet;
+import dev.breezes.settlements.infrastructure.minecraft.entities.pet.VillagerPetBonds;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
-import dev.breezes.settlements.infrastructure.minecraft.persistence.PetOwnershipSavedData;
 import dev.breezes.settlements.shared.util.RandomUtil;
 import dev.breezes.settlements.shared.util.ResourceLocationUtil;
 import lombok.AccessLevel;
@@ -40,9 +40,6 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
-import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
-import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
-import net.minecraft.world.entity.ai.goal.target.OwnerHurtByTargetGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -55,15 +52,13 @@ import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import java.util.List;
-import java.util.UUID;
 
 /**
  * A tamable villager pet that hops or blinks to follow its owner and attacks with landing slams.
  * <p>
  * The villager bond persists across saves. Hop, blink, and slam state is transient.
  */
-public class AlchemicalSlime extends TamableAnimal implements Pettable {
+public class AlchemicalSlime extends TamableAnimal implements Pettable, VillagerPet {
 
     /**
      * The puff shown on the body, by {@link PuffState} ordinal. One state keeps a slam puff and an eating puff from
@@ -260,10 +255,7 @@ public class AlchemicalSlime extends TamableAnimal implements Pettable {
         this.goalSelector.addGoal(3, new AlchemicalSlimeBerryStealingGoal(this));
         this.goalSelector.addGoal(4, strollGoal);
 
-        this.targetSelector.addGoal(1, new OwnerHurtByTargetGoal(this));
-        this.targetSelector.addGoal(2, new HurtByTargetGoal(this));
-        this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, LivingEntity.class, true,
-                target -> target.getType().is(SettlementsEntityTypeTags.VILLAGER_ENEMIES)));
+        PetCombatTargeting.registerTargetGoals(this);
     }
 
     /**
@@ -280,8 +272,7 @@ public class AlchemicalSlime extends TamableAnimal implements Pettable {
      */
     @Override
     public boolean canAttack(@Nonnull LivingEntity target) {
-        EntityType<?> targetType = target.getType();
-        if (targetType.is(SettlementsEntityTypeTags.VILLAGER_ALLIES) || targetType == EntityType.CREEPER) {
+        if (PetCombatTargeting.isRefusedTarget(target)) {
             return false;
         }
 
@@ -353,57 +344,27 @@ public class AlchemicalSlime extends TamableAnimal implements Pettable {
         return SoundEvents.SLIME_DEATH_SMALL;
     }
 
-    /**
-     * Call on the server to assign the villager as the owner, tame the slime, and record the ownership bond.
-     */
+    @Override
     public void bindToVillagerOwner(@Nonnull BaseVillager owner) {
-        this.setOwnerUUID(owner.getUUID());
-        this.setTame(true, false);
-
-        if (this.level() instanceof ServerLevel serverLevel) {
-            PetOwnershipSavedData.get(serverLevel).bond(this.getUUID(), owner.getUUID(), this.getType());
-        }
+        VillagerPetBonds.bindToVillagerOwner(this, owner);
     }
 
     /**
-     * Call on the server to clear the owner UUID and tame flag. Leaves the saved bond intact.
+     * Clears the owner UUID and the tame flag, so the slime can despawn like a wild one.
      */
-    public void forgetOwner() {
+    @Override
+    public void forgetVillagerOwner() {
         this.setOwnerUUID(null);
         this.setTame(false, false);
     }
 
     /**
-     * Clears ownership for slimes loaded in the given level whose saved bond and current owner both identify the
-     * villager. Leaves the saved bonds intact.
-     */
-    public static void forgetOwnerOnLoadedSlimesOf(@Nonnull BaseVillager owner, @Nonnull ServerLevel level) {
-        List<UUID> slimeIds = PetOwnershipSavedData.get(level)
-                .petIdsOf(owner.getUUID(), EntityRegistry.ALCHEMICAL_SLIME.get());
-        for (UUID slimeId : slimeIds) {
-            if (!(level.getEntity(slimeId) instanceof AlchemicalSlime slime)) {
-                continue;
-            }
-            if (owner.getUUID().equals(slime.getOwnerUUID())) {
-                slime.forgetOwner();
-            }
-        }
-    }
-
-    /**
-     * Clears ownership when the slime enters a server level with an owner UUID and a missing bond record.
+     * Forgets the saved owner on the server if the slime has no recorded bond.
      */
     @Override
     public void onAddedToLevel() {
         super.onAddedToLevel();
-
-        if (!(this.level() instanceof ServerLevel serverLevel) || this.getOwnerUUID() == null) {
-            return;
-        }
-        // A slime that was unloaded when its owner died can still have the owner's UUID in its saved data.
-        if (!PetOwnershipSavedData.get(serverLevel).isBonded(this.getUUID())) {
-            this.forgetOwner();
-        }
+        VillagerPetBonds.forgetOwnerIfUnbonded(this);
     }
 
     /**
@@ -414,8 +375,8 @@ public class AlchemicalSlime extends TamableAnimal implements Pettable {
         super.die(damageSource);
 
         // Check the dead flag after the superclass call because the death event can be canceled.
-        if (this.dead && this.level() instanceof ServerLevel serverLevel) {
-            PetOwnershipSavedData.get(serverLevel).release(this.getUUID());
+        if (this.dead && !this.level().isClientSide()) {
+            VillagerPetBonds.releaseBondOf(this);
             // Let the body shrink toward its resting size during the death animation.
             this.clearPuff();
         }
@@ -427,8 +388,8 @@ public class AlchemicalSlime extends TamableAnimal implements Pettable {
      */
     @Override
     public void remove(@Nonnull RemovalReason reason) {
-        if (reason.shouldDestroy() && this.level() instanceof ServerLevel serverLevel) {
-            PetOwnershipSavedData.get(serverLevel).release(this.getUUID());
+        if (reason.shouldDestroy()) {
+            VillagerPetBonds.releaseBondOf(this);
         }
 
         super.remove(reason);

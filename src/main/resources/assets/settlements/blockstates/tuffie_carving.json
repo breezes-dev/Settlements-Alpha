@@ -1,0 +1,49 @@
+{
+  "variants": {
+    "facing=north,stage=rough": {
+      "model": "settlements:block/tuffie_carving_rough"
+    },
+    "facing=north,stage=rough_figure": {
+      "model": "settlements:block/tuffie_carving_rough_figure"
+    },
+    "facing=north,stage=figure": {
+      "model": "settlements:block/tuffie_carving_figure"
+    },
+    "facing=east,stage=rough": {
+      "model": "settlements:block/tuffie_carving_rough",
+      "y": 90
+    },
+    "facing=east,stage=rough_figure": {
+      "model": "settlements:block/tuffie_carving_rough_figure",
+      "y": 90
+    },
+    "facing=east,stage=figure": {
+      "model": "settlements:block/tuffie_carving_figure",
+      "y": 90
+    },
+    "facing=south,stage=rough": {
+      "model": "settlements:block/tuffie_carving_rough",
+      "y": 180
+    },
+    "facing=south,stage=rough_figure": {
+      "model": "settlements:block/tuffie_carving_rough_figure",
+      "y": 180
+    },
+    "facing=south,stage=figure": {
+      "model": "settlements:block/tuffie_carving_figure",
+      "y": 180
+    },
+    "facing=west,stage=rough": {
+      "model": "settlements:block/tuffie_carving_rough",
+      "y": 270
+    },
+    "facing=west,stage=rough_figure": {
+      "model": "settlements:block/tuffie_carving_rough_figure",
+      "y": 270
+    },
+    "facing=west,stage=figure": {
+      "model": "settlements:block/tuffie_carving_figure",
+      "y": 270
+    }
+  }
+}

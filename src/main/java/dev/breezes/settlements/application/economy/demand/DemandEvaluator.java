@@ -25,6 +25,11 @@ public final class DemandEvaluator {
     private final TradeCatalogRegistry tradeCatalogRegistry;
     private final DemandSignalService demandSignalService;
 
+    /**
+     * What the villager still needs, from its profession's catalog and its open requests, in descending priority order.
+     * Each desired count is how many more items it needs beyond the ones it holds. When both sources specify the
+     * same match, the larger shortfall applies. Removes stale and satisfied requests from the villager.
+     */
     // TODO: efficiency optimization. This can likely be optimized
     public List<ActiveDemand> resolve(@Nonnull BaseVillager villager) {
         long currentGameTime = villager.level().getGameTime();
@@ -37,28 +42,28 @@ public final class DemandEvaluator {
             staticDemandByMatch.put(demand.match(), demand);
         }
 
-        for (DemandSignal signal : this.demandSignalService.getSignals(villager, currentGameTime).entries()) {
+        DemandSignalSet openSignals = this.demandSignalService.pruneAndGetOpenSignals(villager, currentGameTime);
+        for (DemandSignal signal : openSignals.entries()) {
+            int missingCount = signal.missingCount(match -> countMatchingInventory(villager, match));
             DemandEntry staticDemand = staticDemandByMatch.get(signal.match());
             if (staticDemand != null) {
                 int currentCount = countMatchingInventory(villager, staticDemand.match());
                 int shortfall = Math.max(staticDemand.desiredMinCount() - currentCount, 0);
-                int desiredCount = Math.max(shortfall, signal.desiredCount());
+                int desiredCount = Math.max(shortfall, missingCount);
                 activeByMatch.put(signal.match(), ActiveDemand.builder()
                         .match(signal.match())
                         .desiredCount(desiredCount)
                         .priority(staticDemand.basePriority() + signal.priorityBoost())
                         .basePricePerUnit(signal.pricePerUnitOverride() != null ? signal.pricePerUnitOverride() : staticDemand.basePricePerUnit())
-                        .origin(ActiveDemand.Origin.STATIC_BOOSTED_BY_SIGNAL)
                         .build());
                 continue;
             }
 
             activeByMatch.put(signal.match(), ActiveDemand.builder()
                     .match(signal.match())
-                    .desiredCount(signal.desiredCount())
+                    .desiredCount(missingCount)
                     .priority(signal.priorityBoost())
                     .basePricePerUnit(signal.pricePerUnitOverride() != null ? signal.pricePerUnitOverride() : DEFAULT_BASE_PRICE_PER_UNIT)
-                    .origin(ActiveDemand.Origin.SIGNAL)
                     .build());
         }
 
@@ -80,7 +85,7 @@ public final class DemandEvaluator {
     }
 
     private Map<ItemMatch, ActiveDemand> resolveCatalogShortfallsByMatch(BaseVillager villager,
-                                                                 List<DemandEntry> staticDemands) {
+                                                                         List<DemandEntry> staticDemands) {
         Map<ItemMatch, ActiveDemand> shortfallByMatch = new LinkedHashMap<>();
         for (DemandEntry demand : staticDemands) {
             int currentCount = countMatchingInventory(villager, demand.match());
@@ -94,7 +99,6 @@ public final class DemandEvaluator {
                     .desiredCount(shortfall)
                     .priority(demand.basePriority())
                     .basePricePerUnit(demand.basePricePerUnit())
-                    .origin(ActiveDemand.Origin.STATIC_SHORTFALL)
                     .build());
         }
         return shortfallByMatch;

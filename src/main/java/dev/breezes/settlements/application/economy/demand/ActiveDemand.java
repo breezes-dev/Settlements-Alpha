@@ -8,8 +8,7 @@ public record ActiveDemand(
         ItemMatch match,
         int desiredCount,
         int priority,
-        int basePricePerUnit,
-        Origin origin
+        int basePricePerUnit
 ) {
 
     public ActiveDemand {
@@ -22,14 +21,6 @@ public record ActiveDemand(
         if (basePricePerUnit <= 0) {
             throw new IllegalArgumentException("ActiveDemand basePricePerUnit must be positive");
         }
-    }
-
-    public enum Origin {
-        STATIC_SHORTFALL,
-
-        SIGNAL,
-
-        STATIC_BOOSTED_BY_SIGNAL,
     }
 
 }

@@ -30,7 +30,8 @@ post-brain ticks driven directly from `BaseVillager.customServerAiStep()`:
    speech-bubble beats, arbitrated per body channel so a villager can present socially while working.
    See [Ambient Social Cue Lane](#ambient-social-cue-lane) below.
 
-`ForegroundActionHostBehavior` lives in `Activity.CORE` at priority 20 and ticks every server tick regardless of which activity is
+`ForegroundActionHostBehavior` lives in `Activity.CORE` at priority 20 and ticks every server tick regardless of which
+activity is
 asserted. Which activity that is belongs to `ActivityArbiter`, which derives it from the villager's threat verdict, any
 raid or bell, and its plan (see [Activity Arbitration](#activity-arbitration)). The active activity's behaviors provide
 the background layer.
@@ -134,8 +135,9 @@ injected into that per-entity instance; per-villager state lives on the villager
 
 **File:** `application/ai/brain/ActivityArbiter.java`
 
-The single source of a villager's non-core activity, adults and babies alike. `VillagerBrain` constructs one per villager
-(plain `new`, not Dagger: it holds that villager's evaluation state) and ticks it from `preVanillaAiStep()` right after
+The single source of a villager's non-core activity, adults and babies alike. `VillagerBrain` constructs one per
+villager (plain `new`, not Dagger: it holds that villager's evaluation state) and ticks it from `preVanillaAiStep()`
+right after
 the threat assessment, so the activity answers the verdict made that tick.
 
 It is **level-triggered**: each evaluation derives the desired activity from current state alone and asserts it. No
@@ -161,7 +163,8 @@ The bell row is bounded by vanilla's own hiding timeout, because vanilla only en
 hiding place. The arbiter never changes the brain's default activity.
 
 The reactive activities — those that answer danger, a raid or a bell — are whatever `ActivityArbiter.isReactive`
-accepts, the authority that situational admission reads. The Settlements-owned ones are registered in `ActivityRegistry`;
+accepts, the authority that situational admission reads. The Settlements-owned ones are registered in
+`ActivityRegistry`;
 the rest are vanilla.
 
 **Throttling.** An evaluation runs on a staggered cadence, on a verdict change, when the installed foreground run has
@@ -270,7 +273,8 @@ For the ambient behaviors registered under each activity, see `VanillaAmbientBeh
 
 `ForegroundActionHostBehavior.DAYTIME_ACTIVITIES_ADMITTING_PLANNED_WORK` — `{Activity.WORK, Activity.MEET,
 Activity.IDLE}` — defines the ordinary activities that admit planned work. These are stock vanilla `Activity` values.
-This set governs planned work only; a situational run is not gated by it. It is admitted by its rule together with its tier's rule (see
+This set governs planned work only; a situational run is not gated by it. It is admitted by its rule together with its
+tier's rule (see
 [Tiers and precedence](#tiers-and-precedence)).
 
 Adults are still given a `Schedule` — `ScheduleRegistry.SETTLEMENTS_SCHEDULE`, a stub that asserts
@@ -328,7 +332,8 @@ so frozen daylight does not pause it and a forward clock jump does not feed it o
 in simulation time, and every ending, whether completion, a ceiling, an exception, a displacement, or a retirement, maps
 to one ending reason and produces at most one outcome. The outcome is published after the run is cleared, as an
 `EndedAction` on `VillagerActionEndedEvent`, beside the facts only the proposal knows: the villager's reason, whom the
-action was for, and a planned action's agenda installation. A planned occurrence is told how its attempt ended, and nothing requeues it, so a finished attempt is not
+action was for, and a planned action's agenda installation. A planned occurrence is told how its attempt ended, and
+nothing requeues it, so a finished attempt is not
 repeated. The execution state also records when and how every installed run ended, which the agenda uses to space the
 next planned action. A run that never started installs nothing and is not recorded.
 
@@ -369,7 +374,8 @@ A `WHEN_FREE` rule below `DUTY` yields to a due block action while the activity 
 work cannot starve the authored action. After the rule requests a catalog behavior, the request is passed over unless
 the behavior's estimated duration fits before the next agenda anchor or the exact bedtime. A behavior the catalog
 does not describe, and an action the rule built itself, is
-not fit-checked. Neither gate applies to `DUTY` and `EMERGENCY` rules, to `MAY_INTERRUPT` rules, or to a villager with no
+not fit-checked. Neither gate applies to `DUTY` and `EMERGENCY` rules, to `MAY_INTERRUPT` rules, or to a villager with
+no
 agenda installed.
 
 ### Arbitration
@@ -399,9 +405,11 @@ Each tick `ForegroundActionArbiter` applies these rules, in this order:
 A rule's trigger is evaluated only when its **probe clock** is due. Each villager has one clock per rule, staggered so a
 village does not probe on one tick, and counted in simulation time. Intention entries using the same rule share its
 clock. Its first evaluation restarts that clock and later entries can still be considered on that tick. A clock
-that comes due while its rule cannot be considered - a `WHEN_FREE` rule while the villager is busy, a tier that cannot displace, an activity that does not admit
+that comes due while its rule cannot be considered - a `WHEN_FREE` rule while the villager is busy, a tier that cannot
+displace, an activity that does not admit
 the rule — stays due and is consumed only when the trigger is evaluated. A villager that becomes free therefore
-reconsiders its due rules at once, and an evaluation that finds nothing still waits a full interval. Each rule's interval
+reconsiders its due rules at once, and an evaluation that finds nothing still waits a full interval. Each rule's
+interval
 is its own, so a slow probe never delays another rule's discovery.
 
 ### Cadence
@@ -458,7 +466,8 @@ which never ticks again.
 A clock jump is a day-time observation that moves backward, or forward by more than the level's day-time rate can
 explain in one tick. Each villager compares its own consecutive observations against the level's rate, so a frozen
 day cycle is ordinary and neither the daylight rule nor game time is read. A villager that stops ticking while the
-clock runs, as when its chunk leaves tracking and returns, sees a forward jump on its next tick. On a jump the lifecycle first stops the
+clock runs, as when its chunk leaves tracking and returns, sees a forward jump on its next tick. On a jump the lifecycle
+first stops the
 installed run with `CLOCK_JUMP_DETECTED`, before adoption and before any deadline is checked, so the run's outcome
 ends at the post-jump clock and the villager is free in the same tick. Planning follows calendar days alone: a jump
 inside the adopted day keeps its bundle and generation, a jump into the staged day promotes the staged result, and
@@ -576,8 +585,8 @@ the bind's rings from that copy, with no payload or mirrored state to keep equal
 librarian senses, so an entity in the `settlements:bindable` tag is bound only if it is also in
 `settlements:villager_enemies`.
 
-Golem repair is situational only, never planned or pooled. The pre-raid duty
-(`RepairIronGolemPreRaidSituationalRule`, `DUTY`) and peacetime repair (`RepairIronGolemPeacetimeSituationalRule`,
+Golem repair is situational only, never planned or pooled. The pre-raid duty (`RepairIronGolemPreRaidSituationalRule`,
+`DUTY`) and peacetime repair (`RepairIronGolemPeacetimeSituationalRule`,
 `OPPORTUNISTIC`) both go through `RepairIronGolemOpportunity`. It selects the closest sensed golem that needs repair
 for a villager whose profession can repair golems and who holds iron or has item requirements bypassed. Both rules
 are `WHEN_FREE` and read one failed-attempt throttle for `REPAIR_IRON_GOLEM`. Several villagers can approach the same
@@ -586,7 +595,8 @@ golem. Each rechecks the golem's health before spending iron.
 The two repair rules own the villager's whole iron-ingot demand signal. Discovery posts it when a golem needs repair
 and the villager lacks iron, and removes it on the first probe that finds iron available, whether or not a golem is
 in view. It writes only when the stored signal differs, so a probe that changes nothing leaves the attachment alone.
-The signal otherwise lasts until the store expires it. The behavior itself checks only that its target needs repair.
+The signal otherwise lasts until the villager's stock reaches the requested total or the store expires it. The behavior
+itself checks only that its target needs repair.
 
 A duty that stands still depends on the raid packages' gated movement as much as one that moves (see
 [Reactive and Baby Activities](#reactive-and-baby-activities)).
@@ -612,7 +622,8 @@ gaze or gesture step that lands a tick late is visible.
 A cue's `BehaviorChannel` set must be disjoint from the channels the villager's running work occupies
 (`ForegroundActionExecutionState.occupiedChannels`): the channels of the installed foreground run. With
 nothing running, every channel is free. This is the distinction the foreground's binary [
-`FOREGROUND_ACTION_ACTIVE`](#foreground_action_active-memory) flag deliberately does not draw, and it is the whole point of the
+`FOREGROUND_ACTION_ACTIVE`](#foreground_action_active-memory) flag deliberately does not draw, and it is the whole point
+of the
 lane: ambient social presentation runs *alongside* work that does not claim those channels.
 
 A cue claims what its script does to the body, and `SocialCueCatalogModule` is the authority on which cue claims what.
@@ -706,7 +717,8 @@ in flight and the earliest time it may be requested again.
 - **Settle delay.** Every brain refresh, load-in included, holds the villager's SIS requests for a fixed wall-clock
   delay, so a burst of refreshes, such as a librarian's profession reroll, can queue one request after the last refresh.
   The heuristic plan is adopted without delay.
-- **Answers.** Any non-stale arrival authored by SIS ends the request, and an accepted failure starts the retry wait. A request replaced by a newer generation drops both, so the replacement may go out at once.
+- **Answers.** Any non-stale arrival authored by SIS ends the request, and an accepted failure starts the retry wait. A
+  request replaced by a newer generation drops both, so the replacement may go out at once.
 
 The lifecycle queues each request for the server-tick pump in `PlanRequestService`. Assembly and sending have separate
 per-tick budgets so a burst of due requests, such as a chunk load, does not land on one tick. The pump drops requests
@@ -792,7 +804,8 @@ Example: a future festival or ceremony activity.
 2. Register its behaviors in `BaseVillager.registerBrainGoals()`; ambient ones go in `VanillaAmbientBehaviorPackages`,
    gated or ungated per the intent described above. An activity the brain does not know is never selected: the brain
    falls back to its default activity instead.
-3. Add the activity to `ForegroundActionHostBehavior.DAYTIME_ACTIVITIES_ADMITTING_PLANNED_WORK` if planned work should run during it.
+3. Add the activity to `ForegroundActionHostBehavior.DAYTIME_ACTIVITIES_ADMITTING_PLANNED_WORK` if planned work should
+   run during it.
    Omitting it stops planned work during the activity for free.
 4. Give `ActivityArbiter` a case for it: a daily-context case if it follows the time or plan phase, or a precedence row
    if it answers a condition. A reactive activity must also be one `ActivityArbiter.isReactive` accepts, so the
@@ -824,7 +837,8 @@ duty ends, `FOREGROUND_ACTION_ACTIVE` clears and shelter-seeking resumes; every 
 cannot strand a villager. The look behaviors and `RingBell` move nothing and stay ungated. Babies share these packages
 but run no foreground, so the gate never holds them back.
 
-`ForegroundActionHostBehavior` is not registered for baby villagers. Babies are set to `Schedule.VILLAGER_BABY` and given IDLE,
+`ForegroundActionHostBehavior` is not registered for baby villagers. Babies are set to `Schedule.VILLAGER_BABY` and
+given IDLE,
 PLAY, MEET, and REST packages from `VanillaBehaviorPackages`; `ActivityArbiter` serves them like adults and derives
 their daily context from that schedule. The behavior catalog contains adult profession routines and is not appropriate
 for baby villagers.

@@ -15,10 +15,11 @@ import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetOwnerLoo
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetReaction;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetVillageBoundStrollGoal;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.Pettable;
+import dev.breezes.settlements.infrastructure.minecraft.entities.pet.VillagerPet;
+import dev.breezes.settlements.infrastructure.minecraft.entities.pet.VillagerPetBonds;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.infrastructure.minecraft.mixins.CatMixin;
 import dev.breezes.settlements.infrastructure.minecraft.navigation.VanillaBasicNavigationManager;
-import dev.breezes.settlements.infrastructure.minecraft.persistence.PetOwnershipSavedData;
 import lombok.Getter;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -42,10 +43,9 @@ import javax.annotation.Nullable;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
 @Getter
-public class SettlementsCat extends Cat implements ISettlementsBrainEntity, Pettable {
+public class SettlementsCat extends Cat implements ISettlementsBrainEntity, Pettable, VillagerPet {
 
     private final IBrain settlementsBrain;
     private final INavigationManager<SettlementsCat> navigationManager;
@@ -69,12 +69,10 @@ public class SettlementsCat extends Cat implements ISettlementsBrainEntity, Pett
             // Goals only run on the server
             this.initGoals();
 
-            // The client gets the tame flag, owner and collar through synced entity data
-            if (this.getOwnerUUID() == null) {
-                this.setTame(true, true);
-                this.setOwnerUUID(UUID.randomUUID());
-                this.applyCollarColor(DyeColor.WHITE);
-            }
+            // Without a saved owner, the cat has no saved tame flag but must still look tame. These server defaults
+            // allow a saved owner and collar to take precedence and keep the client's appearance in sync.
+            this.setTame(true, true);
+            this.applyCollarColor(DyeColor.WHITE);
         }
     }
 
@@ -128,8 +126,8 @@ public class SettlementsCat extends Cat implements ISettlementsBrainEntity, Pett
         super.die(damageSource);
 
         // Vanilla sets dead only once the cancelable death event has passed
-        if (this.dead && this.level() instanceof ServerLevel serverLevel) {
-            PetOwnershipSavedData.get(serverLevel).release(this.getUUID());
+        if (this.dead) {
+            VillagerPetBonds.releaseBondOf(this);
         }
     }
 
@@ -139,17 +137,44 @@ public class SettlementsCat extends Cat implements ISettlementsBrainEntity, Pett
      */
     @Override
     public void remove(@Nonnull RemovalReason reason) {
-        if (reason.shouldDestroy() && this.level() instanceof ServerLevel serverLevel) {
-            PetOwnershipSavedData.get(serverLevel).release(this.getUUID());
+        if (reason.shouldDestroy()) {
+            VillagerPetBonds.releaseBondOf(this);
         }
 
         super.remove(reason);
+    }
+
+    /**
+     * Forgets the saved owner on the server if the cat has no recorded bond.
+     */
+    @Override
+    public void onAddedToLevel() {
+        super.onAddedToLevel();
+        VillagerPetBonds.forgetOwnerIfUnbonded(this);
     }
 
     @Override
     @Nullable
     public BaseVillager getOwner() {
         return PetOwnerLookup.findLoadedVillagerOwner(this);
+    }
+
+    /**
+     * Binds the cat and puts on the lime collar of a villager's cat.
+     */
+    @Override
+    public void bindToVillagerOwner(@Nonnull BaseVillager owner) {
+        VillagerPetBonds.bindToVillagerOwner(this, owner);
+        this.applyCollarColor(DyeColor.LIME);
+    }
+
+    /**
+     * Clears the owner UUID and puts the white collar of an unowned cat back on. The cat stays tame.
+     */
+    @Override
+    public void forgetVillagerOwner() {
+        this.setOwnerUUID(null);
+        this.applyCollarColor(DyeColor.WHITE);
     }
 
     /**

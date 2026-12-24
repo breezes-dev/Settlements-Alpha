@@ -1,6 +1,6 @@
 package dev.breezes.settlements.application.ai.behavior.runtime;
 
-import dev.breezes.settlements.application.ai.behavior.teardown.ProvidesTeardownLedger;
+import dev.breezes.settlements.application.ai.behavior.teardown.TeardownObligation;
 import dev.breezes.settlements.application.ai.behavior.workflow.staged.StagedStep;
 import dev.breezes.settlements.application.ai.behavior.workflow.state.BehaviorCadenceReports;
 import dev.breezes.settlements.application.ai.behavior.workflow.state.BehaviorContext;
@@ -22,6 +22,8 @@ import net.minecraft.world.level.Level;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public abstract class StateMachineBehavior<T extends Entity & ISettlementsBrainEntity> extends AbstractBehavior<T>
@@ -40,7 +42,7 @@ public abstract class StateMachineBehavior<T extends Entity & ISettlementsBrainE
     private final ITickable lookControlCooldown;
 
     /**
-     * Held here rather than in the context, which is discarded when the behavior stops.
+     * Pending reports survive the end of the run, when its context is discarded.
      */
     private final BehaviorCadenceReports cadenceReports = new BehaviorCadenceReports();
 
@@ -68,9 +70,6 @@ public abstract class StateMachineBehavior<T extends Entity & ISettlementsBrainE
         this.context = new BehaviorContext<>(entity, this.cadenceReports);
         this.lastDeeds = null;
         this.lastLifecycleResult = BehaviorLifecycleResult.clean();
-        if (entity instanceof ProvidesTeardownLedger p) {
-            this.context.getTeardownScope().bindLedger(p.getTeardownLedger());
-        }
         this.onBehaviorStart(world, entity, this.context);
         this.controlStep.reset();
     }
@@ -83,6 +82,7 @@ public abstract class StateMachineBehavior<T extends Entity & ISettlementsBrainE
 
         BehaviorContext<T> context = this.requireContext();
         if (!this.preTickGuard(delta, world, entity, context)) {
+            // A failed guard stops the run without counting as a failed attempt
             throw new StopBehaviorException("Behavior '%s' pre-tick guard failed".formatted(this.getClass().getSimpleName()));
         }
 
@@ -114,12 +114,10 @@ public abstract class StateMachineBehavior<T extends Entity & ISettlementsBrainE
     protected void onBehaviorStart(@Nonnull Level world,
                                    @Nonnull T entity,
                                    @Nonnull BehaviorContext<T> context) {
-        // Empty by default, optionally overrideable by concrete behaviors
     }
 
     protected void onBehaviorStop(@Nonnull Level world,
                                   @Nonnull T entity) {
-        // Empty by default, optionally overrideable by concrete behaviors
     }
 
     protected Optional<String> getCurrentStageLabel() {
@@ -130,9 +128,9 @@ public abstract class StateMachineBehavior<T extends Entity & ISettlementsBrainE
     }
 
     /**
-     * Reads a state from the live behavior context, or {@link Optional#empty()} when no run is
-     * active. Intended for terminal hooks such as {@link #onBehaviorStop} that must inspect the
-     * run's accumulated outcome before the context is torn down.
+     * The requested state of the current run, available through the stop hook. Empty when the run or state is absent.
+     *
+     * @throws IllegalArgumentException if a run is active and castTo differs from the class registered for type
      */
     protected final <S extends BehaviorState> Optional<S> getContextState(@Nonnull BehaviorStateType type,
                                                                           @Nonnull Class<S> castTo) {
@@ -156,6 +154,17 @@ public abstract class StateMachineBehavior<T extends Entity & ISettlementsBrainE
         return this.cadenceReports.takeAttemptFailed();
     }
 
+    /**
+     * A read-only view of the current run's open obligations, newest first. Empty when no run is active.
+     */
+    public final Collection<TeardownObligation> openObligations() {
+        if (this.context == null) {
+            return List.of();
+        }
+
+        return this.context.getTeardownScope().openObligations();
+    }
+
     @Override
     public Optional<BehaviorDeedLedger> getLastDeeds() {
         return Optional.ofNullable(this.lastDeeds);
@@ -174,11 +183,8 @@ public abstract class StateMachineBehavior<T extends Entity & ISettlementsBrainE
     }
 
     /**
-     * Whether the framework should automatically resolve and apply a gaze direction each tick.
-     * The resolved direction is the explicit {@code LookState} if the behavior set one, otherwise
-     * the navigation target — so most behaviors get correct look-at-target behavior for free.
-     * Override to {@code false} only when the behavior manages two-party gaze itself (e.g. a trade
-     * interaction driven by {@code EntityTracker}) and must not have any auto-look applied.
+     * Returns whether to turn toward the active target on each look update. Defaults to true. Return false for a
+     * behavior that controls its own gaze, such as a trade, so automatic turns cannot override it.
      */
     protected boolean shouldLookAtActiveTarget() {
         return true;
@@ -203,10 +209,10 @@ public abstract class StateMachineBehavior<T extends Entity & ISettlementsBrainE
     }
 
     /**
-     * Standardized handling for staged-step result bubbling.
-     * <p>
-     * A {@link StepResult.Fail} reports a failed attempt before the run stops. A clean end, an abort, and a failed
-     * pre-tick guard report nothing on their own.
+     * Records the outcome of a terminal step. Only {@link StepResult.Fail} reports a failed attempt before the run
+     * stops. A transition or an abort leaves that report unchanged.
+     *
+     * @throws StopBehaviorException if the result is a transition, a failure, or an abort
      */
     protected final void handleStepResult(@Nonnull StepResult result,
                                           @Nonnull StageKey endStage,
@@ -230,7 +236,7 @@ public abstract class StateMachineBehavior<T extends Entity & ISettlementsBrainE
             case StepResult.Fail fail -> {
                 this.requireContext().reportAttemptFailed();
                 this.lastLifecycleResult = BehaviorLifecycleResult.fail(fail.code());
-                // A Fail is an expected outcome and gets no line of its own: this message is the run's stop reason
+                // An expected failure needs only the stop reason, so a separate log entry would repeat it
                 String reason = fail.details().isEmpty()
                         ? "Behavior '%s' failed with code '%s'".formatted(behaviorName, fail.code())
                         : "Behavior '%s' failed with code '%s' and details %s".formatted(behaviorName, fail.code(), fail.details());

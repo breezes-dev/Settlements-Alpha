@@ -81,7 +81,7 @@ public class CutStoneBehavior extends VillagerStateMachineBehavior {
 
     @Nullable
     private TransformationMatrix initialMatrix;
-    private final TransformationMatrix intermediateMatrix; // always at (0, 0)
+    private final TransformationMatrix intermediateMatrix; // Both displays must meet at the center of the blade
     @Nullable
     private TransformationMatrix finalMatrix;
 
@@ -152,14 +152,14 @@ public class CutStoneBehavior extends VillagerStateMachineBehavior {
                                    @Nonnull Level world,
                                    @Nonnull BaseVillager entity,
                                    @Nonnull BehaviorContext<BaseVillager> context) {
-        return this.stoneCutter != null && this.stoneCutter.is(Blocks.STONECUTTER);
+        return this.stoneCutter != null
+                && world.getBlockState(this.stoneCutter.getLocation(false).toBlockPos()).is(Blocks.STONECUTTER);
     }
 
     @Override
     protected void onBehaviorStop(@Nonnull Level world, @Nonnull BaseVillager villager) {
         villager.getNavigationManager().stop();
-        // Display entity cleanup is handled by DiscardEntityObligation in TeardownScope.
-        // Null out fields to release stale references for the next run.
+        // Display removal stays registered after the run's references are cleared
         this.stoneCutter = null;
         this.currentRecipe = null;
         this.initialBlockDisplay = null;
@@ -179,8 +179,8 @@ public class CutStoneBehavior extends VillagerStateMachineBehavior {
 
                     Location location = this.stoneCutter.getLocation(true).add(0, 0.5, 0, false);
                     this.initialBlockDisplay.spawn(location);
-                    this.initialDisplayHandle = ctx.getTeardownScope().track(
-                            new DiscardEntityObligation(this.initialBlockDisplay.getDisplayEntity().getUUID(), location.toBlockPos()));
+                    this.initialDisplayHandle = ctx.getTeardownScope().track(ctx.getLevel(),
+                            new DiscardEntityObligation(this.initialBlockDisplay.getDisplayEntity(), location.toBlockPos()));
                     this.initialBlockDisplay.setTransformation(this.intermediateMatrix, ANIMATION_HALF_DURATION);
                     SoundRegistry.STONE_CUTTER_WORKING.playGlobally(location, SoundSource.BLOCKS);
                     return StepResult.noOp();
@@ -208,8 +208,7 @@ public class CutStoneBehavior extends VillagerStateMachineBehavior {
                         return StepResult.complete();
                     }
 
-                    // Dispose the initial display mid-run: discards the entity and drops its obligation
-                    // from the scope, so teardownAll is not left revisiting an already-handled artifact.
+                    // Early disposal prevents overlapping displays and a second cleanup attempt at the end
                     if (this.initialDisplayHandle != null) {
                         this.initialDisplayHandle.dispose(ctx.getLevel());
                         this.initialDisplayHandle = null;
@@ -217,7 +216,8 @@ public class CutStoneBehavior extends VillagerStateMachineBehavior {
 
                     Location location = this.stoneCutter.getLocation(true).add(0, 0.5, 0, false);
                     this.finalBlockDisplay.spawn(location);
-                    ctx.getTeardownScope().track(new DiscardEntityObligation(this.finalBlockDisplay.getDisplayEntity().getUUID(), location.toBlockPos()));
+                    ctx.getTeardownScope().track(ctx.getLevel(),
+                            new DiscardEntityObligation(this.finalBlockDisplay.getDisplayEntity(), location.toBlockPos()));
                     this.finalBlockDisplay.setTransformation(this.finalMatrix, ANIMATION_HALF_DURATION);
                     SoundRegistry.STONE_CUTTER_WORKING.playGlobally(location, SoundSource.BLOCKS);
                     return StepResult.noOp();

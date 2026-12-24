@@ -22,6 +22,19 @@ Several rules are worded for reference docs, so which bind them is explicit:
   applies.
 - Every other rule binds.
 
+**Gotchas** in `docs/references/gotchas/` record how Minecraft, NeoForge, and the build behave. Readers look up single
+entries rather than read them through, so some rules worded for reference docs fit them differently:
+
+- **D3b**, **D10**, and **F2** do not bind the index. It lists every entry by hand and repeats each one's rule in a
+  line, so that a reader who stops there still does the right thing. Whoever changes an entry changes its line in the
+  same edit.
+- **D3d** does not bind what an entry says about code that is not ours, because how that code works is the trap. It
+  binds for our own classes, which an entry may only name.
+- **D7** does not bind, because an entry serves someone in the middle of a task, not a contributor's first hour.
+- **D3a** binds our tunables. A value fixed by the platform is a contract, and may appear.
+- **D2**, **D9**, **D11**, and **D12** do not apply, as for contract docs.
+- Every other rule binds.
+
 **Working design docs** in `docs/working/` are the deliberate exception — they record a moment, so dates, phases,
 rounds, and superseded proposals belong in them and none of the rules below apply, except **D11**, which exists for
 them. Never cite one from durable documentation; a doc or comment that leans on one inherits its staleness the day the

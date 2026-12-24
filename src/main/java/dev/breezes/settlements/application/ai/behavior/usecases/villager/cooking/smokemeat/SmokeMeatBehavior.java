@@ -2,7 +2,7 @@ package dev.breezes.settlements.application.ai.behavior.usecases.villager.cookin
 
 import dev.breezes.settlements.application.ai.behavior.runtime.BehaviorSupport;
 import dev.breezes.settlements.application.ai.behavior.runtime.VillagerStateMachineBehavior;
-import dev.breezes.settlements.application.ai.behavior.teardown.ResetBlockStateObligation;
+import dev.breezes.settlements.application.ai.behavior.teardown.ResetFurnaceLitObligation;
 import dev.breezes.settlements.application.ai.behavior.teardown.TemporaryArtifactHandle;
 import dev.breezes.settlements.application.ai.behavior.workflow.staged.StagedStep;
 import dev.breezes.settlements.application.ai.behavior.workflow.state.BehaviorContext;
@@ -32,7 +32,6 @@ import lombok.CustomLog;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -82,13 +81,11 @@ public class SmokeMeatBehavior extends VillagerStateMachineBehavior {
                              BehaviorSupport support) {
         super(log, support, config.experienceReward());
 
-        // Create behavior preconditions
         this.jobSiteBlockExistsCondition = new JobSiteBlockExistsCondition<>(block -> block != null && block.is(Blocks.SMOKER), 1);
         this.smokeRecipeAvailableCondition = new SmokeRecipeAvailableCondition(RECIPES, support.getSupplyEvaluator());
         this.preconditions.add(this.jobSiteBlockExistsCondition);
         this.preconditions.add(this.smokeRecipeAvailableCondition);
 
-        // Initialize variables
         this.smoker = null;
         this.currentRecipe = null;
         this.litHandle = null;
@@ -133,7 +130,8 @@ public class SmokeMeatBehavior extends VillagerStateMachineBehavior {
                                    @Nonnull Level world,
                                    @Nonnull BaseVillager entity,
                                    @Nonnull BehaviorContext<BaseVillager> context) {
-        return this.smoker != null && this.smoker.is(Blocks.SMOKER);
+        return this.smoker != null
+                && world.getBlockState(this.smoker.getLocation(false).toBlockPos()).is(Blocks.SMOKER);
     }
 
     @Override
@@ -142,8 +140,7 @@ public class SmokeMeatBehavior extends VillagerStateMachineBehavior {
         villager.clearHeldItem();
         villager.setMotion(AnimationArchetype.NONE);
 
-        // Lit reset is handled by teardownAll() via the tracked obligation; clear the handle
-        // for next-run reuse (this behavior instance is reused across runs).
+        // Any pending reset stays registered, so the next run needs no reference to this handle
         this.litHandle = null;
         this.smoker = null;
         this.currentRecipe = null;
@@ -174,14 +171,9 @@ public class SmokeMeatBehavior extends VillagerStateMachineBehavior {
                     ctx.getInitiator().clearHeldItem();
                     this.setSmokerLitState(true);
 
-                    // Track a crash-recovery obligation for the lit state.  The smoking step's
-                    // onEnd will dispose this handle when it sets lit back to false.  If the
-                    // server crashes in the window between now and that disposal, the reconciler
-                    // will reset lit on the next reload.
                     BlockPos smokerPos = this.smoker.getLocation(false).toBlockPos();
-                    ResourceLocation smokerBlockId = BuiltInRegistries.BLOCK.getKey(Blocks.SMOKER);
-                    this.litHandle = ctx.getTeardownScope().track(
-                            new ResetBlockStateObligation(smokerPos, smokerBlockId, "lit", "false"));
+                    this.litHandle = ctx.getTeardownScope().track(ctx.getLevel(),
+                            new ResetFurnaceLitObligation(smokerPos, BuiltInRegistries.BLOCK.getKey(Blocks.SMOKER)));
 
                     Location location = this.smoker.getLocation(true).add(0, 0.5, 0, false);
                     location.displayParticles(ParticleTypes.SMOKE, 6, 0.3, 0.3, 0.3, 0.02);

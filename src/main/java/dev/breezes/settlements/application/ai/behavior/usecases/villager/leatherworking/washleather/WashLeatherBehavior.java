@@ -60,7 +60,7 @@ public class WashLeatherBehavior extends VillagerStateMachineBehavior {
     private static final ClockTicks REMOVE_LEATHER_DURATION = ClockTicks.seconds(1);
     private static final ClockTicks DRAIN_DURATION = ClockTicks.seconds(0.5);
 
-    // Dirty water color (murky brown) particle color
+    // Murky brown particles distinguish the dirty water from the initial splash
     private static final int DIRTY_WATER_COLOR = 0xFF6F5A3D;
 
     private static final int WASH_EFFECT_INTERVAL_TICKS = 5;
@@ -126,7 +126,7 @@ public class WashLeatherBehavior extends VillagerStateMachineBehavior {
 
         this.cauldron = this.jobSiteBlockExistsCondition.getJobSiteBlock().get();
         this.cauldronPos = this.cauldron.getLocation(false).toBlockPos();
-        // Rise slightly above the cauldron rim for VFX and display spawning
+        // Keep the splash and sound inside the basin even when the water level changes
         this.cauldronCenter = this.cauldron.getLocation(true).add(0, 0.5, 0, false);
 
         context.setState(BehaviorStateType.TARGET, TargetState.of(Targetable.fromBlock(this.cauldron)));
@@ -151,7 +151,7 @@ public class WashLeatherBehavior extends VillagerStateMachineBehavior {
         villager.clearHeldItem();
         villager.setMotion(AnimationArchetype.NONE);
 
-        // Teardown obligations (leather display removal, cauldron restoration) are handled by TeardownScope.teardownAll()
+        // Pending display removal and cauldron restoration stay registered after these references are cleared
         this.cauldron = null;
         this.cauldronPos = null;
         this.cauldronCenter = null;
@@ -168,7 +168,7 @@ public class WashLeatherBehavior extends VillagerStateMachineBehavior {
                     ctx.getInitiator().triggerMotion(AnimationArchetype.INTERACT);
 
                     this.setCauldronWaterLevel(ctx.getLevel(), 3);
-                    this.restoreHandle = ctx.getTeardownScope().track(new RestoreBlockObligation(this.cauldronPos,
+                    this.restoreHandle = ctx.getTeardownScope().track(ctx.getLevel(), new RestoreBlockObligation(this.cauldronPos,
                             BuiltInRegistries.BLOCK.getKey(Blocks.CAULDRON), BuiltInRegistries.BLOCK.getKey(Blocks.WATER_CAULDRON)));
 
                     if (this.cauldronCenter != null) {
@@ -204,8 +204,8 @@ public class WashLeatherBehavior extends VillagerStateMachineBehavior {
                             .build();
                     this.leatherDisplay.spawn(displayLocation);
 
-                    this.leatherDisplayHandle = ctx.getTeardownScope().track(
-                            new DiscardEntityObligation(this.leatherDisplay.getDisplayEntity().getUUID(), this.cauldronPos));
+                    this.leatherDisplayHandle = ctx.getTeardownScope().track(ctx.getLevel(),
+                            new DiscardEntityObligation(this.leatherDisplay.getDisplayEntity(), this.cauldronPos));
 
                     ctx.getInitiator().clearHeldItem();
 
@@ -255,7 +255,7 @@ public class WashLeatherBehavior extends VillagerStateMachineBehavior {
         TimeBasedStep<BaseVillager> removeLeather = TimeBasedStep.<BaseVillager>builder()
                 .withTickable(REMOVE_LEATHER_DURATION.asTickable())
                 .onStart(ctx -> {
-                    // Removes entity now and drops it from the ledger
+                    // The leather must leave the basin before it appears in the villager's hand
                     if (this.leatherDisplayHandle != null) {
                         this.leatherDisplayHandle.dispose(ctx.getLevel());
                         this.leatherDisplayHandle = null;
@@ -315,7 +315,10 @@ public class WashLeatherBehavior extends VillagerStateMachineBehavior {
     }
 
     /**
-     * Sets the cauldron water level directly. Level 0 converts back to an empty cauldron.
+     * Sets the water level of an empty or water-filled cauldron. A nonpositive level empties it. Does nothing if the
+     * position is unknown or the block there is another type.
+     *
+     * @throws IllegalArgumentException if the level is higher than a cauldron can hold
      */
     private void setCauldronWaterLevel(@Nonnull Level level, int waterLevel) {
         if (this.cauldronPos == null) {
@@ -339,7 +342,7 @@ public class WashLeatherBehavior extends VillagerStateMachineBehavior {
     }
 
     /**
-     * Returns the transformation matrix for the floating leather display inside the cauldron basin.
+     * The transformation of the floating leather inside the basin at the given game time in ticks.
      */
     private TransformationMatrix getAnimatedLeatherMatrix(float gameTime) {
         float spinAngleRadians = (gameTime % 100) / 100.0f * Mth.TWO_PI;

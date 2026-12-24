@@ -3,6 +3,7 @@ package dev.breezes.settlements.application.ai.behavior.usecases.villager.animal
 import dev.breezes.settlements.application.ai.behavior.runtime.BehaviorSupport;
 import dev.breezes.settlements.application.ai.behavior.runtime.VillagerStateMachineBehavior;
 import dev.breezes.settlements.application.ai.behavior.teardown.DropLeashObligation;
+import dev.breezes.settlements.application.ai.behavior.teardown.TemporaryArtifactHandle;
 import dev.breezes.settlements.application.ai.behavior.workflow.staged.StagedStep;
 import dev.breezes.settlements.application.ai.behavior.workflow.state.BehaviorContext;
 import dev.breezes.settlements.application.ai.behavior.workflow.state.registry.BehaviorStateType;
@@ -30,6 +31,7 @@ import lombok.CustomLog;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -37,6 +39,7 @@ import net.minecraft.world.phys.AABB;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -53,7 +56,14 @@ public class BreedAnimalsBehavior extends VillagerStateMachineBehavior {
         END;
     }
 
+    private record FedAnimal(Animal animal, TemporaryArtifactHandle leashHandle) {
+    }
+
     private static final double CLOSE_ENOUGH_DISTANCE = 2.0;
+    /**
+     * Short enough that walking cannot take it past vanilla's limit within one tick.
+     */
+    private static final double MAX_LEASH_LENGTH = Leashable.LEASH_TOO_FAR_DIST - 1.0;
 
     private final BreedSpecies species;
     private final NearbyBreedableAnimalPairExistsCondition<BaseVillager> nearbyBreedableAnimalPairExistsCondition;
@@ -64,7 +74,10 @@ public class BreedAnimalsBehavior extends VillagerStateMachineBehavior {
     private Animal breedTarget1;
     @Nullable
     private Animal breedTarget2;
-    private boolean shouldRewardExperience;
+    /**
+     * The animals fed in the current run. Empty between runs.
+     */
+    private final List<FedAnimal> fedAnimals;
 
     public BreedAnimalsBehavior(BreedAnimalsConfig config,
                                 BehaviorSupport support,
@@ -84,7 +97,7 @@ public class BreedAnimalsBehavior extends VillagerStateMachineBehavior {
         this.heldItem = null;
         this.breedTarget1 = null;
         this.breedTarget2 = null;
-        this.shouldRewardExperience = false;
+        this.fedAnimals = new ArrayList<>();
 
         this.initializeStateMachine(this.createControlStep(), BreedStage.END);
     }
@@ -123,7 +136,7 @@ public class BreedAnimalsBehavior extends VillagerStateMachineBehavior {
 
         this.breedTarget1 = breedablePair.get().getFirst();
         this.breedTarget2 = breedablePair.get().getSecond();
-        this.shouldRewardExperience = false;
+        this.fedAnimals.clear();
 
         Optional<ItemStack> foundFood = findFirstMatchingFood(villager);
         if (foundFood.isPresent()) {
@@ -143,6 +156,8 @@ public class BreedAnimalsBehavior extends VillagerStateMachineBehavior {
                                    @Nonnull Level world,
                                    @Nonnull BaseVillager entity,
                                    @Nonnull BehaviorContext<BaseVillager> context) {
+        this.dropStretchedLeashes(entity, context);
+
         return this.breedTarget1 != null
                 && this.breedTarget2 != null
                 && this.breedTarget1.isAlive()
@@ -156,22 +171,17 @@ public class BreedAnimalsBehavior extends VillagerStateMachineBehavior {
         villager.setMotion(AnimationArchetype.NONE);
 
         // Only claim if we actually started feeding; otherwise we'd grab unrelated nearby babies
-        if (this.breedTarget1 != null) {
+        if (!this.fedAnimals.isEmpty()) {
             this.claimNearbyBabyAnimals(villager);
         }
 
-        for (Animal target : new Animal[]{this.breedTarget1, this.breedTarget2}) {
-            if (target == null) {
-                continue;
-            }
-            // Leash drop is handled by DropLeashObligation in TeardownScope.
-            target.setAge(6000); // reset breeding cooldown
-        }
+        // The breeding cooldown also applies when the run ends early, but only to animals that got food for it
+        this.fedAnimals.forEach(fed -> fed.animal().setAge(6000));
 
         this.heldItem = null;
         this.breedTarget1 = null;
         this.breedTarget2 = null;
-        this.shouldRewardExperience = false;
+        this.fedAnimals.clear();
     }
 
     private BehaviorStep<BaseVillager> createFeedTargetStep(@Nonnull String label,
@@ -199,8 +209,7 @@ public class BreedAnimalsBehavior extends VillagerStateMachineBehavior {
 
                     target.setInLove(null);
 
-                    // Pre-load the next stage's target into context so StayCloseStep
-                    // navigates to the correct animal on its very first tick
+                    // Set the next target before the next stage so its first tick navigates to the right animal
                     if (nextTargetSupplier != null) {
                         Animal nextTarget = nextTargetSupplier.get();
                         if (nextTarget != null) {
@@ -245,7 +254,7 @@ public class BreedAnimalsBehavior extends VillagerStateMachineBehavior {
                     return StepResult.noOp();
                 })
                 .onEnd(ctx -> {
-                    if (this.shouldRewardExperience) {
+                    if (!this.fedAnimals.isEmpty()) {
                         this.rewardExperience(ctx.getInitiator().getMinecraftEntity());
                     }
                     return StepResult.complete();
@@ -261,6 +270,11 @@ public class BreedAnimalsBehavior extends VillagerStateMachineBehavior {
             return StepResult.complete();
         }
 
+        // Someone may have leashed the animal since it was picked, and leashing it again would destroy their lead
+        if (target.mayBeLeashed()) {
+            return StepResult.complete();
+        }
+
         log.trace("Feeding {} animal: '{}'", label, target);
 
         if (!villager.getSettlementsInventory().consumeOrBypassed(this.heldItem.getItem(), 1)) {
@@ -268,17 +282,17 @@ public class BreedAnimalsBehavior extends VillagerStateMachineBehavior {
         }
 
         target.setLeashedTo(villager, true);
-        context.getTeardownScope().track(new DropLeashObligation(target.getUUID(), villager.getUUID(), target.blockPosition()));
+        TemporaryArtifactHandle leashHandle = context.getTeardownScope().track(context.getLevel(),
+                new DropLeashObligation(target.getUUID(), villager.getUUID(), target.blockPosition()));
 
         Location targetLocation = Location.fromEntity(target, false);
         ParticleRegistry.breedHearts(targetLocation);
         ParticleRegistry.breedItemConsume(targetLocation, this.heldItem);
         SoundRegistry.FEED_ANIMAL.playGlobally(targetLocation, SoundSource.NEUTRAL);
 
-        this.shouldRewardExperience = true;
+        this.fedAnimals.add(new FedAnimal(target, leashHandle));
 
-        // Record the species noun each time an animal is successfully fed; the second feed
-        // (which triggers breeding) overwrites with the same value — idempotent and correct.
+        // Both animals are the same species, so the second feed can safely replace the first deed
         String speciesNoun = resolveSpeciesNoun(this.species);
         BehaviorOutcome outcome = BehaviorOutcome.forDeed(WorldEventType.ANIMAL_BRED, null);
         outcome.recordDeedDetail(speciesNoun);
@@ -288,13 +302,24 @@ public class BreedAnimalsBehavior extends VillagerStateMachineBehavior {
         return StepResult.noOp();
     }
 
+    /**
+     * Drops each leash that is about to snap. The run goes on without it.
+     */
+    private void dropStretchedLeashes(@Nonnull BaseVillager villager, @Nonnull BehaviorContext<BaseVillager> context) {
+        for (FedAnimal fed : this.fedAnimals) {
+            // A leash that snaps drops a lead item, which the villager never used up
+            if (fed.animal().distanceTo(villager) > MAX_LEASH_LENGTH) {
+                fed.leashHandle().dispose(context.getLevel());
+            }
+        }
+    }
+
     private Optional<ItemStack> findFirstMatchingFood(@Nonnull BaseVillager villager) {
         return villager.getSettlementsInventory().findFirst(stack -> stack.is(this.species.getFoodTag()));
     }
 
     /**
-     * Maps the species entity type to a human-readable plural noun for the phrasebook clause
-     * "bred <species>", falling back to the registry path as a safe default.
+     * The plural noun for the breeding deed, or the entity type's translation key if no noun is defined.
      */
     private static String resolveSpeciesNoun(@Nonnull BreedSpecies species) {
         if (species.getType() == EntityType.COW) {
@@ -315,7 +340,7 @@ public class BreedAnimalsBehavior extends VillagerStateMachineBehavior {
                 && ((Animal) targetEntity).isBaby();
         List<Entity> nearbyEntities = villager.level().getEntities(villager, scanBoundary, isBabyOfRightType);
         for (Entity nearbyEntity : nearbyEntities) {
-            // addTag returns false for a baby that already carries the tag, so only new claims are logged
+            // A baby may already be tagged from an earlier scan, so only new claims belong in the log
             if (nearbyEntity.addTag(EntityTag.VILLAGE_OWNED_ANIMAL.getTag())) {
                 log.debug("Claimed baby animal '{}' as village-owned", nearbyEntity);
             }

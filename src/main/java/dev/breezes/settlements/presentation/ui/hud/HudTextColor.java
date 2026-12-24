@@ -5,7 +5,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * Fades the color of HUD text without crossing the font renderer's alpha floor (platform standard P12).
+ * Fades the color of HUD text without crossing the font renderer's alpha floor (gotcha P12).
  */
 @ClientSide
 @NoArgsConstructor(access = AccessLevel.PRIVATE)

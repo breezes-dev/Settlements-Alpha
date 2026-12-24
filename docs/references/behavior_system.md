@@ -143,6 +143,35 @@ ends it. Navigation steps need bounded completion and either target reselection 
 displacement or
 an activity change stops the current instance; a stopped instance is neither resumed nor retried.
 
+### Cleaning up after a run
+
+Some behaviors change the world only while they run: they fill a cauldron, light a smoker, leash an animal, or spawn a
+prop. Each such change is a [TeardownObligation][teardown-obligation], tracked in the run's
+[TeardownScope][teardown-scope] in the same tick as the change. When the run stops, for whatever reason, the scope
+undoes every change still open.
+
+**A run is never saved, so its cleanup cannot depend on the run ending.** A villager that unloads forgets its work, and
+neither an unload nor a quit stops a run ([P39][p39]). One rule covers this: *a change is never saved, or its cleanup
+record is saved in the same piece of data as the change*. A list kept on the villager cannot replace those records,
+because the villager reaches the disk at a different time from what it changed ([P37][p37]). After a crash, the change
+could be there without its entry.
+
+| What the run changes | What a save holds |
+|---|---|
+| A prop it spawned | Nothing, because the prop's entity type is never saved ([P41][p41]) |
+| A block | The block, and a record on the block's own chunk, through [BlockTeardownObligation][block-obligation] |
+| A leash | The leash, and the villager's id on the leashed animal, through [DropLeashObligation][leash-obligation] |
+
+[UnfinishedTeardownServerEvents][unfinished-teardown] does the cleanup that no run is left to do. It undoes saved
+records when their chunk or animal loads, and it undoes a villager's open changes when the villager leaves the level
+mid-run. Both are needed, because a chunk can return without a load event ([P40][p40]).
+
+**Cleanup undoes only what is still the villager's.** A player may have replaced the block or taken the leash meanwhile,
+so an obligation checks before it acts and leaves anything else alone. Where vanilla or a player may be using the same
+block, put back what is true now, not what was there before: a furnace goes back to whether it is really burning
+([P45][p45]). When a change should outlast the run, such as a bed handed to a newborn, cancel its obligation in the tick
+it changes hands.
+
 ## Vanilla brain integration that remains
 
 [BaseVillager][base-villager] owns brain registration and the AI-step integration. Adult ambient packages live in
@@ -152,8 +181,7 @@ execution ownership differ from vanilla's wiring. Package membership belongs in 
 
 Goal replacement must wait until the server graph is available. Vanilla constructs an initial brain before that graph
 can be resolved; the server-side join hook covers freshly spawned villagers as well as loaded ones. Preserve this
-lifecycle boundary when changing brain initialization; see `BaseVillager.onAddedToLevel` and
-[P1](../standards/platform.md#p1--entity-constructors-run-on-both-logical-sides).
+lifecycle boundary when changing brain initialization; see `BaseVillager.onAddedToLevel` and [P1][p1].
 
 **Bed ownership spans claim arbitration and validation.** A losing claimant must not release the reservation backing the
 winner, and an occupied bed must not be treated as unclaimed. [BedCompetitorScan][bed-competitor] and
@@ -163,9 +191,9 @@ admit another claimant.
 
 **A bed's occupied mark can outlive its sleeper.** Vanilla saves changed blocks far more often than entities, so a world
 that stops without a clean save can reload with beds marked occupied and their villagers awake. Nothing in vanilla
-clears such a mark, and no villager lies down in a marked bed, so the home validator frees it. Entities load after
-their chunk's blocks, so code that judges a mark to be wrong must first check that the bed's chunk has its entities.
-Otherwise it frees beds whose sleepers have yet to load.
+clears such a mark, and no villager lies down in a marked bed, so the home validator frees it. Code that judges a mark
+to be wrong must first check that the bed's chunk has its entities ([P38][p38]). Otherwise it frees beds whose sleepers
+have yet to load.
 
 **Nothing may send a sleeping villager walking.** Vanilla's walk home releases the bed once the villager's can't-reach
 timer expires, even while the villager sleeps in it. Lying down clears the timer, but a walk target set after that can
@@ -253,9 +281,7 @@ notice it has no name, and the decision goes with the bond, so a new owner decid
 saved state because that state is replaced whenever the pet saves. No decision is made for a kind of pet that has no
 names, so a pack that adds some later still gets its chance.
 
-For persistent non-memory entity state, follow
-[P17](../standards/platform.md#p17--an-entitys-attachments-are-written-before-addadditionalsavedata) instead of creating
-a second authoritative copy.
+For persistent non-memory entity state, follow [P17][p17] instead of creating a second authoritative copy.
 
 **Spatial-memory identifiers cross the SIS boundary.** [SensedSiteReader][sensed-site-reader] exposes the types in
 `MemoryTypeRegistry.spatialSiteTypes` to planning and snapshots. [SnapshotAssembler][snapshot-assembler] derives wire
@@ -310,6 +336,9 @@ For a catalog behavior:
    [IBehavior][behavior-contract] owns the lifecycle contract; [HarvestPumpkinBehavior][pumpkin-behavior] is a
    representative
    implementation. Follow [Bound navigation work](#the-foreground_action_active-latch) when constructing its steps.
+   Track everything it changes in the world for the length of the run, as
+   [Cleaning up after a run](#cleaning-up-after-a-run) describes. A prop needs an entity type that is never saved, and a
+   new kind of change needs an obligation of its own.
 3. Add its identity in [BehaviorKey][behavior-key].
 4. Add its entry in [BehaviorCatalogModule][catalog-module], including planning and display metadata. Use the
    [planning guidance](#stage-3--planning) when choosing category and intensity.
@@ -321,8 +350,23 @@ For a catalog behavior:
    [BehaviorPoolResolver][pool-resolver]. For reactive-only work, wire its situational rule instead.
 7. Compile to validate dependency wiring, then exercise the activation path in-game. For scheduled work, confirm both
    plan inclusion and successful execution; for reactive work, trigger its stimulus. Check a missing work site or input,
-   interruption, and unreachable targets so wiring success does not hide a behavior that cannot make progress.
+   interruption, and unreachable targets so wiring success does not hide a behavior that cannot make progress. If the
+   behavior tracks a change, also quit mid-run and reopen the world, and walk just out of range and back, and check that
+   nothing is left behind.
 
+[p1]: gotchas/sides_and_data.md#p1--entity-constructors-run-on-both-logical-sides
+[p17]: gotchas/world_and_saving.md#p17--an-entitys-attachments-are-written-before-addadditionalsavedata
+[p37]: gotchas/world_and_saving.md#p37--a-chunks-blocks-and-its-entities-are-saved-separately
+[p38]: gotchas/world_and_saving.md#p38--a-chunks-blocks-load-before-its-entities
+[p39]: gotchas/world_and_saving.md#p39--an-unload-a-quit-and-a-change-of-dimension-never-call-entityremove
+[p40]: gotchas/world_and_saving.md#p40--a-chunk-can-come-back-into-range-without-a-second-chunkeventload
+[p41]: gotchas/world_and_saving.md#p41--nosave-removes-an-entity-with-its-chunk-and-overriding-shouldbesaved-does-not
+[p45]: gotchas/gameplay.md#p45--a-furnace-updates-its-lit-look-only-when-its-fire-starts-or-stops
+[teardown-obligation]: ../../src/main/java/dev/breezes/settlements/application/ai/behavior/teardown/TeardownObligation.java
+[teardown-scope]: ../../src/main/java/dev/breezes/settlements/application/ai/behavior/teardown/TeardownScope.java
+[block-obligation]: ../../src/main/java/dev/breezes/settlements/application/ai/behavior/teardown/BlockTeardownObligation.java
+[leash-obligation]: ../../src/main/java/dev/breezes/settlements/application/ai/behavior/teardown/DropLeashObligation.java
+[unfinished-teardown]: ../../src/main/java/dev/breezes/settlements/bootstrap/event/UnfinishedTeardownServerEvents.java
 [catalog-module]: ../../src/main/java/dev/breezes/settlements/di/modules/server/BehaviorCatalogModule.java
 [catalog-entry]: ../../src/main/java/dev/breezes/settlements/di/catalog/BehaviorCatalogEntry.java
 [catalog-contract]: ../../src/main/java/dev/breezes/settlements/domain/ai/catalog/IBehaviorCatalog.java
@@ -373,7 +417,7 @@ For a catalog behavior:
 [pet-ownership]: ../../src/main/java/dev/breezes/settlements/infrastructure/minecraft/persistence/PetOwnershipSavedData.java
 [villager-pet]: ../../src/main/java/dev/breezes/settlements/infrastructure/minecraft/entities/pet/VillagerPet.java
 [sensed-site-reader]: ../../src/main/java/dev/breezes/settlements/application/ai/memory/SensedSiteReader.java
-[snapshot-assembler]: ../../src/main/java/dev/breezes/settlements/application/ai/inference/monologue/SnapshotAssembler.java
+[snapshot-assembler]: ../../src/main/java/dev/breezes/settlements/application/ai/inference/grounding/SnapshotAssembler.java
 [snapshot-ui]: ../../src/main/java/dev/breezes/settlements/application/ui/book/day/VillagerDaySnapshotBuilder.java
 [snapshot-publisher]: ../../src/main/java/dev/breezes/settlements/application/ui/book/day/VillagerDaySnapshotPublisher.java
 [pumpkin-config]: ../../src/main/java/dev/breezes/settlements/application/ai/behavior/usecases/villager/farming/HarvestPumpkinConfig.java

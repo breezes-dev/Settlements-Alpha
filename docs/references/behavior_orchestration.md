@@ -47,7 +47,6 @@ the background layer.
    [`behavior_system.md`](behavior_system.md#sensors-the-read-side)).
 4. `tickSocialCue()` — `SocialCueArbiter`; see [Ambient Social Cue Lane](#ambient-social-cue-lane).
 5. `tickPerception()` — `PerceptionPipeline`, throttled, and skipped entirely while the MONOLOGUE capability is off.
-6. `tickReconciler()` — discharges crash-orphaned teardown obligations.
 
 Name synchronization is independent of the AI pass, so disabled AI does not prevent name assignment after an empty
 datapack pool recovers.
@@ -120,9 +119,10 @@ admit planned work, and it admits a situational run only when the run's tier and
 [Tiers and precedence](#tiers-and-precedence)). A separate hurt-or-hostile check would be a second opinion on danger
 that disagrees with the threat assessment, for example about damage the assessment deliberately ignores.
 
-`Brain.stopAll` reaches the host's `stop()` on removal (`BaseVillager.remove`) and on a brain refresh
-(`BaseVillager.refreshBrain`), so the installed run is retired with cleanup before the brain is rebuilt. A chunk unload
-or dimension change removes the entity without `remove`, and so without that cleanup.
+`Brain.stopAll` reaches the host's `stop()` at death (`BaseVillager.die`), on removal (`BaseVillager.remove`), and on a
+brain refresh (`BaseVillager.refreshBrain`), so the installed run is retired with cleanup before the brain is rebuilt. A
+chunk unload or dimension change removes the entity without `remove`, so the run never stops. What it left in the world
+is undone without it; see [Cleaning up after a run](behavior_system.md#cleaning-up-after-a-run).
 
 `ForegroundActionHostBehavior` is retrieved from an **unscoped** `Provider<ForegroundActionHostBehavior>` inside
 `BaseVillager.registerBrainGoals()`. Unscoped is load-bearing: a vanilla `Behavior` holds per-entity status, so every

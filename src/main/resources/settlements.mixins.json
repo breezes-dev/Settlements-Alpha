@@ -14,6 +14,7 @@
     "LevelMixin",
     "EntityMixin",
     "AbstractArrowInvoker",
+    "AbstractFurnaceBlockEntityInvoker",
     "RaidMixin"
   ],
   "client": [

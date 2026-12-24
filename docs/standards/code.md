@@ -1,7 +1,7 @@
 # Code Standard
 
 Conventions for Java here. Assumes `docs/standards/foundations.md`. Comments and Javadoc are governed by
-`docs/standards/documentation.md`; Minecraft and build traps by `docs/standards/platform.md`.
+`docs/standards/documentation.md`. Minecraft and build traps are in `docs/references/gotchas/README.md`.
 
 ---
 

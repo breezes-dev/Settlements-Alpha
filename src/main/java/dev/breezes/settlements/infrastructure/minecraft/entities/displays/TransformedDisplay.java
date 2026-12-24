@@ -32,6 +32,12 @@ public abstract class TransformedDisplay {
         this.spawned = false;
     }
 
+    /**
+     * Spawns the display entity at the location and returns it. The entity is never saved with the world, so it is gone
+     * for good once its chunk unloads.
+     *
+     * @throws IllegalStateException if this display is already spawned, or the location has no level
+     */
     public Display spawn(@Nonnull Location location) {
         if (this.spawned) {
             throw new IllegalStateException("Tried to spawn a display entity that has already been spawned!");

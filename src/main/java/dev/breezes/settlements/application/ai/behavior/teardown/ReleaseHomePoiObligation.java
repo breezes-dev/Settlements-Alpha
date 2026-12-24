@@ -8,11 +8,8 @@ import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import javax.annotation.Nonnull;
 
 /**
- * Releases a previously claimed HOME POI ticket when the behavior ends without handing it to a child.
- * <p>
- * Non-durable, which is safe only while the bed is claimed and then handed off or released within one tick, so no
- * save can fall between them. Ticket counts are saved with the world, so a claimed ticket saved before its handoff or
- * release would stay held, remembered by nobody, until its bed is broken.
+ * Releases a bed reservation that was never handed to a child. The claim must be transferred or released in the same
+ * tick because a save could otherwise leave the ticket held until the bed is broken, with no record to release it.
  */
 public record ReleaseHomePoiObligation(BlockPos bedPos) implements TeardownObligation {
 
@@ -26,7 +23,7 @@ public record ReleaseHomePoiObligation(BlockPos bedPos) implements TeardownOblig
         if (!level.isLoaded(this.bedPos)) {
             return false;
         }
-        // Only worth discharging if the POI is still a HOME; if it was removed, ticket already gone.
+        // Removing the home point of interest also removes its ticket
         return level.getPoiManager().exists(this.bedPos, holder -> holder.is(PoiTypes.HOME));
     }
 
@@ -34,11 +31,6 @@ public record ReleaseHomePoiObligation(BlockPos bedPos) implements TeardownOblig
     public void discharge(@Nonnull ServerLevel level) {
         level.getPoiManager().release(this.bedPos);
         DebugPackets.sendPoiTicketCountPacket(level, this.bedPos);
-    }
-
-    @Override
-    public boolean durable() {
-        return false;
     }
 
     @Override

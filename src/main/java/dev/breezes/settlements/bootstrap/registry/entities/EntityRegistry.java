@@ -11,8 +11,10 @@ import dev.breezes.settlements.infrastructure.minecraft.entities.slimes.Alchemic
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 import dev.breezes.settlements.infrastructure.minecraft.entities.wolves.SettlementsWolf;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -89,6 +91,35 @@ public class EntityRegistry {
                     .clientTrackingRange(8)
                     .updateInterval(20)
                     .build("ballista_bolt"));
+
+    // The unsaved types match their vanilla counterparts, except that a quit or a crash cannot leave one in the world
+
+    public static final Supplier<EntityType<Display.BlockDisplay>> UNSAVED_BLOCK_DISPLAY = REGISTRY.register("unsaved_block_display",
+            () -> EntityType.Builder.of(Display.BlockDisplay::new, MobCategory.MISC)
+                    .sized(0.0F, 0.0F)
+                    .clientTrackingRange(10)
+                    .updateInterval(1)
+                    .noSave()
+                    .noSummon()
+                    .build("unsaved_block_display"));
+
+    public static final Supplier<EntityType<Display.ItemDisplay>> UNSAVED_ITEM_DISPLAY = REGISTRY.register("unsaved_item_display",
+            () -> EntityType.Builder.of(Display.ItemDisplay::new, MobCategory.MISC)
+                    .sized(0.0F, 0.0F)
+                    .clientTrackingRange(10)
+                    .updateInterval(1)
+                    .noSave()
+                    .noSummon()
+                    .build("unsaved_item_display"));
+
+    public static final Supplier<EntityType<ArmorStand>> UNSAVED_ARMOR_STAND = REGISTRY.register("unsaved_armor_stand",
+            () -> EntityType.Builder.<ArmorStand>of(ArmorStand::new, MobCategory.MISC)
+                    .sized(0.5F, 1.975F)
+                    .eyeHeight(1.7775F)
+                    .clientTrackingRange(10)
+                    .noSave()
+                    .noSummon()
+                    .build("unsaved_armor_stand"));
 
     public static void register(IEventBus eventBus) {
         REGISTRY.register(eventBus);

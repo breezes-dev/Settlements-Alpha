@@ -115,9 +115,8 @@ class UmbrellaAnimatorTest {
 
     @Test
     void update_isIdempotent_whenTheSameTickIsObservedTwice() {
-        // Arrange: a supplementary render pass re-enters every render callback for one frame (platform
-        // standard P8), so a second update for the same tick must not progress the state machine any further than a
-        // single one would.
+        // Arrange: a supplementary render pass re-enters every render callback for one frame (gotcha P8), so a second
+        // update for the same tick must not progress the state machine any further than a single one would.
         UmbrellaAnimator animator = new UmbrellaAnimator(NO_GATE_DELAY_TICKS);
         long tick = 7L;
         float partialTicks = 0.4F;

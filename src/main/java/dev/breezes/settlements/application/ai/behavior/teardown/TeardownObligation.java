@@ -6,51 +6,49 @@ import net.minecraft.server.level.ServerLevel;
 import javax.annotation.Nonnull;
 
 /**
- * A single reversible artifact created by a behavior that must be released when the
- * behavior ends on any path: normal stop, interrupt, death, or crash recovery.
+ * An immutable description of one temporary change a behavior must undo, even if its run ends early.
  * <p>
- * Implementations are records (immutable value objects) so they can be
- * serialized directly to the per-villager crash-recovery ledger.
- * <p>
- * Not sealed: the codec dispatches explicitly over known types via
- * pattern-matching switch; keeping this open allows plain-Java test fakes
- * without polluting the permits clause with test-only classes.
+ * A change that a save can contain needs a record in the same piece of world data, so that no save holds the change
+ * without the record.
  */
 public interface TeardownObligation {
 
+    // Sealing this interface would exclude test implementations
+
     /**
-     * Block position that anchors this obligation for chunk-loading checks.
-     * Reconciliation defers (does not count a failed attempt) when the chunk
-     * at this position is unloaded, preventing premature abandonment caused
-     * by the target simply being off-screen.
+     * The position for the chunk load check. It stays fixed even if the target moves.
      */
     BlockPos targetPos();
 
     /**
-     * Is the target still present, in a loaded chunk, AND still ours to act on?
-     * <p>
-     * A {@code false} result means "nothing to do" — target gone, replaced, or
-     * re-owned by a player — and is never treated as an error.  Both
-     * {@link TeardownScope#teardownAll} and Dim 3 reconciliation guard every
-     * discharge with this check, so the world changing between creation and
-     * teardown is always safe.
+     * Returns whether the behavior still owns the change and can undo it now. Returns false while the target is not
+     * loaded, even if it still exists.
      */
     boolean stillValid(@Nonnull ServerLevel level);
 
     /**
-     * Release the artifact.  Pre-guarded by {@link #stillValid}; must still be
-     * defensive and idempotent in case the world changes on the same tick.
+     * Undoes the change. Call only after {@link #stillValid} returns true for the same level. Implementations must be
+     * idempotent and tolerate changes to the target between the check and cleanup.
      */
     void discharge(@Nonnull ServerLevel level);
 
     /**
-     * Whether this obligation is persisted to the per-villager Dim 3 ledger for
-     * crash recovery.  All world-artifact obligations are durable.
+     * Records the obligation alongside the change so both survive the same save. Does nothing by default, which is safe
+     * only when no save can contain the change.
+     *
+     * @param level the level where the change was made this tick
      */
-    boolean durable();
+    default void writeRecord(@Nonnull ServerLevel level) {
+    }
 
     /**
-     * Human-readable description for logging and introspection.
+     * Erases the obligation's own record. Leaves unloaded data alone so cleanup can be retried on load.
+     */
+    default void eraseRecord(@Nonnull ServerLevel level) {
+    }
+
+    /**
+     * A human-readable description of the cleanup action and its target.
      */
     String describe();
 

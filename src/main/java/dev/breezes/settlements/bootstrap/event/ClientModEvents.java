@@ -36,7 +36,9 @@ import dev.breezes.settlements.shared.util.ResourceLocationUtil;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.entity.ArmorStandRenderer;
 import net.minecraft.client.renderer.entity.ChickenRenderer;
+import net.minecraft.client.renderer.entity.DisplayRenderer;
 import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.client.renderer.entity.ThrownItemRenderer;
 import net.minecraft.client.renderer.item.ItemProperties;
@@ -80,6 +82,13 @@ public class ClientModEvents {
         EntityRenderers.register(EntityRegistry.VILLAGER_FISHING_HOOK.get(), VillagerFishingHookRenderer::new);
         EntityRenderers.register(EntityRegistry.SETTLEMENTS_EGG.get(), ThrownItemRenderer::new);
         EntityRenderers.register(EntityRegistry.BALLISTA_BOLT.get(), BallistaBoltRenderer::new);
+        EntityRenderers.register(EntityRegistry.UNSAVED_ARMOR_STAND.get(), ArmorStandRenderer::new);
+
+        // Vanilla keeps the display renderers' constructors protected, so only a subclass can call them
+        EntityRenderers.register(EntityRegistry.UNSAVED_BLOCK_DISPLAY.get(), context -> new DisplayRenderer.BlockDisplayRenderer(context) {
+        });
+        EntityRenderers.register(EntityRegistry.UNSAVED_ITEM_DISPLAY.get(), context -> new DisplayRenderer.ItemDisplayRenderer(context) {
+        });
     }
 
     private static void registerItemProperties(FMLClientSetupEvent event) {

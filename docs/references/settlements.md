@@ -406,6 +406,6 @@ from the persistence and observation responsibilities described here.
 [minecraft-integration]: generation/minecraft_integration.md
 [character-entry]: generation/overview.md#orchestration
 [history-phase]: generation/pipeline.md#44-history-event-phase
-[p18]: ../standards/platform.md#p18--payload-negotiation-compares-a-version-string-never-the-codecs
+[p18]: gotchas/sides_and_data.md#p18--payload-negotiation-compares-a-version-string-never-the-codecs
 [hud-suppression]: player_surfaces.md#when-no-hud-region-draws
 [datapack-extensions]: generation/datapack_extensions.md

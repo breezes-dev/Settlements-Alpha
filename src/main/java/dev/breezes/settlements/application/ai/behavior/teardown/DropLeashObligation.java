@@ -1,22 +1,22 @@
 package dev.breezes.settlements.application.ai.behavior.teardown;
 
+import dev.breezes.settlements.bootstrap.registry.attachments.AttachmentRegistry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Animal;
 
 import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 import java.util.UUID;
 
 /**
- * Obligation to drop a leash that a villager attached to an animal during a behavior.
+ * Drops a leash attached by a villager. The original holder must still match so a leash tied to a fence or taken
+ * over by a player survives cleanup.
  * <p>
- * {@code animalPos} is the animal's position at leash-time, used by Dim 3
- * reconciliation to distinguish "animal gone" from "chunk not loaded yet".
- * <p>
- * The {@code holderId} guard in {@link #stillValid} prevents a crash-recovered
- * obligation from dropping a leash that a player re-attached to a fence post
- * between the crash and the villager's next reload.
+ * The holder is recorded on the animal, which is saved together with its leash.
+ *
+ * @param animalPos the animal's position when leashed, even if the animal has since moved
  */
 public record DropLeashObligation(UUID animalId,
                                   UUID holderId,
@@ -29,12 +29,8 @@ public record DropLeashObligation(UUID animalId,
 
     @Override
     public boolean stillValid(@Nonnull ServerLevel level) {
-        if (!level.isLoaded(this.animalPos)) {
-            return false;
-        }
-
-        Entity entity = level.getEntity(this.animalId);
-        if (!(entity instanceof Animal animal)) {
+        Animal animal = this.findLoadedAnimal(level);
+        if (animal == null) {
             return false;
         }
 
@@ -44,8 +40,8 @@ public record DropLeashObligation(UUID animalId,
 
     @Override
     public void discharge(@Nonnull ServerLevel level) {
-        Entity entity = level.getEntity(this.animalId);
-        if (!(entity instanceof Animal animal)) {
+        Animal animal = this.findLoadedAnimal(level);
+        if (animal == null) {
             return;
         }
 
@@ -53,13 +49,41 @@ public record DropLeashObligation(UUID animalId,
     }
 
     @Override
-    public boolean durable() {
-        return true;
+    public void writeRecord(@Nonnull ServerLevel level) {
+        Animal animal = this.findLoadedAnimal(level);
+        if (animal == null) {
+            return;
+        }
+
+        animal.setData(AttachmentRegistry.LEASH_TEARDOWN_RECORD, this.holderId);
+    }
+
+    @Override
+    public void eraseRecord(@Nonnull ServerLevel level) {
+        Animal animal = this.findLoadedAnimal(level);
+        if (animal == null) {
+            return;
+        }
+
+        // Another villager may have leashed the animal since, and its record must stay
+        UUID recordedHolderId = animal.getExistingDataOrNull(AttachmentRegistry.LEASH_TEARDOWN_RECORD);
+        if (this.holderId.equals(recordedHolderId)) {
+            animal.removeData(AttachmentRegistry.LEASH_TEARDOWN_RECORD);
+        }
     }
 
     @Override
     public String describe() {
         return "drop leash on animal " + this.animalId + " held by " + this.holderId + " at " + this.animalPos.toShortString();
+    }
+
+    @Nullable
+    private Animal findLoadedAnimal(ServerLevel level) {
+        if (!(level.getEntity(this.animalId) instanceof Animal animal)) {
+            return null;
+        }
+
+        return animal;
     }
 
 }

@@ -85,7 +85,7 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
         this.membershipService = membershipService;
 
         this.preconditions.add(this.canInitiateCourtship());
-        // A receiver that goes to rest stops answering, and the presenter would otherwise follow it to its bed
+        // A resting partner stops answering, so continuing the approach would lead the initiator to the bed
         this.continueConditions.add(ICondition.named("ReceiverStillUpBeforeCourtship", this::isReceiverStillAvailable));
         this.initializeStateMachine(this.createControlStep(), Stage.CLOSED);
     }
@@ -121,7 +121,8 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
     }
 
     /**
-     * Returns false only when the courtship has not begun yet and its receiver is resting.
+     * Returns whether the approach may continue. Only a resting receiver during the invitation, acceptance, or
+     * approach blocks it. A missing session or receiver passes this check.
      */
     private boolean isReceiverStillAvailable(@Nonnull BaseVillager presenter) {
         CourtshipSession session = this.currentSession(presenter).orElse(null);
@@ -133,14 +134,14 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
             case INVITE_SENT, ACCEPTED, APPROACH -> resolveParticipant(presenter.level(), session.getReceiverId())
                     .filter(BaseVillager::isResting)
                     .isEmpty();
-            // A courtship in progress checks both villagers itself
+            // The dance checks both villagers itself on every tick
             case COURTSHIP, BIRTH, COMPLETED, ABORTED -> true;
         };
     }
 
     /**
-     * Extracts the partner selection stream so the precondition and scanAndInvite both use
-     * the same filtering logic without duplicating the filter chain.
+     * The first eligible partner's UUID, or empty if none qualifies. The same eligibility rules apply when checking
+     * for a partner and when choosing one to invite.
      */
     private Optional<UUID> selectCandidate(@Nonnull BaseVillager villager) {
         if (this.sessionRegistry.getActiveSession(villager.getUUID()).isPresent()) {
@@ -155,12 +156,12 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
                 .orElse(List.of());
 
         return candidates.stream()
-                // Strict < 0 matches CourtshipRole.of so only the lower-UUID side initiates.
+                // Only the villager with the lower UUID can initiate, so the pair cannot send competing invitations
                 .filter(candidateId -> villager.getUUID().compareTo(candidateId) < 0)
                 .filter(candidateId -> this.sessionRegistry.getActiveSession(candidateId).isEmpty())
                 .filter(candidateId -> !this.sessionRegistry.hasInviteFor(candidateId))
                 .filter(candidateId -> {
-                    // Re-check canBreed on the live entity since the sensor snapshot may be stale.
+                    // The sensor snapshot may be stale, so check the live entity before inviting
                     if (!(villager.level() instanceof ServerLevel serverLevel)) {
                         return false;
                     }
@@ -209,7 +210,7 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
             return StepResult.complete();
         }
 
-        // Duration will be overwritten by the timeline when courtship begins; use a placeholder.
+        // The duration is provisional until the dance is chosen at the start of courtship
         int placeholderDuration = 300;
         CourtshipSession session = this.sessionRegistry.sendInvite(self, partner, placeholderDuration, self.level().getGameTime());
         this.activeSessionId = session.getSessionId();
@@ -226,7 +227,7 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
 
         CourtshipPhase phase = session.getPhase();
         if (phase != CourtshipPhase.ACCEPTED) {
-            // Locally enforce invite timeout so we don't wait forever for a receiver that never accepted.
+            // Without a timeout, an unanswered invitation could keep the initiator waiting forever
             long now = self.level().getGameTime();
             long inviteTimeoutTicks = ClockTicks.seconds(CourtshipSessionRegistry.INVITE_TIMEOUT_SECONDS).getTicks();
             if ((now - session.getPhaseEnteredGameTime()) > inviteTimeoutTicks) {
@@ -256,7 +257,7 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
             return StepResult.complete();
         }
 
-        // Select choreography and store it so the receiver can mirror the same routine.
+        // Store the selected choreography so both villagers can use the same routine
         int choreographyId = this.choreographyLibrary.selectRandom(self.getRandom());
         session.setChoreographyId(choreographyId);
 
@@ -291,8 +292,7 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
         ChoreographyTimeline timeline = this.choreographyLibrary.get(session.getChoreographyId());
         long elapsed = self.level().getGameTime() - session.getCourtshipStartGameTime();
 
-        // Derive which beat we are in: start tick of beat i = i * ticksPerBeat, so beat = elapsed / ticksPerBeat.
-        // Use beatStartTick to find the boundary: largest i where beatStartTick(i, 0) <= elapsed.
+        // The current beat is the last one that has started, even if several boundaries passed between ticks
         int targetBeat = 0;
         for (int i = timeline.beatCount() - 1; i >= 0; i--) {
             if (timeline.beatStartTick(i, 0) <= elapsed) {
@@ -334,7 +334,7 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
             return doAbort(self, session, CourtshipCloseReason.ABORTED_PARTNER_GONE);
         }
 
-        // Roll conception before touching bed reservations
+        // Roll before reserving beds so a failed conception cannot hold one
         boolean conceived = self.getRandom().nextFloat() < config.conceptionChancePercent() / 100.0F;
         if (!conceived) {
             return resolveChildlessDate(context, session, self, partner);
@@ -342,44 +342,43 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
 
         BlockPos primaryBed = this.bedReservationService.tryClaimVacantHome(serverLevel, self).orElse(null);
         if (primaryBed == null) {
-            // Install cooldown even if there's no free bed
+            // A lack of beds must not let the pair try again immediately
             applyBreedCooldown(self, partner);
             return doAbort(self, session, CourtshipCloseReason.ABORTED_NO_BED);
         }
 
-        // Track for teardown; canceled below if a child successfully claims this bed.
-        TemporaryArtifactHandle primaryHandle = context.getTeardownScope().track(new ReleaseHomePoiObligation(primaryBed));
+        // The reservation must be released if the child never takes ownership
+        TemporaryArtifactHandle primaryHandle = context.getTeardownScope().track(serverLevel, new ReleaseHomePoiObligation(primaryBed));
 
-        // Twins: independent roll + second bed claim. The second take() skips the already-claimed bed
-        // (ticket exhausted) and finds a distinct one, if any.
+        // Twins need a separate roll and a different bed because the first bed has no tickets left
         @Nullable BlockPos secondaryBed = null;
         @Nullable TemporaryArtifactHandle secondaryHandle = null;
         if (self.getRandom().nextFloat() < config.twinsChancePercent() / 100.0F) {
             secondaryBed = this.bedReservationService.tryClaimVacantHome(serverLevel, self).orElse(null);
             if (secondaryBed != null) {
-                secondaryHandle = context.getTeardownScope().track(new ReleaseHomePoiObligation(secondaryBed));
+                secondaryHandle = context.getTeardownScope().track(serverLevel, new ReleaseHomePoiObligation(secondaryBed));
             }
         }
 
         BaseVillager primaryChild = spawnChild(serverLevel, self, partner, primaryBed);
         if (primaryChild == null) {
-            // Leave handles tracked so teardown releases the reserved beds.
+            // Both beds must remain eligible for release if the first birth fails
             return doAbort(self, session, CourtshipCloseReason.ABORTED_SPAWN_FAILED);
         }
 
-        // Child owns the primary bed now — cancel teardown so the release obligation is dropped.
+        // Once the child owns the bed, releasing its ticket would make the bed available to another villager
         this.bedReservationService.assignHome(primaryChild, serverLevel, primaryBed);
-        primaryHandle.cancel();
+        primaryHandle.cancel(serverLevel);
         this.membershipService.inheritAtBirth(primaryChild, self, partner);
 
         if (secondaryBed != null) {
             BaseVillager secondaryChild = spawnChild(serverLevel, self, partner, secondaryBed);
             if (secondaryChild != null) {
                 this.bedReservationService.assignHome(secondaryChild, serverLevel, secondaryBed);
-                secondaryHandle.cancel();
+                secondaryHandle.cancel(serverLevel);
                 this.membershipService.inheritAtBirth(secondaryChild, self, partner);
             }
-            // If secondary spawn failed, secondaryHandle stays tracked and teardown releases the unused bed.
+            // A failed secondary spawn leaves the reservation tracked for teardown
         }
 
         applyBreedCooldown(self, partner);
@@ -396,16 +395,14 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
     }
 
     /**
-     * Childless-date resolution: the conception roll failed, but the courtship dance itself still
-     * succeeded, so it closes as a completed session rather than an abort.
-     * <p>
-     * Both parents still go on breed cooldown — without this, a pair would immediately re-court
-     * every cycle and the conception-chance knob would have no effect on breeding frequency.
+     * Completes the date and applies a breeding cooldown to both villagers. A failed conception still counts as a
+     * successful courtship.
      */
     private StepResult resolveChildlessDate(@Nonnull BehaviorContext<BaseVillager> context,
                                             @Nonnull CourtshipSession session,
                                             @Nonnull BaseVillager self,
                                             @Nonnull BaseVillager partner) {
+        // Immediate retries every cycle would defeat the limit on births set by the conception chance
         applyBreedCooldown(self, partner);
 
         session.markResolved();
@@ -426,7 +423,7 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
     }
 
     /**
-     * Returns the child once it is in the level, or null when it could not be created or the level refused it.
+     * Spawns a child at the parent's position. Returns null if creation fails or the level refuses the child.
      */
     @Nullable
     private BaseVillager spawnChild(@Nonnull ServerLevel level,
@@ -440,7 +437,7 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
         child.moveTo(parent.getX(), parent.getY(), parent.getZ(), 0.0F, 0.0F);
         child.setAge(-24000);
 
-        // addFreshEntityWithPassengers would hide a refused join, and a newborn has no passengers to add
+        // A newborn has no passengers, and adding it with passengers would hide a refused spawn
         if (!level.addFreshEntity(child)) {
             return null;
         }
@@ -453,10 +450,8 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
         this.courtshipPresenter.presentAbort(session, self, reason);
         this.sessionRegistry.closeSession(session.getSessionId(), reason);
 
-        // The timeout failure is private: the initiator waited in silence and no one responded.
-        // No bystander could witness this, so it is written directly into self-memory rather than
-        // broadcast on the bus. The villager still deserves to remember the unanswered attempt.
         if (reason == CourtshipCloseReason.TIMEOUT) {
+            // Only the initiator can remember the silent wait because no bystander saw a response
             this.selfMemoryRecorder.recordPrivateFailure(self, session.getReceiverId(), "no one answered");
         }
 

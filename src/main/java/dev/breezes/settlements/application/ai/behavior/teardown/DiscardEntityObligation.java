@@ -5,18 +5,15 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 
 import javax.annotation.Nonnull;
-import java.util.UUID;
 
 /**
- * Obligation to discard a spawned display entity (or any world entity) by UUID.
- * <p>
- * Canonical use-case: the temporary {@code TransformedBlockDisplay} entities
- * spawned by {@code CutStoneBehavior} during the cutting animation.
- * <p>
- * {@code spawnPos} is the block position where the entity was spawned, used by
- * reconciliation to distinguish "entity gone" from "chunk not loaded yet".
+ * Discards a temporary entity. Only unsaved entity types are safe because a saved entity could survive a reload with no
+ * record of the pending cleanup.
+ *
+ * @param entity   the entity itself, because a level finds no entity by id while its chunk's entities are still hidden
+ * @param spawnPos the entity's position at spawn, even if the entity has since moved
  */
-public record DiscardEntityObligation(UUID entityId,
+public record DiscardEntityObligation(Entity entity,
                                       BlockPos spawnPos) implements TeardownObligation {
 
     @Override
@@ -26,32 +23,21 @@ public record DiscardEntityObligation(UUID entityId,
 
     @Override
     public boolean stillValid(@Nonnull ServerLevel level) {
-        if (!level.isLoaded(this.spawnPos)) {
-            return false;
-        }
-
-        Entity entity = level.getEntity(this.entityId);
-        return entity != null && !entity.isRemoved();
+        return !this.entity.isRemoved();
     }
 
     @Override
     public void discharge(@Nonnull ServerLevel level) {
-        Entity entity = level.getEntity(this.entityId);
-        if (entity == null || entity.isRemoved()) {
+        if (this.entity.isRemoved()) {
             return;
         }
 
-        entity.discard();
-    }
-
-    @Override
-    public boolean durable() {
-        return true;
+        this.entity.discard();
     }
 
     @Override
     public String describe() {
-        return "discard entity " + this.entityId + " at " + this.spawnPos.toShortString();
+        return "discard entity " + this.entity.getUUID() + " at " + this.spawnPos.toShortString();
     }
 
 }

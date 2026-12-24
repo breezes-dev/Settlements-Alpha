@@ -2,6 +2,7 @@ package dev.breezes.settlements.application.ai.execution;
 
 import dev.breezes.settlements.application.ai.behavior.runtime.StateMachineBehavior;
 import dev.breezes.settlements.application.ai.behavior.runtime.VillagerStateMachineBehavior;
+import dev.breezes.settlements.application.ai.behavior.teardown.TeardownObligation;
 import dev.breezes.settlements.domain.ai.behavior.contracts.IBehavior;
 import dev.breezes.settlements.domain.ai.behavior.model.BehaviorStatus;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorCategory;
@@ -12,11 +13,11 @@ import dev.breezes.settlements.domain.ai.catalog.BehaviorPlanningMetadata;
 import dev.breezes.settlements.infrastructure.minecraft.entities.villager.BaseVillager;
 
 import javax.annotation.Nonnull;
+import java.util.Collection;
 import java.util.Set;
 
 /**
- * A catalog behavior instance run as a foreground action by the villager it was created for. It bounds neither the
- * run's length nor the exceptions the behavior throws.
+ * A foreground action for one villager's catalog behavior. It imposes no time limit and lets exceptions propagate.
  */
 final class CatalogBehaviorAction implements ForegroundAction {
 
@@ -110,6 +111,15 @@ final class CatalogBehaviorAction implements ForegroundAction {
     public boolean takeFailedAttemptReport() {
         return this.behavior instanceof StateMachineBehavior<?> stateMachine
                 && stateMachine.takeFailedAttemptReport();
+    }
+
+    @Override
+    public Collection<TeardownObligation> openObligations() {
+        if (this.behavior instanceof StateMachineBehavior<?> stateMachine) {
+            return stateMachine.openObligations();
+        }
+
+        return ForegroundAction.super.openObligations();
     }
 
     @Override

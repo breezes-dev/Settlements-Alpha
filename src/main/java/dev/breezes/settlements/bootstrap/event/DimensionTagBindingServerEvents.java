@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
 
 /**
  * Binds the data packs' dimension tags to the dimensions the server runs, before any level loads, so that a dimension
- * tag reads the same on every start (platform standard P19).
+ * tag reads the same on every start (gotcha P19).
  */
 @EventBusSubscriber
 @CustomLog(topic = "resource_loading")

@@ -1,6 +1,7 @@
 package dev.breezes.settlements.application.ai.execution;
 
 import dev.breezes.settlements.application.ai.agenda.AgendaExecutionState;
+import dev.breezes.settlements.application.ai.behavior.teardown.TeardownObligation;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorChannel;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorDisplayMetadata;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorKey;
@@ -16,6 +17,8 @@ import org.apache.commons.lang3.Validate;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -96,6 +99,18 @@ public final class ForegroundActionExecutionState {
     public double hungerDrainModifier() {
         InstalledForegroundRun run = this.installedRun;
         return run == null ? 1.0 : run.getAction().hungerDrainModifier();
+    }
+
+    /**
+     * The installed run's open obligations. Empty when no run is installed.
+     */
+    public Collection<TeardownObligation> openObligations() {
+        InstalledForegroundRun run = this.installedRun;
+        if (run == null) {
+            return List.of();
+        }
+
+        return run.getAction().openObligations();
     }
 
     /**

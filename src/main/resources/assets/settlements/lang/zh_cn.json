@@ -348,6 +348,9 @@
   "entity.settlements.ballista_bolt": "弩箭",
   "entity.settlements.settlements_egg": "鸡蛋",
   "entity.settlements.villager_fishing_hook": "村民鱼钩",
+  "entity.settlements.unsaved_armor_stand": "盔甲架",
+  "entity.settlements.unsaved_block_display": "方块展示实体",
+  "entity.settlements.unsaved_item_display": "物品展示实体",
 
   "entity.settlements.base_villager": "村民",
   "entity.settlements.base_villager.armorer": "盔甲匠",

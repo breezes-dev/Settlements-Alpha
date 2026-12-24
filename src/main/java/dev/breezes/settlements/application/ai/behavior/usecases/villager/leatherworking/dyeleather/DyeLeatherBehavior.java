@@ -18,6 +18,7 @@ import dev.breezes.settlements.application.ai.behavior.workflow.steps.StepResult
 import dev.breezes.settlements.application.ai.behavior.workflow.steps.TimeBasedStep;
 import dev.breezes.settlements.application.ai.behavior.workflow.steps.concrete.NavigateToTargetStep;
 import dev.breezes.settlements.application.ai.behavior.workflow.steps.concrete.StayCloseStep;
+import dev.breezes.settlements.bootstrap.registry.entities.EntityRegistry;
 import dev.breezes.settlements.domain.ai.conditions.JobSiteBlockExistsCondition;
 import dev.breezes.settlements.domain.ai.navigation.NavigationType;
 import dev.breezes.settlements.domain.ai.worldevent.WorldEventType;
@@ -62,7 +63,9 @@ public class DyeLeatherBehavior extends VillagerStateMachineBehavior {
     // The villager works from the open block beside the stand, so the action must trigger from one block out
     private static final double CLOSE_ENOUGH_DISTANCE = 2.0;
 
-    // Horizontal radius centered on the cauldron to search for a free stand spot
+    /**
+     * Horizontal search radius in blocks from the cauldron along each axis.
+     */
     private static final int STAND_SEARCH_RADIUS = 4;
 
     private static final ClockTicks PLACE_STAND_DURATION = ClockTicks.seconds(1);
@@ -144,7 +147,7 @@ public class DyeLeatherBehavior extends VillagerStateMachineBehavior {
         this.standLocation = Location.of(standPlacement.standPos(), world).center(true);
         this.chosenColor = RandomUtil.choice(DyeColor.values());
 
-        // Walk to the open block in front of the stand rather than the cauldron
+        // The villager needs room to work in front of the stand, which can be several blocks from the cauldron
         Location approachCenter = Location.of(standPlacement.approachPos(), world).center(true);
         context.setState(BehaviorStateType.TARGET, TargetState.of(Targetable.fromLocation(approachCenter)));
     }
@@ -168,7 +171,7 @@ public class DyeLeatherBehavior extends VillagerStateMachineBehavior {
         villager.clearHeldItem();
         villager.setMotion(AnimationArchetype.NONE);
 
-        // The armor stand is cleaned up by TeardownScope.teardownAll() via the tracked DiscardEntityObligation
+        // Clearing these references leaves any pending stand removal registered
         this.cauldron = null;
         this.cauldronPos = null;
         this.standLocation = null;
@@ -191,31 +194,32 @@ public class DyeLeatherBehavior extends VillagerStateMachineBehavior {
                     }
 
                     BaseVillager villager = ctx.getInitiator();
-                    // Face the stand toward the villager, snapped to 45° increments
+                    // Match vanilla's 45-degree increments so the stand faces the villager like a hand-placed stand
                     double dx = villager.getX() - this.standLocation.getX();
                     double dz = villager.getZ() - this.standLocation.getZ();
                     float faceYaw = (float) (Mth.atan2(dz, dx) * (180.0 / Math.PI)) - 90.0F;
                     float snappedYaw = Mth.floor((Mth.wrapDegrees(faceYaw) + 22.5F) / 45.0F) * 45.0F;
                     this.standLocation.setYaw(snappedYaw);
 
-                    ArmorStand stand = new ArmorStand(ctx.getLevel(), this.standLocation.getX(), this.standLocation.getY(), this.standLocation.getZ());
+                    ArmorStand stand = new ArmorStand(EntityRegistry.UNSAVED_ARMOR_STAND.get(), ctx.getLevel());
 
-                    // Set armor stand as non-interactable
+                    // This temporary stand must stay in place and keep players from taking the displayed armor
                     stand.setNoGravity(true);
                     stand.setInvulnerable(true);
                     //noinspection DataFlowIssue
                     ((ArmorStandMixin) stand).invokeSetMarker(true);
 
-                    // Placement sound matches vanilla ArmorStandItem behavior
+                    // The placement sound should match a stand placed by hand
                     this.standLocation.playSound(SoundEvents.ARMOR_STAND_PLACE, 0.75f, 0.8f, SoundSource.BLOCKS);
 
                     this.standLocation.spawnEntity(stand);
                     this.armorStand = stand;
-                    this.standHandle = ctx.getTeardownScope().track(new DiscardEntityObligation(stand.getUUID(), this.standLocation.toBlockPos()));
+                    this.standHandle = ctx.getTeardownScope().track(ctx.getLevel(),
+                            new DiscardEntityObligation(stand, this.standLocation.toBlockPos()));
 
                     ctx.getInitiator().clearHeldItem();
 
-                    // Lock gaze onto the stand the villager actually works on (chest height)
+                    // Chest height keeps the villager looking at the armor instead of the approach block
                     ctx.setState(BehaviorStateType.LOOK_TARGET, LookState.ofLocation(this.standLocation.add(0, 1.2, 0, true)));
                     return StepResult.noOp();
                 })
@@ -302,7 +306,7 @@ public class DyeLeatherBehavior extends VillagerStateMachineBehavior {
     }
 
     /**
-     * Returns a beat that has the villager hold the raw leather piece and place it undyed onto the stand.
+     * Creates a step in which the villager holds an undyed piece of leather armor and puts it on the stand.
      */
     private TimeBasedStep<BaseVillager> equipBeat(EquipmentSlot slot, Item leatherItem) {
         return TimeBasedStep.<BaseVillager>builder()
@@ -318,8 +322,6 @@ public class DyeLeatherBehavior extends VillagerStateMachineBehavior {
                     }
                     ctx.getInitiator().clearHeldItem();
                     if (this.standLocation != null) {
-                        // ARMOR_EQUIP_LEATHER matches the action of slotting a leather piece onto the stand;
-                        // .value() unwraps the Holder<SoundEvent> to the plain SoundEvent required by playSound.
                         this.standLocation.playSound(SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.5f, 1.0f, SoundSource.PLAYERS);
                     }
                     return StepResult.noOp();
@@ -328,7 +330,7 @@ public class DyeLeatherBehavior extends VillagerStateMachineBehavior {
     }
 
     /**
-     * Returns a beat that has the villager hold the dye and tint a single equipped piece that color.
+     * Creates a step in which the villager holds the dye and tints one piece of armor on the stand.
      */
     private TimeBasedStep<BaseVillager> dyeBeat(EquipmentSlot slot, Item leatherItem) {
         return TimeBasedStep.<BaseVillager>builder()
@@ -345,7 +347,7 @@ public class DyeLeatherBehavior extends VillagerStateMachineBehavior {
                     if (this.armorStand == null || this.chosenColor == null) {
                         return StepResult.noOp();
                     }
-                    // getTextureDiffuseColor() is opaque ARGB; mask the alpha for the tint (vanilla stores RGB only), keep it for the particle.
+                    // Tint stores RGB only, while the particle needs the opaque ARGB color
                     int armorRgb = this.chosenColor.getTextureDiffuseColor() & 0x00FFFFFF;
                     this.applyDyeToSlot(slot, leatherItem, armorRgb);
                     if (this.standLocation != null) {
@@ -360,13 +362,12 @@ public class DyeLeatherBehavior extends VillagerStateMachineBehavior {
     }
 
     /**
-     * Returns a beat that has the villager mime picking a dyed piece off the stand and clearing the slot.
+     * Creates a step in which the villager appears to pick up a dyed piece of armor and clears its slot.
      */
     private TimeBasedStep<BaseVillager> unequipBeat(EquipmentSlot slot, Item leatherItem) {
         return TimeBasedStep.<BaseVillager>builder()
                 .withTickable(UNEQUIP_PIECE_DURATION.asTickable())
                 .onStart(ctx -> {
-                    // Show the dyed piece being "retrieved" in hand
                     if (this.chosenColor != null) {
                         int armorRgb = this.chosenColor.getTextureDiffuseColor() & 0x00FFFFFF;
                         ItemStack dyedStack = new ItemStack(leatherItem);
@@ -404,10 +405,8 @@ public class DyeLeatherBehavior extends VillagerStateMachineBehavior {
     }
 
     /**
-     * Scans a horizontal area centered on the cauldron for a free spot to place the armor stand,
-     * paired with an adjacent open block for the villager to stand in. Both the stand spot and its
-     * approach must be open standing columns so the stand has headroom and the villager works in front
-     * of it. Returns a random qualifying placement, or empty if the cauldron is boxed in.
+     * A random placement at the cauldron's height with room for the stand and a villager beside it. Empty if the
+     * cauldron position is unknown or no placement has enough headroom for both.
      */
     private Optional<StandPlacement> resolveStandPlacement(@Nonnull Level world) {
         if (this.cauldronPos == null) {
@@ -430,8 +429,7 @@ public class DyeLeatherBehavior extends VillagerStateMachineBehavior {
     }
 
     /**
-     * Returns the first horizontally adjacent open standing column the villager can occupy to work on a
-     * stand placed at {@code standPos}.
+     * The first open column horizontally adjacent to the stand, or empty if none qualifies.
      */
     private Optional<BlockPos> findApproach(@Nonnull Level world, @Nonnull BlockPos standPos) {
         for (Direction direction : Direction.Plane.HORIZONTAL) {
@@ -444,8 +442,8 @@ public class DyeLeatherBehavior extends VillagerStateMachineBehavior {
     }
 
     /**
-     * A column is open for a ~2-block-tall occupant (the stand or the villager) when it has two stacked
-     * air blocks resting on solid ground. The cauldron's own position fails the air check and is excluded.
+     * Returns whether the position and the block above it are air and the block below is not. This gives the stand or
+     * villager two blocks of headroom and excludes the cauldron itself.
      */
     private static boolean isOpenStandingColumn(@Nonnull Level world, @Nonnull BlockPos pos) {
         return world.getBlockState(pos).isAir()
@@ -454,8 +452,7 @@ public class DyeLeatherBehavior extends VillagerStateMachineBehavior {
     }
 
     /**
-     * A resolved stand placement: where the armor stand is spawned and the adjacent open block the
-     * villager stands in to work on it.
+     * A placement with room for the villager to work beside the armor stand.
      */
     private record StandPlacement(BlockPos standPos, BlockPos approachPos) {
     }

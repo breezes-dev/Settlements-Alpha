@@ -54,6 +54,7 @@ import dev.breezes.settlements.bootstrap.event.SettlementFoundingTicketServerEve
 import dev.breezes.settlements.bootstrap.event.SettlementHealthServerEvents;
 import dev.breezes.settlements.bootstrap.event.TradeSessionReaperServerEvents;
 import dev.breezes.settlements.bootstrap.event.UiSyncServerEvents;
+import dev.breezes.settlements.bootstrap.event.UnfinishedTeardownServerEvents;
 import dev.breezes.settlements.bootstrap.event.VillageAnimalSpawnerServerEvents;
 import dev.breezes.settlements.bootstrap.event.VillageDayTypeSyncServerEvents;
 import dev.breezes.settlements.bootstrap.event.VillagerConversionServerEvents;
@@ -155,6 +156,8 @@ public interface ServerComponent {
     WorldEventBusReaperServerEvents worldEventBusReaperServerEvents();
 
     ResourceIndexRefresherServerEvents resourceIndexRefresherServerEvents();
+
+    UnfinishedTeardownServerEvents unfinishedTeardownServerEvents();
 
     SettlementFoundingTicketServerEvents settlementFoundingTicketServerEvents();
 

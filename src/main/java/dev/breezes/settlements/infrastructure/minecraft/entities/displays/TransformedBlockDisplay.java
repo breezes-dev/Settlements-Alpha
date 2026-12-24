@@ -1,5 +1,6 @@
 package dev.breezes.settlements.infrastructure.minecraft.entities.displays;
 
+import dev.breezes.settlements.bootstrap.registry.entities.EntityRegistry;
 import dev.breezes.settlements.domain.world.location.Location;
 import dev.breezes.settlements.infrastructure.minecraft.entities.displays.models.TransformationMatrix;
 import dev.breezes.settlements.infrastructure.minecraft.mixins.BlockDisplayMixin;
@@ -7,7 +8,6 @@ import dev.breezes.settlements.infrastructure.minecraft.mixins.DisplayEntityMixi
 import lombok.Builder;
 import lombok.Getter;
 import net.minecraft.world.entity.Display;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -32,7 +32,7 @@ public class TransformedBlockDisplay extends TransformedDisplay {
             throw new IllegalStateException("Cannot spawn block display when location has no level!");
         }
 
-        Display.BlockDisplay blockDisplay = new Display.BlockDisplay(EntityType.BLOCK_DISPLAY, level.get());
+        Display.BlockDisplay blockDisplay = new Display.BlockDisplay(EntityRegistry.UNSAVED_BLOCK_DISPLAY.get(), level.get());
         ((BlockDisplayMixin) blockDisplay).invokeSetBlockState(this.blockState);
         // noinspection DataFlowIssue -- since BlockDisplay extends Display this will be fine
         ((DisplayEntityMixin) blockDisplay).invokeSetTransformation(this.transformationMatrix.getMinecraftTransformation());

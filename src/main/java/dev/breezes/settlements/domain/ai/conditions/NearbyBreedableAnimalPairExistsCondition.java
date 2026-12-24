@@ -33,8 +33,9 @@ public class NearbyBreedableAnimalPairExistsCondition<T extends BaseVillager> im
 
     @Override
     public boolean test(@Nullable T source) {
+        // A pair from an earlier check may no longer qualify
+        this.breedablePair = null;
         if (source == null) {
-            this.breedablePair = null;
             return false;
         }
 
@@ -50,6 +51,11 @@ public class NearbyBreedableAnimalPairExistsCondition<T extends BaseVillager> im
 
             // Both partners must be adults that are not already in love
             if (animal.getAge() != 0 || !animal.canFallInLove()) {
+                continue;
+            }
+
+            // Breeding leashes the animal, which would destroy a lead that a player already has on it
+            if (animal.mayBeLeashed()) {
                 continue;
             }
 

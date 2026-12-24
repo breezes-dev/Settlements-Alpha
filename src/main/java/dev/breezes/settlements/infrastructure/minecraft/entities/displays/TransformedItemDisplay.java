@@ -1,5 +1,6 @@
 package dev.breezes.settlements.infrastructure.minecraft.entities.displays;
 
+import dev.breezes.settlements.bootstrap.registry.entities.EntityRegistry;
 import dev.breezes.settlements.domain.world.location.Location;
 import dev.breezes.settlements.infrastructure.minecraft.entities.displays.models.TransformationMatrix;
 import dev.breezes.settlements.infrastructure.minecraft.mixins.DisplayEntityMixin;
@@ -7,7 +8,6 @@ import dev.breezes.settlements.infrastructure.minecraft.mixins.ItemDisplayMixin;
 import lombok.Builder;
 import lombok.Getter;
 import net.minecraft.world.entity.Display;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
@@ -32,7 +32,7 @@ public class TransformedItemDisplay extends TransformedDisplay {
             throw new IllegalStateException("Cannot spawn item display when location has no level!");
         }
 
-        Display.ItemDisplay itemDisplay = new Display.ItemDisplay(EntityType.ITEM_DISPLAY, level.get());
+        Display.ItemDisplay itemDisplay = new Display.ItemDisplay(EntityRegistry.UNSAVED_ITEM_DISPLAY.get(), level.get());
         // noinspection DataFlowIssue
         ((ItemDisplayMixin) itemDisplay).invokeSetItemStack(this.itemStack);
         // noinspection DataFlowIssue -- since ItemDisplay extends Display this will be fine

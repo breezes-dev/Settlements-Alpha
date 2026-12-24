@@ -3,10 +3,6 @@ package dev.breezes.settlements.infrastructure.minecraft.entities.villager;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import com.mojang.datafixers.util.Pair;
-import dev.breezes.settlements.application.ai.behavior.teardown.ITeardownLedger;
-import dev.breezes.settlements.application.ai.behavior.teardown.LedgerEntry;
-import dev.breezes.settlements.application.ai.behavior.teardown.ProvidesTeardownLedger;
-import dev.breezes.settlements.application.ai.behavior.teardown.TeardownObligation;
 import dev.breezes.settlements.application.ai.brain.IVillagerBrain;
 import dev.breezes.settlements.application.ai.brain.VanillaAmbientBehaviorPackages;
 import dev.breezes.settlements.application.ai.brain.VanillaBehaviorPackages;
@@ -65,7 +61,6 @@ import dev.breezes.settlements.infrastructure.rendering.animation.VillagerAnimat
 import dev.breezes.settlements.infrastructure.rendering.bubbles.BubbleManager;
 import dev.breezes.settlements.shared.annotations.functional.ClientSide;
 import dev.breezes.settlements.shared.annotations.functional.ServerSide;
-import dev.breezes.settlements.shared.logging.LogCategory;
 import dev.breezes.settlements.shared.util.SyncedDataWrapper;
 import lombok.AccessLevel;
 import lombok.CustomLog;
@@ -119,7 +114,7 @@ import java.util.Set;
 // TODO: make this class abstract
 @CustomLog
 @Getter
-public class BaseVillager extends Villager implements ISettlementsVillager, IVillagerHunger, ProvidesTeardownLedger {
+public class BaseVillager extends Villager implements ISettlementsVillager, IVillagerHunger {
 
     // Height of a full-size adult villager's crossed arms above its feet, in blocks
     private static final float HAND_HEIGHT = 1.19F;
@@ -129,14 +124,12 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
     private static final int STARTING_BREAD_STACKS = 2;
     private static final int STARTING_BREAD_PER_STACK = 64;
     private static final int MAX_DEATH_DROP_STACKS = 10;
-    private static final int MAX_DISCHARGE_ATTEMPTS = 10;
     private static final float BREED_HUNGER_THRESHOLD = 0.7F;
     private static final int BREED_FOOD_REQUIREMENT = 32;
     // Chance a bred child is born a nitwit, echoing the profession variety of vanilla natural-spawn villages
     private static final float NITWIT_BREED_CHANCE = 0.03F;
     private static final ItemMatch FOODS_MATCH = new ItemMatch.TagRef(Tags.Items.FOODS);
 
-    private static final ClockTicks RECONCILER_COOLDOWN_TICKS = ClockTicks.seconds(5);
     // Keep perception updates within the event retention window so batching does not lose unseen events
     private static final ClockTicks PERCEPTION_COOLDOWN_TICKS = ClockTicks.seconds(1);
     // Occasional name sync for catching direct name data modifications
@@ -205,7 +198,6 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
     @Getter(AccessLevel.NONE)
     private final CarriedPropConditions carriedPropConditions;
 
-    private final ITickable reconcilerCooldown;
     private final ITickable perceptionCooldown;
     private final ITickable nameSyncCooldown;
     private final ITickable settlementReportCooldown;
@@ -233,7 +225,6 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
         this.restockReaction = new RestockReaction();
         this.carriedPropConditions = new CarriedPropConditions();
 
-        this.reconcilerCooldown = Tickable.staggered(RECONCILER_COOLDOWN_TICKS);
         this.perceptionCooldown = Tickable.staggered(PERCEPTION_COOLDOWN_TICKS);
         this.nameSyncCooldown = Tickable.staggered(NAME_SYNC_COOLDOWN_TICKS);
         this.settlementReportCooldown = Tickable.staggered(SettlementFoundingTally.REPORT_INTERVAL);
@@ -737,7 +728,6 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
             this.tickPerception(server);
         }
 
-        this.tickReconciler();
         this.tickSettlementReport(server);
         this.tickCheckIn(server);
 
@@ -783,62 +773,6 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
     }
 
     /**
-     * Retries orphaned teardown obligations on a throttled cadence, deferring unloaded targets without counting failures.
-     */
-    private void tickReconciler() {
-        if (!this.reconcilerCooldown.tickCheckAndReset(1)) {
-            return;
-        }
-
-        ITeardownLedger ledger = this.getTeardownLedger();
-        List<LedgerEntry> orphans = ledger.pendingOrphans();
-        if (orphans.isEmpty()) {
-            return;
-        }
-
-        ServerLevel level = (ServerLevel) this.level();
-
-        // Snapshot to a new list: resolveOrphan() modifies the underlying collection,
-        // so we cannot iterate the live view and remove concurrently.
-        for (LedgerEntry entry : new ArrayList<>(orphans)) {
-            TeardownObligation obligation = entry.getObligation();
-
-            if (!level.isLoaded(obligation.targetPos())) {
-                // Waiting for a chunk must not exhaust the cleanup retry limit.
-                continue;
-            }
-
-            if (ledger.hasLiveObligationAt(obligation.targetPos())) {
-                // A live behavior run re-acquired this resource; it owns cleanup now.
-                continue;
-            }
-
-            if (!obligation.stillValid(level)) {
-                ledger.resolveOrphan(obligation);
-                continue;
-            }
-
-            try {
-                obligation.discharge(level);
-            } catch (Exception e) {
-                log.as(LogCategory.BEHAVIOR).warn("Failed to discharge crash-orphan obligation '{}'", obligation.describe(), e);
-            }
-
-            if (!obligation.stillValid(level)) {
-                ledger.resolveOrphan(obligation);
-            } else {
-                entry.incrementFailedAttempts();
-                if (entry.getFailedAttempts() >= MAX_DISCHARGE_ATTEMPTS) {
-                    log.as(LogCategory.BEHAVIOR).error(
-                            "Abandoning crash-orphan obligation '{}' after {} failed attempts; manual cleanup may be required",
-                            obligation.describe(), MAX_DISCHARGE_ATTEMPTS);
-                    ledger.resolveOrphan(obligation);
-                }
-            }
-        }
-    }
-
-    /**
      * Retries absent name assignment and publishes custom-name changes that bypass {@link #setCustomName}.
      */
     private void tickNameSync() {
@@ -875,8 +809,8 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
     }
 
     /**
-     * Forgets released POI positions even if the death event is canceled. Frees this villager's pets only if the
-     * villager dies.
+     * Forgets released POI positions even if the death event is canceled. Stops this villager's behaviors and frees its
+     * pets only if the villager dies.
      */
     @Override
     public void die(@Nonnull DamageSource cause) {
@@ -888,10 +822,15 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
         }
 
         // Vanilla POI reservation tickets don't record their holder, so a remembered position whose ticket is
-        // released can free another villager's: removal stops a job-site walk still running from before death,
-        // which releases its target again. A survivor of a canceled death must not go on claiming positions
-        // nobody holds for it either.
+        // released can free another villager's: stopping a job-site walk still running from before death releases
+        // its target again. A survivor of a canceled death must not go on claiming positions nobody holds for it
+        // either.
         Villager.POI_MEMORIES.keySet().forEach(this.getBrain()::eraseMemory);
+
+        // The body stays for a second, and an animal on a dead villager's leash would drop a lead item in that time
+        if (this.dead && this.level() instanceof ServerLevel serverLevel) {
+            this.getBrain().stopAll(serverLevel, this);
+        }
     }
 
     @Override
@@ -1123,11 +1062,6 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
         if (this.hasSettlementsInventory()) {
             this.getSettlementsInventory().setEquipped(EquipmentSlot.OFF_HAND, ItemStack.EMPTY);
         }
-    }
-
-    @Override
-    public ITeardownLedger getTeardownLedger() {
-        return this.getData(AttachmentRegistry.VILLAGER_TEARDOWN_LEDGER);
     }
 
     @Override

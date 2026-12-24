@@ -1,9 +1,12 @@
 package dev.breezes.settlements.application.ai.execution;
 
+import dev.breezes.settlements.application.ai.behavior.teardown.TeardownObligation;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorCategory;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorChannel;
 import dev.breezes.settlements.domain.ai.catalog.BehaviorDisplayMetadata;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -88,6 +91,13 @@ public interface ForegroundAction {
      */
     default boolean takeFailedAttemptReport() {
         return false;
+    }
+
+    /**
+     * The changes still due for cleanup when this action stops. Empty by default.
+     */
+    default Collection<TeardownObligation> openObligations() {
+        return List.of();
     }
 
     /**

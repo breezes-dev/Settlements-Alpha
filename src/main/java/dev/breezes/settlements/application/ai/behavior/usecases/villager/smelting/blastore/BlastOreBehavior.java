@@ -2,7 +2,7 @@ package dev.breezes.settlements.application.ai.behavior.usecases.villager.smelti
 
 import dev.breezes.settlements.application.ai.behavior.runtime.BehaviorSupport;
 import dev.breezes.settlements.application.ai.behavior.runtime.VillagerStateMachineBehavior;
-import dev.breezes.settlements.application.ai.behavior.teardown.ResetBlockStateObligation;
+import dev.breezes.settlements.application.ai.behavior.teardown.ResetFurnaceLitObligation;
 import dev.breezes.settlements.application.ai.behavior.teardown.TemporaryArtifactHandle;
 import dev.breezes.settlements.application.ai.behavior.workflow.staged.StagedStep;
 import dev.breezes.settlements.application.ai.behavior.workflow.state.BehaviorContext;
@@ -36,7 +36,6 @@ import lombok.CustomLog;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -101,13 +100,11 @@ public class BlastOreBehavior extends VillagerStateMachineBehavior {
         this.explosionChance = config.explosionChance();
         this.dazeDuration = ClockTicks.seconds(config.dazeDurationSeconds());
 
-        // Create behavior preconditions
         this.jobSiteBlockExistsCondition = new JobSiteBlockExistsCondition<>(block -> block != null && block.is(Blocks.BLAST_FURNACE), 1);
         this.blastRecipeAvailableCondition = new BlastRecipeAvailableCondition(this.recipeRegistry, support.getSupplyEvaluator());
         this.preconditions.add(this.jobSiteBlockExistsCondition);
         this.preconditions.add(this.blastRecipeAvailableCondition);
 
-        // Initialize variables
         this.blastFurnace = null;
         this.currentRecipe = null;
         this.currentInputItem = null;
@@ -149,8 +146,7 @@ public class BlastOreBehavior extends VillagerStateMachineBehavior {
 
         BlastOreRecipe recipe = RandomUtil.choice(validRecipes).orElseThrow();
 
-        // Resolved once per run rather than per tick — the villager's registry lookup result cannot
-        // change mid-run, and every subsequent step (consume, held item, banking, deed) needs it.
+        // The item IDs resolve to the same items for the whole run, so the later steps can reuse both lookups
         Item inputItem = BuiltInRegistries.ITEM.get(recipe.input());
         Item outputItem = BuiltInRegistries.ITEM.get(recipe.output());
         if (inputItem == Items.AIR || outputItem == Items.AIR) {
@@ -160,14 +156,14 @@ public class BlastOreBehavior extends VillagerStateMachineBehavior {
 
         VillagerInventory inventory = entity.getSettlementsInventory();
         OptionalInt ceiling = this.getSupport().getSupplyEvaluator().dumpThreshold(entity.getProfession(), outputItem);
-        // A bypass lifts the ore limit only for a capped output; with no dump threshold the held ore is the only bound
+        // A bypass lifts the ore limit only for capped outputs, so available ore still bounds an uncapped batch
         int oreBatch = ceiling.isPresent() && inventory.requirementsBypassed()
                 ? BATCH_SIZE
                 : inventory.count(inputItem) / recipe.inputCount();
         int ceilingBatch = ceiling.isPresent()
                 ? (ceiling.getAsInt() - inventory.count(outputItem)) / recipe.outputCount()
                 : BATCH_SIZE;
-        // Floor division: a batch may come up short, but never splits an ore or overshoots the dump threshold
+        // Rounding down allows a short batch without splitting ore or exceeding the dump threshold
         int batch = Math.min(BATCH_SIZE, Math.min(oreBatch, ceilingBatch));
         if (batch < 1) {
             this.requestStop("No ore to smelt or no room below the output's dump threshold");
@@ -179,7 +175,7 @@ public class BlastOreBehavior extends VillagerStateMachineBehavior {
         this.currentOutputItem = outputItem;
         this.currentBatchCount = batch;
 
-        // Commit the outcome up front, everything afterward is pure theater replaying a decided result
+        // Commit first so the visual steps cannot change the economic result
         if (!this.commitSmelt(entity, context)) {
             this.requestStop("Blast-ore batch could not be consumed from inventory");
             return;
@@ -193,7 +189,8 @@ public class BlastOreBehavior extends VillagerStateMachineBehavior {
                                    @Nonnull Level world,
                                    @Nonnull BaseVillager entity,
                                    @Nonnull BehaviorContext<BaseVillager> context) {
-        return this.blastFurnace != null && this.blastFurnace.is(Blocks.BLAST_FURNACE);
+        return this.blastFurnace != null
+                && world.getBlockState(this.blastFurnace.getLocation(false).toBlockPos()).is(Blocks.BLAST_FURNACE);
     }
 
     @Override
@@ -204,8 +201,7 @@ public class BlastOreBehavior extends VillagerStateMachineBehavior {
 
         this.misfired = false;
 
-        // Lit reset is handled by teardownAll() via the tracked obligation; clear the handle
-        // for next-run reuse (this behavior instance is reused across runs).
+        // Any pending reset stays registered, so the next run needs no reference to this handle
         this.litHandle = null;
         this.blastFurnace = null;
         this.currentRecipe = null;
@@ -222,7 +218,7 @@ public class BlastOreBehavior extends VillagerStateMachineBehavior {
                         return StepResult.complete();
                     }
 
-                    // The ore was already consumed in onBehaviorStart; this only mimes loading the furnace.
+                    // The ore is already consumed, so this held stack is only a visual prop
                     BaseVillager villager = ctx.getInitiator().getMinecraftEntity();
                     ctx.getInitiator().setHeldItem(new ItemStack(this.currentInputItem, this.currentBatchCount));
                     villager.triggerMotion(AnimationArchetype.INTERACT);
@@ -237,9 +233,8 @@ public class BlastOreBehavior extends VillagerStateMachineBehavior {
                     this.setFurnaceLitState(true);
 
                     BlockPos furnacePos = this.blastFurnace.getLocation(false).toBlockPos();
-                    ResourceLocation furnaceBlockId = BuiltInRegistries.BLOCK.getKey(Blocks.BLAST_FURNACE);
-                    this.litHandle = ctx.getTeardownScope().track(
-                            new ResetBlockStateObligation(furnacePos, furnaceBlockId, "lit", "false"));
+                    this.litHandle = ctx.getTeardownScope().track(ctx.getLevel(),
+                            new ResetFurnaceLitObligation(furnacePos, BuiltInRegistries.BLOCK.getKey(Blocks.BLAST_FURNACE)));
 
                     Location location = this.blastFurnace.getLocation(true).add(0, 0.5, 0, false);
                     location.displayParticles(ParticleTypes.LAVA, 5, 0.3, 0.3, 0.3, 0.1);
@@ -262,12 +257,10 @@ public class BlastOreBehavior extends VillagerStateMachineBehavior {
 
                     BaseVillager villager = ctx.getInitiator().getMinecraftEntity();
 
-                    // Resolve furnace top location here before entering the misfire branch so
-                    // neither branch has to handle a potential null dereference separately
+                    // Both outcomes need the furnace top, so one null check before the branch covers both
                     Location furnaceTop = this.blastFurnace.getLocation(true).add(0, 0.5, 0, false);
 
                     if (this.misfired) {
-                        // Smoke puff at the furnace
                         furnaceTop.displayParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, 100, 3, 1.5, 3, 0.1);
                         furnaceTop.displayParticles(ParticleTypes.LARGE_SMOKE, 20, 0.4, 0.4, 0.4, 0.02);
                         furnaceTop.displayParticles(ParticleTypes.EXPLOSION, 4, 0.4, 0.4, 0.4, 0.1);
@@ -301,7 +294,7 @@ public class BlastOreBehavior extends VillagerStateMachineBehavior {
                 .withTickable(this.dazeDuration.asTickable())
                 .onStart(ctx -> {
                     if (!this.misfired) {
-                        // Normal run — no daze needed; complete immediately to skip to the end
+                        // Only a misfire stuns the villager
                         return StepResult.complete();
                     }
 
@@ -310,7 +303,7 @@ public class BlastOreBehavior extends VillagerStateMachineBehavior {
                 })
                 .addPeriodicStep(DAZE_STAR_EMIT_INTERVAL, ctx -> {
                     BaseVillager villager = ctx.getInitiator().getMinecraftEntity();
-                    // Spawn above eye level so the ring floats over the head rather than through it
+                    // The ring needs clearance above eye level to avoid clipping through the villager's head
                     Location starOrigin = Location.fromEntity(villager, true).add(0, 0.5, 0, false);
                     starOrigin.displayParticles(ParticleTypeRegistry.STUNNED_STAR.get(), 2, 0.0, 0.03, 0.0, 0.0);
                     return StepResult.noOp();
@@ -325,10 +318,9 @@ public class BlastOreBehavior extends VillagerStateMachineBehavior {
     }
 
     /**
-     * Runs the behavior's entire economic transaction in one shot: consume the ore, bank the smelted
-     * output, record the primary (and, on a misfire, secondary) deed, decide the misfire, and gain experience.
-     * <p>
-     * Returns {@code false} without banking anything if the ore can no longer be consumed.
+     * Returns whether the batch was smelted. A missing recipe or item, or a failure to consume the ore, leaves the
+     * output inventory unchanged. Success grants the output and experience and records the smelt, even on a misfire.
+     * A misfire also counts as a separate deed.
      */
     private boolean commitSmelt(@Nonnull BaseVillager villager,
                                 @Nonnull BehaviorContext<BaseVillager> context) {

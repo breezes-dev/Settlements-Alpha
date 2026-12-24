@@ -4,93 +4,69 @@ import lombok.CustomLog;
 import net.minecraft.server.level.ServerLevel;
 
 import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
 import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 
 /**
- * Per-behavior-run working set of {@link TeardownObligation}s.
- * <p>
- * Obligations are tracked at the moment artifacts are created and discharged
- * exactly once on every termination path — normal stop, precondition failure,
- * panic interrupt, death, or chunk-unload.
- * <p>
- * Teardown is LIFO so that artifacts created last are released first, and each
- * discharge is exception-isolated so one failure does not block the rest.
- * <p>
- * The optional {@link ITeardownLedger} binding mirrors every durable
- * obligation to a per-villager persisted ledger so crash-orphaned artifacts can
- * be reclaimed on the next reload without a world-level sweep.
+ * The open obligations of one behavior run. Unloading the entity without stopping the run leaves its obligations open.
  */
 @CustomLog(topic = "behavior")
 public final class TeardownScope {
 
     private final Deque<TeardownObligation> live = new ArrayDeque<>();
 
-    @Nullable
-    private ITeardownLedger ledger;
-
     /**
-     * Register an artifact obligation.  Returns an {@link TemporaryArtifactHandle} for
-     * callers that need mid-run disposal (early release + ledger removal).
-     * Ignoring the handle is safe — {@link #teardownAll} covers all remaining
-     * obligations.
+     * Registers a temporary change and writes any required record. Register it in the same tick as the change because
+     * the world can be saved between ticks.
+     *
+     * @param level the level where the change was made
+     * @return a handle for early cleanup or transfer of ownership. Ignore it to leave cleanup until the run stops
      */
-    public TemporaryArtifactHandle track(@Nonnull TeardownObligation obligation) {
+    public TemporaryArtifactHandle track(@Nonnull ServerLevel level, @Nonnull TeardownObligation obligation) {
         this.live.push(obligation);
-        if (this.ledger != null && obligation.durable()) {
-            this.ledger.add(obligation);
-        }
+        obligation.writeRecord(level);
 
         return new TemporaryArtifactHandle(obligation, this);
     }
 
     /**
-     * Discharge all remaining obligations in LIFO order, each inside its own
-     * try/catch so one failure does not block the rest.  Idempotent: safe to
-     * call on an already-empty scope.
+     * Tries to undo each open change once, newest first. One failure does not stop the rest. Does nothing if empty.
      */
     public void teardownAll(@Nonnull ServerLevel level) {
         while (!this.live.isEmpty()) {
-            TeardownObligation obligation = this.live.pop();
-            try {
-                if (obligation.stillValid(level)) {
-                    obligation.discharge(level);
-                }
-            } catch (Exception e) {
-                log.error("Teardown obligation failed '{}'", obligation.describe(), e);
-            } finally {
-                // Remove only this scope's own obligation from the ledger, mirroring track().
-                // Never drainPending() here: that would also clear un-reconciled crash-orphans
-                // left by a previous run, silently leaking the artifacts crash recovery exists to reclaim.
-                if (this.ledger != null && obligation.durable()) {
-                    this.ledger.remove(obligation);
-                }
+            TeardownObligation obligation = this.live.peek();
+            this.stopTracking(obligation);
+            undo(level, obligation);
+        }
+    }
+
+    /**
+     * Undoes a change the behavior still owns. Erases its record if loaded, including when ownership has passed to
+     * someone else. If validation or cleanup throws, logs the failure and keeps the record for another attempt on load.
+     */
+    public static void undo(@Nonnull ServerLevel level, @Nonnull TeardownObligation obligation) {
+        try {
+            if (obligation.stillValid(level)) {
+                obligation.discharge(level);
             }
+            obligation.eraseRecord(level);
+        } catch (Exception e) {
+            log.error("Teardown obligation failed '{}'", obligation.describe(), e);
         }
     }
 
     /**
-     * Binds the crash-recovery ledger that records this scope's durable obligations.
+     * Removes the obligation from this scope without undoing its change or erasing its record. Returns whether this
+     * scope was still tracking it.
      */
-    public void bindLedger(@Nonnull ITeardownLedger ledger) {
-        this.ledger = ledger;
+    boolean stopTracking(@Nonnull TeardownObligation obligation) {
+        return this.live.remove(obligation);
     }
 
     /**
-     * Remove a single obligation from this scope and the ledger (used by {@link TemporaryArtifactHandle#dispose}).
-     */
-    void removeObligation(@Nonnull TeardownObligation obligation) {
-        this.live.remove(obligation);
-        if (this.ledger != null && obligation.durable()) {
-            this.ledger.remove(obligation);
-        }
-    }
-
-    /**
-     * Read-only view of open obligations — for introspection and tests.
+     * A read-only view of the obligations still tracked, newest first.
      */
     public Collection<TeardownObligation> openObligations() {
         return Collections.unmodifiableCollection(this.live);

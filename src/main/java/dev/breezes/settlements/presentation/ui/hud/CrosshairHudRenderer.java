@@ -81,7 +81,7 @@ public final class CrosshairHudRenderer implements LayeredDraw.Layer, ClientSess
             return;
         }
 
-        // See platform standard P9 for ray-trace absence and miss handling
+        // See gotcha P9 for ray-trace absence and miss handling
         HitResult.Type hitType = minecraft.hitResult == null ? HitResult.Type.MISS : minecraft.hitResult.getType();
         HudFrame frame = buildFrame(minecraft, deltaTracker, hitType);
         resolveContent(frame).ifPresent(resolved -> draw(guiGraphics, minecraft.font, resolved.content(), resolved.alpha()));

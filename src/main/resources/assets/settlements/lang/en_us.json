@@ -348,6 +348,9 @@
   "entity.settlements.ballista_bolt": "Ballista Bolt",
   "entity.settlements.settlements_egg": "Egg",
   "entity.settlements.villager_fishing_hook": "Villager Fishing Hook",
+  "entity.settlements.unsaved_armor_stand": "Armor Stand",
+  "entity.settlements.unsaved_block_display": "Block Display",
+  "entity.settlements.unsaved_item_display": "Item Display",
 
   "entity.settlements.base_villager": "Villager",
   "entity.settlements.base_villager.armorer": "Armorer",

@@ -14,6 +14,7 @@ import dev.breezes.settlements.infrastructure.minecraft.entities.wolves.Settleme
 import lombok.CustomLog;
 import net.minecraft.world.entity.SpawnPlacementTypes;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -44,6 +45,7 @@ public class CommonModEvents {
         event.put(EntityRegistry.CUCCO.get(), CuccoEntity.createAttributes().build());
         event.put(EntityRegistry.ALCHEMICAL_SLIME.get(), AlchemicalSlime.createAttributes().build());
         event.put(EntityRegistry.TUFFIE.get(), Tuffie.createAttributes().build());
+        event.put(EntityRegistry.UNSAVED_ARMOR_STAND.get(), ArmorStand.createAttributes().build());
     }
 
     @SubscribeEvent

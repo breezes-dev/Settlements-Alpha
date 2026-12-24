@@ -4,7 +4,7 @@ Settlements is a NeoForge Minecraft mod that extends villager life and settlemen
 entry point for package ownership, architectural boundaries, and the subsystem guides that own extension recipes.
 
 [SettlementsMod][mod-entry] is the mod entry point. The standards in [docs/standards](../standards/) own Java, testing,
-documentation, platform, and UX conventions.
+documentation, and UX conventions, and [Gotchas][gotchas] indexes the traps in Minecraft, NeoForge, and the build.
 
 ## Intended dependency direction
 
@@ -49,9 +49,7 @@ Package placement does not determine logical side, execution thread, or object l
 **Server state and client presentation.** Gameplay state is authoritative on the server. Client screens and renderers
 consume synchronized projections rather than resolving server-owned services. The behavior-status UI is a representative
 [snapshot boundary](behavior_system.md#behavior-status-ui). Root-graph placement does not make server-loaded datapack
-data
-available on the client; [P2](../standards/platform.md#p2--datapack-backed-registries-do-not-exist-on-the-client) owns
-that trap.
+data available on the client; [P2][p2] owns that trap.
 
 **Live world and worker inputs.** Heuristic day planning runs on the server thread. The server worker pools, defined
 in [ConcurrencyModule](../../src/main/java/dev/breezes/settlements/di/modules/server/ConcurrencyModule.java), run world
@@ -68,8 +66,7 @@ only capability that reads what they produce, so PLAN or PERSONA alone wakes non
 
 **Process, world, and connection lifetimes.** The [Dagger Guide](dagger_guide.md) owns graph construction, scope
 selection,
-and cleanup. Entity construction has additional timing and logical-side restrictions under
-[P1](../standards/platform.md#p1--entity-constructors-run-on-both-logical-sides).
+and cleanup. Entity construction has additional timing and logical-side restrictions under [P1][p1].
 Custom side annotations document intent; platform entry points still need the appropriate side guards.
 
 Nullability and constructor conventions belong to the [Code Standard](../standards/code.md), including
@@ -96,6 +93,9 @@ conventions.
 Extension recipes belong in the subsystem guide beside the boundaries they connect. Follow its source links to the
 registry or module that owns the current set of implementations.
 
+[gotchas]: gotchas/README.md
+[p1]: gotchas/sides_and_data.md#p1--entity-constructors-run-on-both-logical-sides
+[p2]: gotchas/sides_and_data.md#p2--datapack-backed-registries-do-not-exist-on-the-client
 [mod-entry]: ../../src/main/java/dev/breezes/settlements/SettlementsMod.java
 [domain-package]: ../../src/main/java/dev/breezes/settlements/domain/
 [application-package]: ../../src/main/java/dev/breezes/settlements/application/

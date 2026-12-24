@@ -60,9 +60,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A cleric work behavior that summons an alchemical slime bound to the cleric without equipping any items.
- * The ritual borrows an empty cauldron, changes it only while it is in the state the ritual left it in, and leaves it
- * empty: the water becomes the slime.
+ * A ritual that binds an alchemical slime to a cleric without equipping items. It borrows an empty cauldron, gives up if
+ * the water changes, and drains whatever water is left.
  */
 @CustomLog(topic = "behavior")
 public class SummonAlchemicalSlimeBehavior extends VillagerStateMachineBehavior {
@@ -80,7 +79,9 @@ public class SummonAlchemicalSlimeBehavior extends VillagerStateMachineBehavior 
     private static final ClockTicks BREW_DURATION = ClockTicks.seconds(2);
     private static final ClockTicks SLIME_EMERGE_DURATION = ClockTicks.seconds(1);
 
-    // Height of a full water cauldron's surface above the cauldron's base
+    /**
+     * Height of the water surface above the base of a full cauldron, in blocks.
+     */
     private static final double WATER_SURFACE_HEIGHT = 15.0 / 16.0;
     private static final double BREW_PARTICLE_SPREAD = 0.25;
     private static final int BREW_PARTICLE_INTERVAL_TICKS = 2;
@@ -107,7 +108,7 @@ public class SummonAlchemicalSlimeBehavior extends VillagerStateMachineBehavior 
     @Nullable
     private Location waterSurface;
     /**
-     * Tracks the cauldron's restoration while the ritual holds it filled, and is null otherwise.
+     * The pending restoration, or null before filling, after cleanup, or once the ritual stops.
      */
     @Nullable
     private TemporaryArtifactHandle restoreHandle;
@@ -166,8 +167,7 @@ public class SummonAlchemicalSlimeBehavior extends VillagerStateMachineBehavior 
 
         BlockState current = world.getBlockState(this.cauldronPos);
         if (this.restoreHandle != null && !isFullWaterCauldron(current)) {
-            // Restoring a changed cauldron could discard water the ritual no longer controls
-            this.cancelRestoration();
+            // A player may have taken some of the water, and the cauldron is unusable until the rest is drained
             return false;
         }
         return current.is(Blocks.CAULDRON) || current.is(Blocks.WATER_CAULDRON);
@@ -249,7 +249,7 @@ public class SummonAlchemicalSlimeBehavior extends VillagerStateMachineBehavior 
                     ctx.getInitiator().triggerMotion(AnimationArchetype.INTERACT);
                     this.setCauldronBlock(ctx.getLevel(), Blocks.WATER_CAULDRON.defaultBlockState()
                             .setValue(LayeredCauldronBlock.LEVEL, LayeredCauldronBlock.MAX_FILL_LEVEL));
-                    this.restoreHandle = ctx.getTeardownScope().track(new RestoreBlockObligation(this.cauldronPos,
+                    this.restoreHandle = ctx.getTeardownScope().track(ctx.getLevel(), new RestoreBlockObligation(this.cauldronPos,
                             BuiltInRegistries.BLOCK.getKey(Blocks.CAULDRON),
                             BuiltInRegistries.BLOCK.getKey(Blocks.WATER_CAULDRON)));
 
@@ -263,7 +263,7 @@ public class SummonAlchemicalSlimeBehavior extends VillagerStateMachineBehavior 
                 .withTickable(BREW_DURATION.asTickable())
                 .onStart(ctx -> {
                     if (!this.isTrackedCauldronStillFull(ctx)) {
-                        return this.abandonRitual("cauldron_changed");
+                        return StepResult.fail("cauldron_changed");
                     }
 
                     this.waterSurface.playSound(SoundEvents.BREWING_STAND_BREW, 0.6f, 1.0f, SoundSource.BLOCKS);
@@ -287,7 +287,7 @@ public class SummonAlchemicalSlimeBehavior extends VillagerStateMachineBehavior 
                 .withTickable(SLIME_EMERGE_DURATION.asTickable())
                 .onStart(ctx -> {
                     if (!this.isTrackedCauldronStillFull(ctx)) {
-                        return this.abandonRitual("cauldron_changed");
+                        return StepResult.fail("cauldron_changed");
                     }
                     // The cap is checked again because another slime may have been bonded since the start
                     if (!this.hasRoomForAnotherSlime(ctx.getInitiator())) {
@@ -351,7 +351,7 @@ public class SummonAlchemicalSlimeBehavior extends VillagerStateMachineBehavior 
                 .withTickable(TOSS_DURATION.asTickable())
                 .onStart(ctx -> {
                     if (!this.isTrackedCauldronStillFull(ctx)) {
-                        return this.abandonRitual("cauldron_changed");
+                        return StepResult.fail("cauldron_changed");
                     }
 
                     ctx.getInitiator().triggerMotion(AnimationArchetype.INTERACT);
@@ -378,28 +378,13 @@ public class SummonAlchemicalSlimeBehavior extends VillagerStateMachineBehavior 
     }
 
     /**
-     * Whether the ritual is tracking the cauldron as filled and the cauldron is still full of water.
+     * Returns whether the ritual is tracking a filled cauldron and it is still full of water.
      */
     private boolean isTrackedCauldronStillFull(@Nonnull BehaviorContext<BaseVillager> context) {
         return this.cauldronPos != null
                 && this.waterSurface != null
                 && this.restoreHandle != null
                 && isFullWaterCauldron(context.getLevel().getBlockState(this.cauldronPos));
-    }
-
-    /**
-     * Cancels restoration of a changed cauldron and returns the specified failure. Leaves the cauldron as it is.
-     */
-    private StepResult abandonRitual(@Nonnull String failureCode) {
-        this.cancelRestoration();
-        return StepResult.fail(failureCode);
-    }
-
-    private void cancelRestoration() {
-        if (this.restoreHandle != null) {
-            this.restoreHandle.cancel();
-            this.restoreHandle = null;
-        }
     }
 
     private void setCauldronBlock(@Nonnull ServerLevel level, @Nonnull BlockState state) {
@@ -430,7 +415,7 @@ public class SummonAlchemicalSlimeBehavior extends VillagerStateMachineBehavior 
     }
 
     /**
-     * Whether the block on top of the cauldron has no collision, so a slime can emerge over the rim.
+     * Returns whether the block above the cauldron has no collision shape, leaving room for the slime to emerge.
      */
     private static boolean hasRoomAboveCauldron(@Nonnull ServerLevel level, @Nonnull BlockPos cauldronPos) {
         BlockPos abovePos = cauldronPos.above();

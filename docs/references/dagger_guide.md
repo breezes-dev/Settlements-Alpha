@@ -32,8 +32,7 @@ recreated with their world or connection; references held elsewhere still need [
 Keep shared state in the shortest-lived component that covers its intended users.
 
 - **Root** — services used on both logical sides or needed before a world loads, such as config bindings and reload
-  listeners. Placement here does not make server-loaded datapack data available on the client; see
-  [P2](../standards/platform.md#p2--datapack-backed-registries-do-not-exist-on-the-client).
+  listeners. Placement here does not make server-loaded datapack data available on the client; see [P2][p2].
 - **Server** — services shared by one world's gameplay, such as planning, session registries, and server event handlers.
 - **Client** — process-lived client services, such as renderers and client-bound packet handlers.
 - **Client session** — objects used within one connection.
@@ -155,10 +154,9 @@ The bridge owns its accessor API. Choose a throwing lookup when absence is a bug
 legitimately runs without that graph, including defensive cleanup.
 
 Resolve world and connection components at the point of use. Caching them in longer-lived objects retains a previous
-world or connection; entity construction also has the timing and side restrictions in
-[P1](../standards/platform.md#p1--entity-constructors-run-on-both-logical-sides). Root and client graphs remain available
-after bootstrap, so constructors reached after that point can use them. Payload registration precedes graph bootstrap,
-so registering a callback cannot require a live receiver.
+world or connection; entity construction also has the timing and side restrictions in [P1][p1]. Root and client graphs
+remain available after bootstrap, so constructors reached after that point can use them. Payload registration precedes
+graph bootstrap, so registering a callback cannot require a live receiver.
 
 ---
 
@@ -196,6 +194,8 @@ it unless the stop handler takes it back.
 - **In-flight inference.** Stop cancels each enabled capability's outstanding inference requests before it closes the
   transport they run on, and closes the transport only when some capability is on.
 
+[p1]: gotchas/sides_and_data.md#p1--entity-constructors-run-on-both-logical-sides
+[p2]: gotchas/sides_and_data.md#p2--datapack-backed-registries-do-not-exist-on-the-client
 [root-component]: ../../src/main/java/dev/breezes/settlements/di/SettlementsComponent.java
 [server-component]: ../../src/main/java/dev/breezes/settlements/di/ServerComponent.java
 [client-component]: ../../src/main/java/dev/breezes/settlements/di/ClientComponent.java

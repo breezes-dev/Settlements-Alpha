@@ -2,6 +2,7 @@ package dev.breezes.settlements.bootstrap.registry.attachments;
 
 import com.mojang.serialization.Codec;
 import dev.breezes.settlements.SettlementsMod;
+import dev.breezes.settlements.application.ai.behavior.teardown.BlockTeardownObligation;
 import dev.breezes.settlements.application.economy.demand.DemandSignalCodec;
 import dev.breezes.settlements.application.economy.demand.DemandSignalState;
 import dev.breezes.settlements.application.settlement.membership.SettlementMembership;
@@ -13,12 +14,12 @@ import dev.breezes.settlements.domain.inventory.VillagerInventory;
 import dev.breezes.settlements.domain.personality.PersonaLineageSnapshot;
 import dev.breezes.settlements.domain.personality.VillagerPersonality;
 import dev.breezes.settlements.domain.settlement.founding.SettlementFoundingStatus;
+import dev.breezes.settlements.infrastructure.minecraft.attachments.BlockTeardownAttachmentCodec;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.PlayerSettlementDiscoveries;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.SettlementDirectory;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.SettlementDirectorySyncHandler;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.SettlementFoundingStatusCodec;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.SettlementMembershipAttachmentCodec;
-import dev.breezes.settlements.infrastructure.minecraft.attachments.TeardownLedgerAttachmentSerializer;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.TotemTargetAttachment;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerEmeraldAttachment;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerGeneticsAttachmentSerializer;
@@ -29,7 +30,6 @@ import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerOrig
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerOriginAttachmentState;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerPersonalityAttachmentCodec;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerSleepScheduleAttachmentCodec;
-import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerTeardownLedger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.server.level.ServerLevel;
@@ -151,10 +151,27 @@ public final class AttachmentRegistry {
                     .sync(new SettlementDirectorySyncHandler())
                     .build());
 
-    public static final Supplier<AttachmentType<VillagerTeardownLedger>> VILLAGER_TEARDOWN_LEDGER = REGISTRY.register(
-            "villager_teardown_ledger",
-            () -> AttachmentType.builder(() -> new VillagerTeardownLedger(List.of()))
-                    .serialize(new TeardownLedgerAttachmentSerializer())
+    /**
+     * The chunk's unmodifiable list of block changes still to undo. Use getExistingDataOrNull to keep the attachment
+     * absent on chunks with no records.
+     */
+    public static final Supplier<AttachmentType<List<BlockTeardownObligation>>> BLOCK_TEARDOWN_RECORDS = REGISTRY.register(
+            "block_teardown_records",
+            () -> AttachmentType.<List<BlockTeardownObligation>>builder(() -> List.of())
+                    .serialize(BlockTeardownAttachmentCodec.STATE_CODEC)
+                    .build());
+
+    /**
+     * The id of the villager whose behavior leashed this animal and still has to drop the leash. Absent on every other
+     * animal, where getData throws IllegalStateException. Use getExistingDataOrNull for optional reads.
+     */
+    public static final Supplier<AttachmentType<UUID>> LEASH_TEARDOWN_RECORD = REGISTRY.register(
+            "leash_teardown_record",
+            () -> AttachmentType.<UUID>builder(holder -> {
+                        // A default would name a villager that never leashed the animal
+                        throw new IllegalStateException("Leash teardown record read on an animal no villager leashed");
+                    })
+                    .serialize(UUIDUtil.CODEC)
                     .build());
 
     public static final Supplier<AttachmentType<VillagerKnowledgeStore>> VILLAGER_KNOWLEDGE = REGISTRY.register(

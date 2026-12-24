@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import org.junit.jupiter.api.Test;
 
+import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -13,13 +14,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TeardownScopeTest {
 
-    // Fake obligation — records discharge calls without touching MC objects.
-    // ServerLevel is never used; null is safe to pass in tests.
+    /**
+     * A test obligation that logs each cleanup attempt before any simulated failure. It ignores the level, so a null
+     * placeholder suffices.
+     */
     private static class RecordingObligation implements TeardownObligation {
 
         private final String id;
         private final List<String> dischargeLog;
         private final boolean shouldThrow;
+        private boolean recordSaved;
 
         RecordingObligation(String id, List<String> dischargeLog) {
             this(id, dischargeLog, false);
@@ -37,13 +41,12 @@ class TeardownScopeTest {
         }
 
         @Override
-        public boolean stillValid(ServerLevel level) {
-            // Always valid — scope tests don't exercise chunk-loading or entity presence logic
+        public boolean stillValid(@Nonnull ServerLevel level) {
             return true;
         }
 
         @Override
-        public void discharge(ServerLevel level) {
+        public void discharge(@Nonnull ServerLevel level) {
             this.dischargeLog.add(this.id);
             if (this.shouldThrow) {
                 throw new RuntimeException("Simulated discharge failure for " + this.id);
@@ -51,8 +54,13 @@ class TeardownScopeTest {
         }
 
         @Override
-        public boolean durable() {
-            return true;
+        public void writeRecord(@Nonnull ServerLevel level) {
+            this.recordSaved = true;
+        }
+
+        @Override
+        public void eraseRecord(@Nonnull ServerLevel level) {
+            this.recordSaved = false;
         }
 
         @Override
@@ -67,14 +75,14 @@ class TeardownScopeTest {
         // Arrange
         List<String> log = new ArrayList<>();
         TeardownScope scope = new TeardownScope();
-        scope.track(new RecordingObligation("A", log));
-        scope.track(new RecordingObligation("B", log));
-        scope.track(new RecordingObligation("C", log));
+        scope.track(null, new RecordingObligation("A", log));
+        scope.track(null, new RecordingObligation("B", log));
+        scope.track(null, new RecordingObligation("C", log));
 
-        // Act — null ServerLevel is safe because RecordingObligation ignores it
+        // Act
         scope.teardownAll(null);
 
-        // Assert — C tracked last, discharged first
+        // Assert
         assertEquals(List.of("C", "B", "A"), log);
     }
 
@@ -83,14 +91,14 @@ class TeardownScopeTest {
         // Arrange
         List<String> log = new ArrayList<>();
         TeardownScope scope = new TeardownScope();
-        scope.track(new RecordingObligation("A", log));
-        scope.track(new RecordingObligation("B", log, true)); // B throws
-        scope.track(new RecordingObligation("C", log));
+        scope.track(null, new RecordingObligation("A", log));
+        scope.track(null, new RecordingObligation("B", log, true)); // A must still run after B throws
+        scope.track(null, new RecordingObligation("C", log));
 
         // Act
         scope.teardownAll(null);
 
-        // Assert — B's exception is caught; A and C still run
+        // Assert
         assertEquals(3, log.size());
         assertTrue(log.contains("A"));
         assertTrue(log.contains("B"));
@@ -102,13 +110,13 @@ class TeardownScopeTest {
         // Arrange
         List<String> log = new ArrayList<>();
         TeardownScope scope = new TeardownScope();
-        scope.track(new RecordingObligation("A", log));
+        scope.track(null, new RecordingObligation("A", log));
 
         // Act
         scope.teardownAll(null);
         scope.teardownAll(null);
 
-        // Assert — second call is a no-op on an empty scope
+        // Assert
         assertEquals(1, log.size());
     }
 
@@ -117,15 +125,16 @@ class TeardownScopeTest {
         // Arrange
         List<String> log = new ArrayList<>();
         TeardownScope scope = new TeardownScope();
-        TemporaryArtifactHandle handle = scope.track(new RecordingObligation("A", log));
+        TemporaryArtifactHandle handle = scope.track(null, new RecordingObligation("A", log));
 
         // Act
         handle.dispose(null);
 
-        // Assert — obligation discharged
+        // Assert
         assertEquals(List.of("A"), log);
-        // Assert — no longer open; subsequent teardownAll is a no-op
+        // Act
         scope.teardownAll(null);
+        // Assert
         assertEquals(1, log.size());
     }
 
@@ -134,15 +143,14 @@ class TeardownScopeTest {
         // Arrange
         List<String> log = new ArrayList<>();
         TeardownScope scope = new TeardownScope();
-        TemporaryArtifactHandle handle = scope.track(new RecordingObligation("A", log));
+        TemporaryArtifactHandle handle = scope.track(null, new RecordingObligation("A", log));
 
         // Act
         handle.dispose(null);
         handle.dispose(null);
 
-        // Assert — discharge called exactly once
+        // Assert
         assertEquals(1, log.size());
-        assertTrue(handle.isDisposed());
     }
 
     @Test
@@ -150,15 +158,15 @@ class TeardownScopeTest {
         // Arrange
         List<String> log = new ArrayList<>();
         TeardownScope scope = new TeardownScope();
-        scope.track(new RecordingObligation("A", log));
-        TemporaryArtifactHandle handleB = scope.track(new RecordingObligation("B", log));
-        scope.track(new RecordingObligation("C", log));
+        scope.track(null, new RecordingObligation("A", log));
+        TemporaryArtifactHandle handleB = scope.track(null, new RecordingObligation("B", log));
+        scope.track(null, new RecordingObligation("C", log));
 
-        // Act — mid-run dispose of B, then full teardown
+        // Act
         handleB.dispose(null);
         scope.teardownAll(null);
 
-        // Assert — each obligation discharged exactly once
+        // Assert
         assertEquals(3, log.size());
         assertEquals(1, log.stream().filter("B"::equals).count());
     }
@@ -168,20 +176,20 @@ class TeardownScopeTest {
         // Arrange
         List<String> log = new ArrayList<>();
         TeardownScope scope = new TeardownScope();
-        scope.track(new RecordingObligation("A", log));
-        // B reports itself as no longer valid (entity gone / replaced)
-        scope.track(new RecordingObligation("B", log) {
+        scope.track(null, new RecordingObligation("A", log));
+        // A missing or replaced target no longer belongs to the run
+        scope.track(null, new RecordingObligation("B", log) {
             @Override
-            public boolean stillValid(ServerLevel level) {
+            public boolean stillValid(@Nonnull ServerLevel level) {
                 return false;
             }
         });
-        scope.track(new RecordingObligation("C", log));
+        scope.track(null, new RecordingObligation("C", log));
 
         // Act
         scope.teardownAll(null);
 
-        // Assert — B is skipped (not an error), A and C discharged
+        // Assert
         assertEquals(2, log.size());
         assertTrue(log.contains("A"));
         assertFalse(log.contains("B"));
@@ -189,19 +197,157 @@ class TeardownScopeTest {
     }
 
     @Test
+    void track_savesTheRecord_whileTheChangeIsOpen() {
+        // Arrange
+        TeardownScope scope = new TeardownScope();
+        RecordingObligation obligation = new RecordingObligation("A", new ArrayList<>());
+
+        // Act
+        scope.track(null, obligation);
+
+        // Assert
+        assertTrue(obligation.recordSaved);
+    }
+
+    @Test
+    void teardownAll_erasesTheRecord_onceTheChangeIsUndone() {
+        // Arrange
+        TeardownScope scope = new TeardownScope();
+        RecordingObligation obligation = new RecordingObligation("A", new ArrayList<>());
+        scope.track(null, obligation);
+
+        // Act
+        scope.teardownAll(null);
+
+        // Assert
+        assertFalse(obligation.recordSaved);
+    }
+
+    @Test
+    void teardownAll_erasesTheRecord_whenTheChangeIsNoLongerOurs() {
+        // Arrange
+        // A stale record could undo someone else's change after a reload
+        TeardownScope scope = new TeardownScope();
+        RecordingObligation obligation = new RecordingObligation("A", new ArrayList<>()) {
+            @Override
+            public boolean stillValid(@Nonnull ServerLevel level) {
+                return false;
+            }
+        };
+        scope.track(null, obligation);
+
+        // Act
+        scope.teardownAll(null);
+
+        // Assert
+        assertFalse(obligation.recordSaved);
+    }
+
+    @Test
+    void teardownAll_keepsTheRecord_whenUndoingFails() {
+        // Arrange
+        TeardownScope scope = new TeardownScope();
+        RecordingObligation obligation = new RecordingObligation("A", new ArrayList<>(), true);
+        scope.track(null, obligation);
+
+        // Act
+        scope.teardownAll(null);
+
+        // Assert
+        // Cleanup needs the record to retry on the next load
+        assertTrue(obligation.recordSaved);
+    }
+
+    @Test
+    void artifactHandle_dispose_erasesTheRecord() {
+        // Arrange
+        TeardownScope scope = new TeardownScope();
+        RecordingObligation obligation = new RecordingObligation("A", new ArrayList<>());
+        TemporaryArtifactHandle handle = scope.track(null, obligation);
+
+        // Act
+        handle.dispose(null);
+
+        // Assert
+        assertFalse(obligation.recordSaved);
+    }
+
+    @Test
+    void artifactHandle_dispose_keepsTheRecord_whenUndoingFails() {
+        // Arrange
+        TeardownScope scope = new TeardownScope();
+        RecordingObligation obligation = new RecordingObligation("A", new ArrayList<>(), true);
+        TemporaryArtifactHandle handle = scope.track(null, obligation);
+
+        // Act
+        handle.dispose(null);
+
+        // Assert
+        assertTrue(obligation.recordSaved);
+    }
+
+    @Test
+    void artifactHandle_cancel_erasesTheRecord_withoutUndoingTheChange() {
+        // Arrange
+        List<String> log = new ArrayList<>();
+        TeardownScope scope = new TeardownScope();
+        RecordingObligation obligation = new RecordingObligation("A", log);
+        TemporaryArtifactHandle handle = scope.track(null, obligation);
+
+        // Act
+        handle.cancel(null);
+        scope.teardownAll(null);
+
+        // Assert
+        assertFalse(obligation.recordSaved);
+        assertEquals(List.of(), log);
+    }
+
+    @Test
+    void artifactHandle_dispose_doesNothing_afterTheRunEnded() {
+        // Arrange
+        List<String> log = new ArrayList<>();
+        TeardownScope scope = new TeardownScope();
+        TemporaryArtifactHandle handle = scope.track(null, new RecordingObligation("A", log));
+        scope.teardownAll(null);
+
+        // Act
+        handle.dispose(null);
+
+        // Assert
+        assertEquals(List.of("A"), log);
+    }
+
+    @Test
+    void artifactHandle_cancel_keepsALaterRunsRecord_afterTheRunEnded() {
+        // Arrange
+        TeardownScope scope = new TeardownScope();
+        RecordingObligation obligation = new RecordingObligation("A", new ArrayList<>());
+        TemporaryArtifactHandle handle = scope.track(null, obligation);
+        scope.teardownAll(null);
+        new TeardownScope().track(null, obligation);
+
+        // Act
+        handle.cancel(null);
+
+        // Assert
+        assertTrue(obligation.recordSaved);
+    }
+
+    @Test
     void openObligations_reflectsCurrentScope() {
         // Arrange
         TeardownScope scope = new TeardownScope();
-        scope.track(new RecordingObligation("A", new ArrayList<>()));
-        TemporaryArtifactHandle handleB = scope.track(new RecordingObligation("B", new ArrayList<>()));
+        scope.track(null, new RecordingObligation("A", new ArrayList<>()));
+        TemporaryArtifactHandle handleB = scope.track(null, new RecordingObligation("B", new ArrayList<>()));
 
-        // Assert — two open
+        // Assert
         assertEquals(2, scope.openObligations().size());
 
         // Act
         handleB.dispose(null);
 
-        // Assert — one remaining
+        // Assert
         assertEquals(1, scope.openObligations().size());
         assertFalse(scope.openObligations().isEmpty());
     }

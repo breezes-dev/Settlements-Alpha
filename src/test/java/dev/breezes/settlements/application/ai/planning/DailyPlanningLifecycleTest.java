@@ -17,6 +17,7 @@ import dev.breezes.settlements.domain.ai.catalog.BehaviorKey;
 import dev.breezes.settlements.domain.ai.execution.ExecutionEndingReason;
 import dev.breezes.settlements.domain.ai.planning.AgendaBlock;
 import dev.breezes.settlements.domain.ai.planning.Chronotype;
+import dev.breezes.settlements.domain.ai.planning.DatedSleepSchedule;
 import dev.breezes.settlements.domain.ai.planning.DaySleepSchedule;
 import dev.breezes.settlements.domain.ai.planning.PlanAuthor;
 import dev.breezes.settlements.domain.ai.planning.PlanningArrival;
@@ -837,6 +838,76 @@ class DailyPlanningLifecycleTest {
         assertEquals(1, this.queuedRequests());
     }
 
+    // ---- the sleep schedule restored on load ----
+
+    @Test
+    void firstTick_withARestoredScheduleForTheClocksDay_keepsAVillagerLoadedAfterItsBedtimeAsleep() {
+        // Arrange — the villager was saved asleep after a bedtime earlier than the heuristic's
+        DaySleepSchedule saved = this.savedSchedule(TimeOfDay.AT_17_00, TimeOfDay.AT_04_00);
+        assertTrue(CivilTimeOfDay.of(PROFILE.nominalBedtime()).isAfter(CivilTimeOfDay.of(TimeOfDay.AT_18_00)));
+        this.planning.reset(this.wallClockNanos);
+        this.planning.restoreSleepSchedule(new DatedSleepSchedule(DAY, saved));
+
+        // Act
+        this.tick(at(TimeOfDay.AT_18_00));
+
+        // Assert
+        PlanningBundle adopted = this.planning.getAdoptedBundle();
+        assertEquals(PlanAuthor.HEURISTIC, adopted.author());
+        assertEquals(DAY, adopted.calendarDay());
+        assertEquals(saved, adopted.sleepSchedule());
+        assertFalse(this.agenda.isWithinWakingWindow(at(TimeOfDay.AT_18_00)));
+    }
+
+    @Test
+    void firstTick_afterMidnightWithYesterdaysScheduleRestored_wakesAtTheWakeItCommitted() {
+        // Arrange — a wake no profile uses by default, so only the restored schedule can supply it
+        TimeOfDay committedWake = TimeOfDay.AT_10_30;
+        assertNotEquals(committedWake, PROFILE.nominalWake(PlanDayType.WORK_DAY));
+        this.planning.restoreSleepSchedule(new DatedSleepSchedule(DAY, this.savedSchedule(TimeOfDay.AT_17_00, committedWake)));
+
+        // Act
+        this.tick(midnightOf(NEXT_DAY));
+
+        // Assert
+        PlanningBundle adopted = this.planning.getAdoptedBundle();
+        assertEquals(NEXT_DAY, adopted.calendarDay());
+        assertEquals(committedWake, adopted.sleepSchedule().nominalWake());
+        assertEquals(PROFILE.nominalBedtime(), adopted.sleepSchedule().nominalBedtime());
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {DAY - 2, DAY + 1})
+    void firstTick_withARestoredScheduleForAnUnrelatedDay_plansTheHeuristicSchedule(long savedDay) {
+        // Arrange
+        this.planning.restoreSleepSchedule(new DatedSleepSchedule(savedDay,
+                this.savedSchedule(TimeOfDay.AT_17_00, TimeOfDay.AT_10_30)));
+
+        // Act
+        this.tick(at(TimeOfDay.AT_18_00));
+
+        // Assert
+        DaySleepSchedule schedule = this.planning.getAdoptedBundle().sleepSchedule();
+        assertEquals(PROFILE.nominalWake(PlanDayType.WORK_DAY), schedule.nominalWake());
+        assertEquals(PROFILE.nominalBedtime(), schedule.nominalBedtime());
+    }
+
+    @Test
+    void requests_withARestoredSchedule_askForTheDayWithItsWake() {
+        // Arrange
+        this.lifecycle = this.newLifecycle(true);
+        DaySleepSchedule saved = this.savedSchedule(TimeOfDay.AT_17_00, TimeOfDay.AT_04_00);
+        assertNotEquals(saved.nominalWake(), PROFILE.nominalWake(PlanDayType.WORK_DAY));
+        this.planning.restoreSleepSchedule(new DatedSleepSchedule(DAY, saved));
+
+        // Act
+        this.tick(at(TimeOfDay.AT_10_00));
+
+        // Assert
+        assertEquals(1, this.queuedRequests());
+        assertEquals(saved.nominalWake(), this.dueRequests.getFirst().nominalWake());
+    }
+
     // ---- generations ----
 
     @Test
@@ -1105,6 +1176,18 @@ class DailyPlanningLifecycleTest {
                         .build())
                 .agenda(List.of(blocks))
                 .situationalIntentions(List.of())
+                .build();
+    }
+
+    /**
+     * Returns a schedule waking at 02:30, a wake no profile uses by default, with no personal offset.
+     */
+    private DaySleepSchedule savedSchedule(TimeOfDay nominalBedtime, TimeOfDay nominalNextWake) {
+        return DaySleepSchedule.builder()
+                .nominalWake(TimeOfDay.AT_02_30)
+                .nominalBedtime(nominalBedtime)
+                .nominalNextWake(nominalNextWake)
+                .wakeSleepOffset(GameTicks.of(0))
                 .build();
     }
 

@@ -102,6 +102,8 @@ public final class TradeInitiateBehavior extends VillagerStateMachineBehavior {
         this.negotiationEngine = negotiationEngine;
 
         this.preconditions.add(this.canInitiateTrade());
+        // A seller that goes to rest stops answering, and the buyer would otherwise finish the trade at its bedside
+        this.continueConditions.add(ICondition.named("SellerStillUpForUnsettledTrade", this::isSellerStillAvailable));
         this.initializeStateMachine(this.createControlStep(), Stage.CLOSED);
     }
 
@@ -155,6 +157,24 @@ public final class TradeInitiateBehavior extends VillagerStateMachineBehavior {
 
             return true;
         });
+    }
+
+    /**
+     * Returns false only when the trade is still unsettled and its seller is resting.
+     */
+    private boolean isSellerStillAvailable(@Nonnull BaseVillager buyer) {
+        TradeSession session = this.currentSession(buyer).orElse(null);
+        if (session == null) {
+            return true;
+        }
+
+        return switch (session.getPhase()) {
+            case SYN_SENT, ESTABLISHED, APPROACH, OPENING_OFFER, NEGOTIATING ->
+                    this.resolveParticipant(buyer.level(), session.getSellerId())
+                            .filter(BaseVillager::isResting)
+                            .isEmpty();
+            case DEAL, WALK_AWAY, EXTERNAL_CANCEL, CLOSED -> true;
+        };
     }
 
     private StagedStep<BaseVillager> createControlStep() {

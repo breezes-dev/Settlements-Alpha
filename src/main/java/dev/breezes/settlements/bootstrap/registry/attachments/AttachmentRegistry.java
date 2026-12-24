@@ -7,6 +7,7 @@ import dev.breezes.settlements.application.economy.demand.DemandSignalState;
 import dev.breezes.settlements.application.settlement.membership.SettlementMembership;
 import dev.breezes.settlements.domain.ai.knowledge.VillagerKnowledgeStore;
 import dev.breezes.settlements.domain.ai.memory.SettlementsMemoryStore;
+import dev.breezes.settlements.domain.ai.planning.DatedSleepSchedule;
 import dev.breezes.settlements.domain.genetics.GeneticsProfile;
 import dev.breezes.settlements.domain.inventory.VillagerInventory;
 import dev.breezes.settlements.domain.personality.PersonaLineageSnapshot;
@@ -27,6 +28,7 @@ import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerKnow
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerOriginAttachmentCodec;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerOriginAttachmentState;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerPersonalityAttachmentCodec;
+import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerSleepScheduleAttachmentCodec;
 import dev.breezes.settlements.infrastructure.minecraft.attachments.VillagerTeardownLedger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
@@ -159,6 +161,20 @@ public final class AttachmentRegistry {
             "villager_knowledge",
             () -> AttachmentType.builder(VillagerKnowledgeAttachmentSerializer::emptyStore)
                     .serialize(new VillagerKnowledgeAttachmentSerializer())
+                    .build());
+
+    /**
+     * The sleep schedule of the last day plan the villager adopted, with that plan's day.
+     * Absent until the villager adopts a plan. A saved schedule that cannot be read is dropped.
+     * Use getExistingData for optional reads because getData throws IllegalStateException when absent.
+     */
+    public static final Supplier<AttachmentType<DatedSleepSchedule>> VILLAGER_SLEEP_SCHEDULE = REGISTRY.register(
+            "sleep_schedule",
+            () -> AttachmentType.<DatedSleepSchedule>builder(holder -> {
+                        // A default would invent a bedtime no plan chose
+                        throw new IllegalStateException("Sleep schedule read before the villager adopted a plan");
+                    })
+                    .serialize(VillagerSleepScheduleAttachmentCodec.STATE_CODEC)
                     .build());
 
     /**

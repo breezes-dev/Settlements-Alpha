@@ -2,6 +2,7 @@ package dev.breezes.settlements.application.ai.planning;
 
 import dev.breezes.settlements.application.ai.planning.DailyPlanningState.ArrivalDecision;
 import dev.breezes.settlements.application.ai.planning.DailyPlanningState.PromotionOutcome;
+import dev.breezes.settlements.domain.ai.planning.DatedSleepSchedule;
 import dev.breezes.settlements.domain.ai.planning.DaySleepSchedule;
 import dev.breezes.settlements.domain.ai.planning.PlanAuthor;
 import dev.breezes.settlements.domain.ai.planning.PlanningArrival;
@@ -975,6 +976,56 @@ class DailyPlanningStateTest {
     }
 
     @Test
+    void restoredSleepScheduleFor_isPresentOnlyForTheDayItPlans() {
+        // Arrange
+        DaySleepSchedule saved = sleepSchedule(WAKE, OTHER_WAKE);
+        state.restoreSleepSchedule(new DatedSleepSchedule(DAY, saved));
+
+        // Act, Assert
+        assertEquals(saved, state.restoredSleepScheduleFor(DAY).orElseThrow());
+        assertTrue(state.restoredSleepScheduleFor(DAY - 1).isEmpty());
+        assertTrue(state.restoredSleepScheduleFor(DAY + 1).isEmpty());
+    }
+
+    @Test
+    void committedNominalWakeFor_whenOnlyASleepScheduleIsRestored_isItsNextWakeForTheDayAfter() {
+        // Arrange
+        state.restoreSleepSchedule(new DatedSleepSchedule(DAY, sleepSchedule(WAKE, OTHER_WAKE)));
+
+        // Act, Assert
+        assertEquals(OTHER_WAKE, state.committedNominalWakeFor(DAY + 1).orElseThrow());
+        assertTrue(state.committedNominalWakeFor(DAY).isEmpty());
+        assertTrue(state.committedNominalWakeFor(DAY + 2).isEmpty());
+    }
+
+    @Test
+    void accept_whenItAdoptsABundle_endsTheRestoredSleepSchedule() {
+        // Arrange
+        state.restoreSleepSchedule(new DatedSleepSchedule(DAY, sleepSchedule(WAKE, OTHER_WAKE)));
+        state.requestCurrentDay(DAY, FIRST, WAKE);
+
+        // Act
+        state.accept(delivered(bundle(FIRST, PlanAuthor.HEURISTIC, DAY, WAKE, WAKE)), DAY);
+
+        // Assert
+        assertTrue(state.restoredSleepScheduleFor(DAY).isEmpty());
+        assertEquals(WAKE, state.committedNominalWakeFor(DAY + 1).orElseThrow());
+    }
+
+    @Test
+    void reset_discardsTheRestoredSleepSchedule() {
+        // Arrange
+        state.restoreSleepSchedule(new DatedSleepSchedule(DAY, sleepSchedule(WAKE, OTHER_WAKE)));
+
+        // Act
+        state.reset(0L);
+
+        // Assert
+        assertTrue(state.restoredSleepScheduleFor(DAY).isEmpty());
+        assertTrue(state.committedNominalWakeFor(DAY + 1).isEmpty());
+    }
+
+    @Test
     void reset_forgetsBothDaysTheAdoptedBundleAndQueuedArrivals() {
         // Arrange
         state.requestCurrentDay(DAY, FIRST, WAKE);
@@ -1021,14 +1072,18 @@ class DailyPlanningStateTest {
                 .generation(generation)
                 .author(author)
                 .calendarDay(calendarDay)
-                .sleepSchedule(DaySleepSchedule.builder()
-                        .nominalWake(nominalWake)
-                        .nominalBedtime(TimeOfDay.AT_21_00)
-                        .nominalNextWake(nominalNextWake)
-                        .wakeSleepOffset(GameTicks.of(0))
-                        .build())
+                .sleepSchedule(sleepSchedule(nominalWake, nominalNextWake))
                 .agenda(List.of())
                 .situationalIntentions(List.of())
+                .build();
+    }
+
+    private static DaySleepSchedule sleepSchedule(TimeOfDay nominalWake, TimeOfDay nominalNextWake) {
+        return DaySleepSchedule.builder()
+                .nominalWake(nominalWake)
+                .nominalBedtime(TimeOfDay.AT_21_00)
+                .nominalNextWake(nominalNextWake)
+                .wakeSleepOffset(GameTicks.of(0))
                 .build();
     }
 

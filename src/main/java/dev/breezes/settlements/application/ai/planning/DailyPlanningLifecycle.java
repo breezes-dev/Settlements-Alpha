@@ -11,9 +11,12 @@ import dev.breezes.settlements.application.ai.planning.DailyPlanningState.Arriva
 import dev.breezes.settlements.application.ai.planning.DailyPlanningState.PromotionOutcome;
 import dev.breezes.settlements.application.ai.situational.SituationalIntentionRules;
 import dev.breezes.settlements.application.ai.situational.SituationalIntentionState;
+import dev.breezes.settlements.bootstrap.registry.attachments.AttachmentRegistry;
 import dev.breezes.settlements.di.ServerScope;
 import dev.breezes.settlements.domain.ai.catalog.IBehaviorCatalog;
 import dev.breezes.settlements.domain.ai.execution.ExecutionEndingReason;
+import dev.breezes.settlements.domain.ai.planning.DatedSleepSchedule;
+import dev.breezes.settlements.domain.ai.planning.DaySleepSchedule;
 import dev.breezes.settlements.domain.ai.planning.PlanningArrival;
 import dev.breezes.settlements.domain.ai.planning.PlanningBundle;
 import dev.breezes.settlements.domain.ai.planning.PlanningGeneration;
@@ -109,7 +112,8 @@ public final class DailyPlanningLifecycle {
      * Updates the villager's planning and execution state for the current calendar day.
      * A day-time jump since the villager's previous tick first stops its installed run with CLOCK_JUMP_DETECTED.
      * Allocates nothing on a tick without a jump that adopts and requests nothing. Queues the assembly of each SIS
-     * request the tick makes due. A tick that replaces the held bundle posts one {@link VillagerPlanAdoptedEvent}.
+     * request the tick makes due. A tick that replaces the held bundle records its sleep schedule on the villager and
+     * posts one {@link VillagerPlanAdoptedEvent}.
      *
      * @param gameTime current simulation time, in ticks
      * @param dayTime  current absolute world day time, in ticks
@@ -134,6 +138,8 @@ public final class DailyPlanningLifecycle {
         if (adopted != adoptedBefore) {
             log.debug("Adopted plan (entity: {}, day: {}, generation: {}, author: {})", villager.getUUID(),
                     adopted.calendarDay(), adopted.generation().sequence(), adopted.author());
+            villager.setData(AttachmentRegistry.VILLAGER_SLEEP_SCHEDULE,
+                    new DatedSleepSchedule(adopted.calendarDay(), adopted.sleepSchedule()));
             NeoForge.EVENT_BUS.post(new VillagerPlanAdoptedEvent(villager, adopted, adoptedBefore,
                     new CivilDateTime(dayTime)));
         }
@@ -205,12 +211,16 @@ public final class DailyPlanningLifecycle {
 
         PlanningBundle adopted = planning.getAdoptedBundle();
         if (adopted == null || adopted.calendarDay() != calendarDay) {
-            TimeOfDay nominalWake = planning.committedNominalWakeFor(calendarDay)
-                    .orElseGet(() -> ScheduleProfile.defaultFor(profession).nominalWake(this.weekCycle.getDayType(calendarDay)));
+            // The heuristic's own bedtime can be later than the restored one, which would wake a villager already asleep
+            DaySleepSchedule sleepSchedule = planning.restoredSleepScheduleFor(calendarDay).orElseGet(() -> {
+                TimeOfDay nominalWake = planning.committedNominalWakeFor(calendarDay)
+                        .orElseGet(() -> ScheduleProfile.defaultFor(profession).nominalWake(this.weekCycle.getDayType(calendarDay)));
+                return this.heuristicDayPlanner.sleepScheduleFor(villagerId, profession, calendarDay, nominalWake);
+            });
             PlanningGeneration generation = this.issueGeneration();
-            planning.requestCurrentDay(calendarDay, generation, nominalWake);
+            planning.requestCurrentDay(calendarDay, generation, sleepSchedule.nominalWake());
             PlanningBundle heuristicDay = this.heuristicDayPlanner.planDay(villagerId, profession, genetics, registryAccess, calendarDay,
-                    generation, nominalWake, random);
+                    generation, sleepSchedule, random);
             this.adoptHeuristicDay(planning, heuristicDay, agenda, intentions, foreground, profession, genetics, gameTime, dayTime);
         }
 

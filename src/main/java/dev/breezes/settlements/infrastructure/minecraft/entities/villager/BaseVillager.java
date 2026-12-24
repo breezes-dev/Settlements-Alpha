@@ -544,7 +544,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
 
     @Override
     public boolean canBreed() {
-        if (this.getAge() != 0 || this.isSleeping() || !this.hasSettlementsInventory()) {
+        if (this.getAge() != 0 || this.isResting() || !this.hasSettlementsInventory()) {
             return false;
         }
 
@@ -554,6 +554,13 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
 
         VillagerInventory inventory = this.getSettlementsInventory();
         return inventory.requirementsBypassed() || inventory.countMatching(FOODS_MATCH) >= BREED_FOOD_REQUIREMENT;
+    }
+
+    /**
+     * Returns whether this villager is asleep or in its REST activity, which includes the walk to bed.
+     */
+    public boolean isResting() {
+        return this.isSleeping() || this.getBrain().isActive(Activity.REST);
     }
 
     /**
@@ -614,6 +621,10 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
         // Restore attachments before filling missing genes or inventory so saved state takes precedence.
         VillagerGeneticAttributes.apply(this);
         this.seedStartingInventoryIfAbsent();
+
+        // After super.load, whose brain refresh resets planning
+        this.getExistingData(AttachmentRegistry.VILLAGER_SLEEP_SCHEDULE)
+                .ifPresent(this.settlementsBrain.dailyPlanning()::restoreSleepSchedule);
 
         // Saved data includes both hands, but interrupted work never resumes to clear its props
         this.clearHeldItem();
@@ -1220,7 +1231,7 @@ public class BaseVillager extends Villager implements ISettlementsVillager, IVil
     }
 
     public boolean isTradeAvailable() {
-        if (!this.isAlive() || this.isRemoved()) {
+        if (!this.isAlive() || this.isRemoved() || this.isResting()) {
             return false;
         }
 

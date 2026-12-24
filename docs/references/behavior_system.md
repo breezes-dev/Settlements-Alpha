@@ -102,7 +102,11 @@ request service's answers are described under PLAN requests in the orchestration
 [Context-Aware Planning](behavior_orchestration.md#context-aware-planning-foreground-shaping) for the runtime handoff.
 
 Planning state is reload-transient, held on the villager's brain. Reloading rebuilds the day from the heuristic day
-rather than restoring a cursor or commitments.
+rather than restoring a cursor or blocks. The exception is the adopted day's sleep schedule, which is saved with the
+villager (`AttachmentRegistry.VILLAGER_SLEEP_SCHEDULE`). A villager loaded on that day is planned around it, and one
+loaded on the following day keeps the wake it committed to. Without it, a bedtime SIS chose would revert to the
+heuristic's on every load and get sleeping villagers out of bed. Only a load restores the schedule. Any other brain
+refresh, such as a profession change, plans the day's sleep afresh.
 
 ## Stage 4 — Execution
 
@@ -156,6 +160,18 @@ winner, and an occupied bed must not be treated as unclaimed. [BedCompetitorScan
 [ValidateNearbyHome][home-validator] own the respective contracts. Keep those contracts together when editing CORE and
 REST wiring; replacing the HOME validator with vanilla's `ValidateNearbyPoi` can release a sleeper's reservation and
 admit another claimant.
+
+**A bed's occupied mark can outlive its sleeper.** Vanilla saves changed blocks far more often than entities, so a world
+that stops without a clean save can reload with beds marked occupied and their villagers awake. Nothing in vanilla
+clears such a mark, and no villager lies down in a marked bed, so the home validator frees it. Entities load after
+their chunk's blocks, so code that judges a mark to be wrong must first check that the bed's chunk has its entities.
+Otherwise it frees beds whose sleepers have yet to load.
+
+**Nothing may send a sleeping villager walking.** Vanilla's walk home releases the bed once the villager's can't-reach
+timer expires, even while the villager sleeps in it. Lying down clears the timer, but a walk target set after that can
+start it again, and nothing stops it in bed. The bed is then released under its sleeper, and another villager or a birth
+can claim it. Work that moves a villager must therefore end when the villager goes to rest, and must not start while
+`BaseVillager.isResting` holds unless it takes the villager out of REST first.
 
 ## Sensors (the read side)
 

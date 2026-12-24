@@ -195,7 +195,7 @@ Every adult has an installed agenda here, because the planning lifecycle adopts 
 an adult without one is a state error. The first row comes before the installed run, so bedtime owns the boundary and a
 stale run cannot keep a villager out of REST overnight. A situational run holds the activity it was admitted in rather
 than one derived from its category: its admission rule already decided that activity, and a category-derived activity
-could switch the run into one its rule does not admit, or wake a resting villager for a run that did not need it.
+could switch the run into one its rule does not admit.
 
 All comparisons happen in **civil time** (`domain/time/CivilTime.java`) — tick 0 is midnight and the axis never wraps —
 so an authored day is a plain forward interval and no comparison here needs modular arithmetic. The pre-wake arm of the
@@ -254,11 +254,10 @@ public static <T extends LivingEntity> BehaviorControl<T> gated(@Nonnull Behavio
 
 Ambient behaviors under `Activity.WORK`, `Activity.MEET`, and `Activity.IDLE` go through this wrapper, with a small
 deliberate exception set. `Activity.REST` behaviors are registered directly without gating: a planned run installed
-during a daytime REST moves the villager out of REST on the next tick. A situational run that holds REST, such as a
-trade accepted while resting, runs alongside them, and they may walk the villager home or put it to bed. The movement
-behaviors of `PRE_RAID` and `RAID_HIDE` go through it too, although planned work is not admitted there either:
-a `DUTY` run can occur in those activities, and the gate keeps vanilla from re-targeting it (see [Reactive and Baby
-Activities](#reactive-and-baby-activities)).
+during a daytime REST moves the villager out of REST on the next tick, and no situational rule may admit REST (see
+[Tiers and precedence](#tiers-and-precedence)). The movement behaviors of `PRE_RAID` and `RAID_HIDE` go through it too,
+although planned work is not admitted there either: a `DUTY` run can occur in those activities, and the gate keeps
+vanilla from re-targeting it (see [Reactive and Baby Activities](#reactive-and-baby-activities)).
 
 Three kinds of entry are registered without the wrapper under WORK / MEET / IDLE. `ShowTradesBetweenActions`, which
 holds up a villager's trades to a player it is looking at, checks the latch itself. The wrapper checks it only when a
@@ -361,6 +360,12 @@ A tier below `DUTY` is never admitted during a reactive activity (`ActivityArbit
 check, keeps ordinary situational runs from running through danger, a raid or a bell. A rule's `isAdmissibleDuring` can
 only narrow admission further. A `DUTY` rule must narrow it to the reactive activities it serves, because its tier is
 admitted during all of them, `COMBAT` and `PANIC` included.
+
+**No rule may admit REST, answering an invite included.** REST's behaviors walk the villager home and put it to bed
+whether or not a run is installed, so a run that also moves the villager can keep steering it after it lies down, which
+can cost it its bed (see [Vanilla brain integration][brain-integration]). A villager therefore neither accepts nor
+receives trade and courtship invites while it rests, daytime naps included. An initiator calls off a trade that is not
+settled, or a courtship that has not begun, when its partner goes to rest.
 
 ### Admission modes
 
@@ -848,3 +853,5 @@ given IDLE,
 PLAY, MEET, and REST packages from `VanillaBehaviorPackages`; `ActivityArbiter` serves them like adults and derives
 their daily context from that schedule. The behavior catalog contains adult profession routines and is not appropriate
 for baby villagers.
+
+[brain-integration]: behavior_system.md#vanilla-brain-integration-that-remains

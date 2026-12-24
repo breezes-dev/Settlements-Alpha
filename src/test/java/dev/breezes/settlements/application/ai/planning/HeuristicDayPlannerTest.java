@@ -519,6 +519,30 @@ class HeuristicDayPlannerTest {
     }
 
     @Test
+    void everyGivenSleepSchedule_buildsABundleThatKeepsIt_withAnchorsInItsNominalWindow() {
+        // Arrange — another author's schedule can be far shorter than any a profession's default gives
+        UUID villager = new UUID(11L, 0L);
+        for (ScheduleProfile profile : ScheduleProfile.defaultProfiles()) {
+            for (PlanDayType type : PlanDayType.values()) {
+                this.dayType = type;
+                for (DaySleepSchedule schedule : everyNominalWakingWindow(villager)) {
+                    // Act
+                    PlanningBundle bundle = this.planner.planDay(villager, profile.profession(), AVERAGE_WILL,
+                            RegistryAccess.EMPTY, CALENDAR_DAY, GENERATION, schedule, new Random(3));
+
+                    // Assert
+                    assertEquals(schedule, bundle.sleepSchedule());
+                    for (AgendaBlock block : bundle.agenda()) {
+                        int anchor = block.at().civilTick();
+                        assertTrue(anchor >= schedule.nominalWake().getCivilTick() && anchor < schedule.nominalBedtime().getCivilTick(),
+                                profile.profession() + " " + type + " " + schedule + " anchored at " + block.at());
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void sameRandomSeed_givesTheSamePlan_andDifferentSeedsGiveDifferentPlans() {
         // Arrange
         UUID villager = new UUID(11L, 0L);
@@ -704,6 +728,27 @@ class HeuristicDayPlannerTest {
         TimeOfDay nominalWake = wake != null ? wake : ScheduleProfile.defaultFor(profession).nominalWake(this.dayType);
         return this.planner.planDay(villager, profession, genetics, RegistryAccess.EMPTY, CALENDAR_DAY, GENERATION,
                 nominalWake, new Random(seed));
+    }
+
+    /**
+     * Returns a schedule for every valid pair of nominal wake and bedtime, with the villager's own offset.
+     */
+    private static List<DaySleepSchedule> everyNominalWakingWindow(UUID villager) {
+        GameTicks offset = GameTicks.of(Chronotype.forVillager(villager).wakeSleepOffsetTicks());
+        List<DaySleepSchedule> schedules = new ArrayList<>();
+        for (TimeOfDay wake : TimeOfDay.values()) {
+            for (TimeOfDay bedtime : TimeOfDay.values()) {
+                if (bedtime.getCivilTick() > wake.getCivilTick()) {
+                    schedules.add(DaySleepSchedule.builder()
+                            .nominalWake(wake)
+                            .nominalBedtime(bedtime)
+                            .nominalNextWake(TimeOfDay.AT_06_00)
+                            .wakeSleepOffset(offset)
+                            .build());
+                }
+            }
+        }
+        return schedules;
     }
 
     private static GeneticsProfile willOf(double will) {

@@ -49,7 +49,7 @@ public final class TradeAcceptSituationalRule implements CodeOwnedSituationalRul
 
     @Override
     public boolean isAdmissibleDuring(@Nullable Activity activity) {
-        return true;
+        return activity != Activity.REST;
     }
 
     @Override

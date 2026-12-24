@@ -1,5 +1,7 @@
 package dev.breezes.settlements.application.ai.planning;
 
+import dev.breezes.settlements.domain.ai.planning.DatedSleepSchedule;
+import dev.breezes.settlements.domain.ai.planning.DaySleepSchedule;
 import dev.breezes.settlements.domain.ai.planning.PlanAuthor;
 import dev.breezes.settlements.domain.ai.planning.PlanningArrival;
 import dev.breezes.settlements.domain.ai.planning.PlanningBundle;
@@ -105,6 +107,11 @@ public final class DailyPlanningState {
     @Getter
     @Nullable
     private PlanningBundle adoptedBundle;
+    /**
+     * The sleep schedule the villager was saved with, or null when none was restored or a bundle was adopted since.
+     */
+    @Nullable
+    private DatedSleepSchedule restoredSleepSchedule;
 
     private boolean sisSettleHeld;
     private long sisSettleNotBeforeNanos;
@@ -191,7 +198,7 @@ public final class DailyPlanningState {
             return ArrivalDecision.STAGED;
         }
 
-        this.adoptedBundle = bundle;
+        this.adopt(bundle);
         // The next day was requested against the old commitment; the lifecycle requests it again against the new one
         if (this.nextDayRequest != null && this.nextDayRequest.nominalWake != bundle.sleepSchedule().nominalNextWake()) {
             this.nextDayRequest = null;
@@ -222,16 +229,37 @@ public final class DailyPlanningState {
             return PromotionOutcome.PROMOTED_AWAITING_RESULT;
         }
 
-        this.adoptedBundle = next.acceptedBundle;
+        this.adopt(next.acceptedBundle);
         return PromotionOutcome.PROMOTED_WITH_STAGED_RESULT;
     }
 
     /**
-     * Returns the nominal wake the adopted bundle commits the day to, present exactly when the adopted bundle plans
-     * the day before it.
+     * Restores the sleep schedule the villager was saved with. It stands in for the adopted bundle's schedule until a
+     * bundle is adopted, and a {@link #reset} discards it.
+     */
+    public void restoreSleepSchedule(@Nonnull DatedSleepSchedule savedSchedule) {
+        this.restoredSleepSchedule = savedSchedule;
+    }
+
+    /**
+     * Returns the restored sleep schedule when it plans the day and no bundle was adopted since it was restored.
+     */
+    public Optional<DaySleepSchedule> restoredSleepScheduleFor(long calendarDay) {
+        if (this.restoredSleepSchedule == null || this.restoredSleepSchedule.calendarDay() != calendarDay) {
+            return Optional.empty();
+        }
+        return Optional.of(this.restoredSleepSchedule.sleepSchedule());
+    }
+
+    /**
+     * Returns the nominal wake the day before commits the day to, present exactly when the adopted bundle, or the
+     * restored sleep schedule while no bundle is adopted, plans that day before.
      */
     public Optional<TimeOfDay> committedNominalWakeFor(long calendarDay) {
-        if (this.adoptedBundle == null || this.adoptedBundle.calendarDay() != calendarDay - 1) {
+        if (this.adoptedBundle == null) {
+            return this.restoredSleepScheduleFor(calendarDay - 1).map(DaySleepSchedule::nominalNextWake);
+        }
+        if (this.adoptedBundle.calendarDay() != calendarDay - 1) {
             return Optional.empty();
         }
         return Optional.of(this.adoptedBundle.sleepSchedule().nominalNextWake());
@@ -395,9 +423,9 @@ public final class DailyPlanningState {
     }
 
     /**
-     * Forgets both days, the adopted bundle, every queued arrival, and the observed clock, and holds every SIS request
-     * of this villager until the settle delay has passed. The hold defers a request rather than cancelling it. A later
-     * reset replaces the hold.
+     * Forgets both days, the adopted bundle, the restored sleep schedule, every queued arrival, and the observed clock,
+     * and holds every SIS request of this villager until the settle delay has passed. The hold defers a request rather
+     * than cancelling it. A later reset replaces the hold.
      *
      * @param wallClockNanos a monotonic wall-clock reading, in nanoseconds, taken when the reset happens
      */
@@ -410,8 +438,14 @@ public final class DailyPlanningState {
         this.currentDayRequest = null;
         this.nextDayRequest = null;
         this.adoptedBundle = null;
+        this.restoredSleepSchedule = null;
         this.mailbox.clear();
         this.hasObservedClock = false;
+    }
+
+    private void adopt(PlanningBundle bundle) {
+        this.adoptedBundle = bundle;
+        this.restoredSleepSchedule = null;
     }
 
     private boolean hasSettled(long wallClockNanos) {

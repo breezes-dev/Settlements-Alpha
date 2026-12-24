@@ -81,8 +81,26 @@ public final class HeuristicDayPlanner {
     }
 
     /**
-     * Plans the day from the profession's schedule and the villager's chronotype. Agenda anchors use the nominal waking
-     * window, and duration checks use the exact waking window. Draws only from the supplied random.
+     * Returns the sleep schedule the heuristic gives the day: the profession's bedtime and next wake, shifted by the
+     * villager's chronotype.
+     *
+     * @param nominalWake the day's committed nominal wake, at or before the latest valid wake
+     */
+    public DaySleepSchedule sleepScheduleFor(@Nonnull UUID villagerId,
+                                             @Nonnull VillagerProfessionKey profession,
+                                             long calendarDay,
+                                             @Nonnull TimeOfDay nominalWake) {
+        ScheduleProfile profile = ScheduleProfile.defaultFor(profession);
+        return DaySleepSchedule.builder()
+                .nominalWake(nominalWake)
+                .nominalBedtime(DaySleepSchedule.validNominalBedtimeAfter(nominalWake, profile.nominalBedtime()))
+                .nominalNextWake(profile.nominalWake(this.weekCycleProvider.getDayType(calendarDay + 1)))
+                .wakeSleepOffset(GameTicks.of(Chronotype.forVillager(villagerId).wakeSleepOffsetTicks()))
+                .build();
+    }
+
+    /**
+     * Plans the day within the sleep schedule {@link #sleepScheduleFor} gives it.
      *
      * @param nominalWake the day's committed nominal wake, at or before the latest valid wake
      */
@@ -94,15 +112,25 @@ public final class HeuristicDayPlanner {
                                   @Nonnull PlanningGeneration generation,
                                   @Nonnull TimeOfDay nominalWake,
                                   @Nonnull Random random) {
+        return this.planDay(villagerId, profession, genetics, registryAccess, calendarDay, generation,
+                this.sleepScheduleFor(villagerId, profession, calendarDay, nominalWake), random);
+    }
+
+    /**
+     * Plans the day within the given sleep schedule, whoever authored it. Agenda anchors use its nominal waking window,
+     * and duration checks use its exact waking window. Draws only from the supplied random.
+     */
+    public PlanningBundle planDay(@Nonnull UUID villagerId,
+                                  @Nonnull VillagerProfessionKey profession,
+                                  @Nonnull GeneticsProfile genetics,
+                                  @Nonnull RegistryAccess registryAccess,
+                                  long calendarDay,
+                                  @Nonnull PlanningGeneration generation,
+                                  @Nonnull DaySleepSchedule sleepSchedule,
+                                  @Nonnull Random random) {
         ScheduleProfile profile = ScheduleProfile.defaultFor(profession);
         PlanDayType dayType = this.weekCycleProvider.getDayType(calendarDay);
         Chronotype chronotype = Chronotype.forVillager(villagerId);
-        DaySleepSchedule sleepSchedule = DaySleepSchedule.builder()
-                .nominalWake(nominalWake)
-                .nominalBedtime(DaySleepSchedule.validNominalBedtimeAfter(nominalWake, profile.nominalBedtime()))
-                .nominalNextWake(profile.nominalWake(this.weekCycleProvider.getDayType(calendarDay + 1)))
-                .wakeSleepOffset(GameTicks.of(chronotype.wakeSleepOffsetTicks()))
-                .build();
 
         Map<BehaviorKey, BehaviorOption> menu = this.planningMenuService.buildMenu(profession, registryAccess);
         List<WeightedBehavior> agendaOptions = new ArrayList<>();

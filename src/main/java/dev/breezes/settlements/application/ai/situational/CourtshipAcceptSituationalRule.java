@@ -50,7 +50,7 @@ public final class CourtshipAcceptSituationalRule implements CodeOwnedSituationa
 
     @Override
     public boolean isAdmissibleDuring(@Nullable Activity activity) {
-        return true;
+        return activity != Activity.REST;
     }
 
     @Override

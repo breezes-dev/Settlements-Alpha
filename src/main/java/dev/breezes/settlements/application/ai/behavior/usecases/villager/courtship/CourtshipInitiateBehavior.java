@@ -85,6 +85,8 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
         this.membershipService = membershipService;
 
         this.preconditions.add(this.canInitiateCourtship());
+        // A receiver that goes to rest stops answering, and the presenter would otherwise follow it to its bed
+        this.continueConditions.add(ICondition.named("ReceiverStillUpBeforeCourtship", this::isReceiverStillAvailable));
         this.initializeStateMachine(this.createControlStep(), Stage.CLOSED);
     }
 
@@ -116,6 +118,24 @@ public final class CourtshipInitiateBehavior extends VillagerStateMachineBehavio
 
     private ICondition<BaseVillager> canInitiateCourtship() {
         return ICondition.named("can initiate courtship", villager -> selectCandidate(villager).isPresent());
+    }
+
+    /**
+     * Returns false only when the courtship has not begun yet and its receiver is resting.
+     */
+    private boolean isReceiverStillAvailable(@Nonnull BaseVillager presenter) {
+        CourtshipSession session = this.currentSession(presenter).orElse(null);
+        if (session == null) {
+            return true;
+        }
+
+        return switch (session.getPhase()) {
+            case INVITE_SENT, ACCEPTED, APPROACH -> resolveParticipant(presenter.level(), session.getReceiverId())
+                    .filter(BaseVillager::isResting)
+                    .isEmpty();
+            // A courtship in progress checks both villagers itself
+            case COURTSHIP, BIRTH, COMPLETED, ABORTED -> true;
+        };
     }
 
     /**

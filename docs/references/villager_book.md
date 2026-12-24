@@ -266,7 +266,7 @@ for how outlines share the screen.
 the behavior that gets it that kind, how many it keeps against today's limit, and what a later level adds. The icon is
 washed out while the limit is zero.
 
-A baby's book, and an adult's once the facts show no pets and no room for any, holds a picture slot facing a centered
+A baby's book, and an adult's once the facts show no pets and no room for any, holds one picture facing a centered
 note instead. Like the Day chapter, the spread takes the villager's age from when the book opened. While the facts are
 missing, an adult's pages hold their headings alone.
 

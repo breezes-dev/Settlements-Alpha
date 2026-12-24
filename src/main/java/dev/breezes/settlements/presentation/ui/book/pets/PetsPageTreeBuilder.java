@@ -81,7 +81,8 @@ public final class PetsPageTreeBuilder implements NodeTreePage.TreeBuilder {
     public PageNode buildTree(@Nonnull VillagerBookFacts facts) {
         VillagerPetsSnapshot snapshot = facts.pets();
         if (showsPictureAndNote(this.baby, snapshot)) {
-            return new PageDecorationSlotNode(PageDecorationSlot.PETS_PICTURE, null);
+            return new PageDecorationSlotNode(PageDecorationSlot.PETS_PICTURE,
+                    PageDecorationSlot.PETS_PICTURE.spriteOf("cat_stroll"));
         }
 
         PageRuledHeadingNode heading = new PageRuledHeadingNode(Component.translatable(KEY_PREFIX + "heading"));

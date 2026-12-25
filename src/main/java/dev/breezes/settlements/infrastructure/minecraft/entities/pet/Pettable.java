@@ -14,8 +14,17 @@ public interface Pettable {
     /**
      * Triggers this animal's pet reaction from the given actor.
      *
-     * @return whether the pet landed (false while on cooldown, or when called client-side)
+     * @return whether the pet landed (false while on cooldown, when the animal turned it down, or when called
+     * client-side)
      */
     boolean pet(@Nonnull LivingEntity actor);
+
+    /**
+     * Returns whether this animal has had enough of being petted and turns down further pets for now.
+     * Meaningful only on the server.
+     */
+    default boolean isAnnoyedByPetting() {
+        return false;
+    }
 
 }

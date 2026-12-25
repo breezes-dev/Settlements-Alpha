@@ -176,10 +176,13 @@ public class PetAnimalBehavior extends VillagerStateMachineBehavior {
     }
 
     /**
-     * Returns whether the animal is alive, in the level, and a member of the pettable tag.
+     * Returns whether the animal is alive, in the level, a member of the pettable tag, and not annoyed by petting.
      */
     public static boolean isPettable(@Nonnull LivingEntity animal, @Nonnull Level level) {
-        return animal.isAlive() && animal.level() == level && animal.getType().is(SettlementsEntityTypeTags.PETTABLE);
+        return animal.isAlive()
+                && animal.level() == level
+                && animal.getType().is(SettlementsEntityTypeTags.PETTABLE)
+                && !(animal instanceof Pettable pettable && pettable.isAnnoyedByPetting());
     }
 
     private void performPet(@Nonnull BehaviorContext<BaseVillager> context) {

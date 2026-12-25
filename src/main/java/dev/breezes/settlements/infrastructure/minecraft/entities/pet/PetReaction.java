@@ -69,6 +69,39 @@ public class PetReaction {
      */
     public boolean trigger(@Nonnull LivingEntity animal) {
         Level level = animal.level();
+        if (!this.tryStartCooldown(level)) {
+            return false;
+        }
+
+        Location location = applyHeartsAndRegeneration(animal);
+        location.playSound(this.sound, SOUND_VOLUME, SOUND_PITCH, SoundSource.NEUTRAL);
+        level.broadcastEntityEvent(animal, SQUISH_EVENT_ID);
+        return true;
+    }
+
+    /**
+     * Shows the given animal turning a pet down: the annoyed sound and a few puffs of smoke. Shares its cooldown with
+     * {@link #trigger}. Server-authoritative: no-op client-side or while still on cooldown.
+     *
+     * @return whether the refusal played
+     */
+    public boolean triggerRefusal(@Nonnull LivingEntity animal, @Nonnull SoundEvent annoyedSound) {
+        if (!this.tryStartCooldown(animal.level())) {
+            return false;
+        }
+
+        Location location = Location.fromEntity(animal, false);
+        location.playSound(annoyedSound, SOUND_VOLUME, SOUND_PITCH, SoundSource.NEUTRAL);
+        location.displayParticles(ParticleTypes.SMOKE, 6, 0.35, 0.5, 0.35, 0.01);
+        return true;
+    }
+
+    /**
+     * Starts the cooldown, unless it is still running or this is the client.
+     *
+     * @return whether the cooldown was started
+     */
+    private boolean tryStartCooldown(Level level) {
         if (level.isClientSide()) {
             return false;
         }
@@ -77,11 +110,8 @@ public class PetReaction {
         if (now < this.nextAllowedGameTime) {
             return false;
         }
-        this.nextAllowedGameTime = now + this.cooldown.getTicksAsInt();
 
-        Location location = applyHeartsAndRegeneration(animal);
-        location.playSound(this.sound, SOUND_VOLUME, SOUND_PITCH, SoundSource.NEUTRAL);
-        level.broadcastEntityEvent(animal, SQUISH_EVENT_ID);
+        this.nextAllowedGameTime = now + this.cooldown.getTicksAsInt();
         return true;
     }
 

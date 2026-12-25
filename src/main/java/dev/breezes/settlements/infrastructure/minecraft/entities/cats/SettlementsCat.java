@@ -9,6 +9,7 @@ import dev.breezes.settlements.domain.animal.PetSquish;
 import dev.breezes.settlements.domain.exceptions.SpawnFailedException;
 import dev.breezes.settlements.domain.time.ClockTicks;
 import dev.breezes.settlements.domain.world.location.Location;
+import dev.breezes.settlements.infrastructure.minecraft.entities.cats.goals.CatRunAwayWhenAnnoyedGoal;
 import dev.breezes.settlements.infrastructure.minecraft.entities.cats.goals.CatSitWhenOrderedToGoal;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetFollowOwnerGoal;
 import dev.breezes.settlements.infrastructure.minecraft.entities.pet.PetOwnerLookup;
@@ -55,6 +56,16 @@ public class SettlementsCat extends Cat implements ISettlementsBrainEntity, Pett
     private static final String DISPLAY_COLLAR_TAG = "collar";
     private static final String DISPLAY_BABY_TAG = "baby";
 
+    /**
+     * How many pets in a row the cat enjoys. The next one annoys it.
+     */
+    private static final int MAX_PETS_IN_A_ROW = 5;
+
+    /**
+     * How long the cat must go without being petted to forget the pets so far, and to calm down once annoyed.
+     */
+    private static final ClockTicks CALM_DOWN_DURATION = ClockTicks.seconds(10);
+
     private final IBrain settlementsBrain;
     private final INavigationManager<SettlementsCat> navigationManager;
 
@@ -65,6 +76,14 @@ public class SettlementsCat extends Cat implements ISettlementsBrainEntity, Pett
             .cooldown(ClockTicks.seconds(1))
             .sound(SoundEvents.CAT_AMBIENT)
             .build();
+
+    private int petsInARow;
+    private long calmAtGameTime;
+
+    /**
+     * The entity whose pet last annoyed the cat, kept as an id so the cat never holds on to an entity that has left.
+     */
+    private int annoyedByEntityId;
 
     public SettlementsCat(EntityType<? extends Cat> entityType, Level level) {
         super(entityType, level);
@@ -120,6 +139,7 @@ public class SettlementsCat extends Cat implements ISettlementsBrainEntity, Pett
                 || goal instanceof FollowOwnerGoal
                 || goal instanceof WaterAvoidingRandomStrollGoal);
         this.goalSelector.addGoal(1, new CatSitWhenOrderedToGoal(this));
+        this.goalSelector.addGoal(2, new CatRunAwayWhenAnnoyedGoal(this));
         // TODO: let cats roam further from their owner than vanilla does, without raising the follow start distance past
         //  vanilla's teleport distance, which turns every follow into a teleport
         this.goalSelector.addGoal(6, new PetFollowOwnerGoal(this, this::isFollowOwnerLocked, 1.0D, 10.0F, 5.0F));
@@ -243,15 +263,36 @@ public class SettlementsCat extends Cat implements ISettlementsBrainEntity, Pett
 
     /**
      * Reacts to being petted with a short squish, a meow, and a couple of hearts.
-     * <p>
-     * Takes the acting {@link LivingEntity} rather than a {@link Player} so a future villager (or baby
-     * villager) behavior can pet a cat through this exact path — the player is just the first caller.
+     * After too many pets in a row, whoever they came from, the cat hisses and runs away from the actor instead.
+     * Petting an annoyed cat keeps it annoyed.
      *
-     * @return whether the pet actually landed (false while on cooldown, or when called client-side)
+     * @return whether the pet landed (false while on cooldown, when the cat hissed, or when called client-side)
      */
     @Override
     public boolean pet(@Nonnull LivingEntity actor) {
-        return this.petReaction.trigger(this);
+        long gameTime = this.level().getGameTime();
+        int petsInARowWithThisOne = gameTime < this.calmAtGameTime ? this.petsInARow + 1 : 1;
+        boolean enjoyed = petsInARowWithThisOne <= MAX_PETS_IN_A_ROW;
+
+        boolean reacted = enjoyed
+                ? this.petReaction.trigger(this)
+                : this.petReaction.triggerRefusal(this, this.getAnnoyedSound());
+        // Count only what the cat reacted to, so clicking faster than the cooldown doesn't annoy it sooner
+        if (!reacted) {
+            return false;
+        }
+
+        this.petsInARow = petsInARowWithThisOne;
+        this.calmAtGameTime = gameTime + CALM_DOWN_DURATION.getTicks();
+        if (!enjoyed) {
+            this.annoyedByEntityId = actor.getId();
+        }
+        return enjoyed;
+    }
+
+    @Override
+    public boolean isAnnoyedByPetting() {
+        return this.petsInARow > MAX_PETS_IN_A_ROW && this.level().getGameTime() < this.calmAtGameTime;
     }
 
     @Override

@@ -79,7 +79,12 @@ public class VanillaMemoryNavigationManager<T extends BaseVillager> implements I
     public boolean canReach(@Nonnull Location target, double distance) {
         // Use vanilla's own pathfinder to produce a trial path
         Path path = this.villager.getNavigation().createPath(target.toBlockPos(), Mth.floor(distance));
-        return path != null && path.canReach();
+        if (path == null) {
+            return false;
+        }
+
+        // A villager already walking there gets its current path back, which may have been judged by a shorter distance
+        return path.canReach() || path.getDistToTarget() <= distance;
     }
 
     private double agility() {

@@ -116,6 +116,7 @@ public final class PoolModule {
                 .entry(PoolEntry.of(BehaviorKey.BREED_COWS))
                 .entry(PoolEntry.of(BehaviorKey.WASH_LEATHER))
                 .entry(PoolEntry.of(BehaviorKey.DYE_LEATHER))
+                .entry(PoolEntry.of(BehaviorKey.CLEAN_CAULDRON))
                 .build();
     }
 

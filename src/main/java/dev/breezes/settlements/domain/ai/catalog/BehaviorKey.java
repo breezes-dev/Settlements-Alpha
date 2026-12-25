@@ -110,6 +110,7 @@ public record BehaviorKey(String id) {
     // Leatherworking
     public static final BehaviorKey WASH_LEATHER = new BehaviorKey("wash_leather");
     public static final BehaviorKey DYE_LEATHER = new BehaviorKey("dye_leather");
+    public static final BehaviorKey CLEAN_CAULDRON = new BehaviorKey("clean_cauldron");
 
     public BehaviorKey {
         Validate.isTrue(isValidId(id), "BehaviorKey id must be nonblank and at most %d chars", MAX_ID_LENGTH);

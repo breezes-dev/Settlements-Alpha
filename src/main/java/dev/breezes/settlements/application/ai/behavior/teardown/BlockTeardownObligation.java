@@ -47,7 +47,7 @@ public sealed interface BlockTeardownObligation extends TeardownObligation
      */
     @Override
     default void eraseRecord(@Nonnull ServerLevel level) {
-        LevelChunk chunk = this.findLoadedChunk(level);
+        LevelChunk chunk = findLoadedChunk(level, this.pos());
         if (chunk == null) {
             return;
         }
@@ -68,14 +68,23 @@ public sealed interface BlockTeardownObligation extends TeardownObligation
      * Returns whether the block's chunk is loaded and holds this record.
      */
     default boolean isRecorded(@Nonnull ServerLevel level) {
-        LevelChunk chunk = this.findLoadedChunk(level);
+        LevelChunk chunk = findLoadedChunk(level, this.pos());
         return chunk != null && copyRecordsOf(chunk).contains(this);
     }
 
+    /**
+     * Returns whether any temporary change to the block at this position still has to be undone.
+     * Returns false if its chunk is not loaded.
+     */
+    static boolean hasRecordAt(@Nonnull ServerLevel level, @Nonnull BlockPos pos) {
+        LevelChunk chunk = findLoadedChunk(level, pos);
+        return chunk != null && copyRecordsOf(chunk).stream().anyMatch(record -> record.pos().equals(pos));
+    }
+
     @Nullable
-    private LevelChunk findLoadedChunk(ServerLevel level) {
-        return level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(this.pos().getX()),
-                SectionPos.blockToSectionCoord(this.pos().getZ()));
+    private static LevelChunk findLoadedChunk(ServerLevel level, BlockPos pos) {
+        return level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()),
+                SectionPos.blockToSectionCoord(pos.getZ()));
     }
 
     private static List<BlockTeardownObligation> copyRecordsOf(LevelChunk chunk) {

@@ -80,6 +80,8 @@ import dev.breezes.settlements.application.ai.behavior.usecases.villager.hunger.
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.hunger.MealPresenter;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.idle.WalkDogBehavior;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.idle.WalkDogConfig;
+import dev.breezes.settlements.application.ai.behavior.usecases.villager.leatherworking.cleancauldron.CleanCauldronBehavior;
+import dev.breezes.settlements.application.ai.behavior.usecases.villager.leatherworking.cleancauldron.CleanCauldronConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.leatherworking.dyeleather.DyeLeatherBehavior;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.leatherworking.dyeleather.DyeLeatherConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.leatherworking.washleather.WashLeatherBehavior;
@@ -1557,6 +1559,30 @@ public final class BehaviorCatalogModule {
                         .iconItemId(ResourceLocation.withDefaultNamespace("leather"))
                         .build())
                 .factory(request -> new WashLeatherBehavior(config, support))
+                .build();
+    }
+
+    @Provides
+    @IntoSet
+    static BehaviorCatalogEntry cleanCauldron(CleanCauldronConfig config, BehaviorSupport support) {
+        return BehaviorCatalogEntry.builder()
+                .descriptor(BehaviorPlanningMetadata.builder()
+                        .key(BehaviorKey.CLEAN_CAULDRON)
+                        .displayName("Clean Cauldron")
+                        .description("Scrub out the cauldron and leave it empty")
+                        .category(BehaviorCategory.WORK)
+                        .intensity(WorkIntensity.LIGHT)
+                        .requiredChannel(BehaviorChannel.INTERACTION)
+                        .requiredChannel(BehaviorChannel.MOVEMENT)
+                        .estimatedDuration(ClockTicks.seconds(15).asGameTicks())
+                        .planUse(InvocationUse.AGENDA)
+                        .interruptible(true)
+                        .build())
+                .displayInfo(BehaviorDisplayMetadata.builder()
+                        .displayNameKey(BehaviorKey.CLEAN_CAULDRON.displayNameKey())
+                        .iconItemId(ResourceLocation.withDefaultNamespace("cauldron"))
+                        .build())
+                .factory(request -> new CleanCauldronBehavior(config, support))
                 .build();
     }
 

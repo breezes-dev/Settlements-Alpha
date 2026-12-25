@@ -37,6 +37,7 @@ import net.minecraft.core.particles.ColorParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -47,8 +48,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.DyedItemColor;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -100,7 +99,9 @@ public class DyeLeatherBehavior extends VillagerStateMachineBehavior {
     public DyeLeatherBehavior(DyeLeatherConfig config, BehaviorSupport support) {
         super(log, support, config.experienceReward());
 
-        this.jobSiteBlockExistsCondition = new JobSiteBlockExistsCondition<>(block -> block != null && block.is(Blocks.CAULDRON), 1);
+        // The cauldron's contents don't matter because the dye goes onto the armor by hand
+        this.jobSiteBlockExistsCondition = new JobSiteBlockExistsCondition<>(
+                block -> block != null && block.getBlockState().is(BlockTags.CAULDRONS), 1);
         this.preconditions.add(this.jobSiteBlockExistsCondition);
 
         this.cauldron = null;
@@ -157,12 +158,7 @@ public class DyeLeatherBehavior extends VillagerStateMachineBehavior {
                                    @Nonnull Level world,
                                    @Nonnull BaseVillager entity,
                                    @Nonnull BehaviorContext<BaseVillager> context) {
-        if (this.cauldronPos == null) {
-            return false;
-        }
-
-        BlockState current = world.getBlockState(this.cauldronPos);
-        return current.is(Blocks.CAULDRON) || current.is(Blocks.WATER_CAULDRON);
+        return this.cauldronPos != null && world.getBlockState(this.cauldronPos).is(BlockTags.CAULDRONS);
     }
 
     @Override

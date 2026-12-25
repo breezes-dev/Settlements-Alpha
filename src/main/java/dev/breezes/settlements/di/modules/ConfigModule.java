@@ -38,6 +38,7 @@ import dev.breezes.settlements.application.ai.behavior.usecases.villager.farming
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.fishing.FishingConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.forge.ForgeToolConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.idle.WalkDogConfig;
+import dev.breezes.settlements.application.ai.behavior.usecases.villager.leatherworking.cleancauldron.CleanCauldronConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.leatherworking.dyeleather.DyeLeatherConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.leatherworking.washleather.WashLeatherConfig;
 import dev.breezes.settlements.application.ai.behavior.usecases.villager.librarian.BindVexesConfig;
@@ -252,6 +253,12 @@ public final class ConfigModule {
     @Singleton
     static DyeLeatherConfig dyeLeatherConfig() {
         return ConfigFactory.create(DyeLeatherConfig.class);
+    }
+
+    @Provides
+    @Singleton
+    static CleanCauldronConfig cleanCauldronConfig() {
+        return ConfigFactory.create(CleanCauldronConfig.class);
     }
 
     @Provides

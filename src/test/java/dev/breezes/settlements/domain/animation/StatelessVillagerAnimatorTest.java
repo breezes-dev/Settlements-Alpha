@@ -144,9 +144,10 @@ class StatelessVillagerAnimatorTest {
     }
 
     private static void assertAtRest(AnimationPose pose, int channel) {
-        float rest = pose.getRig().kind(channel).getRest();
+        AnimationRig rig = pose.getRig();
         for (int axis = 0; axis < AnimationPose.COMPONENTS; axis++) {
-            assertEquals(rest, pose.get(channel, axis), 0.0F, pose.getRig().channel(channel).getId() + " axis " + axis);
+            assertEquals(rig.rest(channel, axis), pose.get(channel, axis), 0.0F,
+                    rig.channel(channel).getId() + " axis " + axis);
         }
     }
 

@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 import javax.annotation.Nonnull;
 
@@ -26,24 +27,45 @@ public final class AnimationTarget<V> {
     private final AnimationChannelKind kind;
 
     /**
-     * Creates the bone's rotation channel.
+     * The value this channel holds where nothing animates it.
+     */
+    private final Vector3fc rest;
+
+    /**
+     * Creates the bone's rotation channel, resting at the neutral rotation.
      */
     public static AnimationTarget<Vector3f> rotation(@Nonnull String id, @Nonnull AnimationBone bone) {
-        return new AnimationTarget<>(id, bone, AnimationChannelKind.ROTATION);
+        return new AnimationTarget<>(id, bone, AnimationChannelKind.ROTATION,
+                neutral(AnimationChannelKind.ROTATION));
     }
 
     /**
-     * Creates the bone's translation channel.
+     * Creates the bone's translation channel, resting at the neutral translation.
      */
     public static AnimationTarget<Vec3> translation(@Nonnull String id, @Nonnull AnimationBone bone) {
-        return new AnimationTarget<>(id, bone, AnimationChannelKind.TRANSLATION);
+        return new AnimationTarget<>(id, bone, AnimationChannelKind.TRANSLATION,
+                neutral(AnimationChannelKind.TRANSLATION));
     }
 
     /**
-     * Creates the bone's scale channel.
+     * Creates the bone's scale channel, resting at the neutral scale.
      */
     public static AnimationTarget<Vector3f> scale(@Nonnull String id, @Nonnull AnimationBone bone) {
-        return new AnimationTarget<>(id, bone, AnimationChannelKind.SCALE);
+        return scale(id, bone, neutral(AnimationChannelKind.SCALE));
+    }
+
+    /**
+     * Creates the bone's scale channel with its own rest scale.
+     * A clip must own a channel that rests at zero to move it, because a factor multiplied onto zero stays zero.
+     */
+    public static AnimationTarget<Vector3f> scale(@Nonnull String id,
+                                                  @Nonnull AnimationBone bone,
+                                                  @Nonnull Vector3fc rest) {
+        return new AnimationTarget<>(id, bone, AnimationChannelKind.SCALE, new Vector3f(rest));
+    }
+
+    private static Vector3fc neutral(@Nonnull AnimationChannelKind kind) {
+        return new Vector3f(kind.getNeutral());
     }
 
     /**

@@ -34,8 +34,8 @@ final class PupilContainment {
      * <p>
      * A pupil wider than the white is narrowed to fit. Outward movement stops at the white's outer edge. Inward and
      * downward movement squash against the white's inner and bottom edges, respectively, while the opposite edge
-     * follows the requested translation until {@link #MIN_SQUASHED_SHARE} is reached. Upward movement may hide half
-     * the pupil beneath the eyelid, with its center stopping at the white's top edge.
+     * follows the requested translation until {@link #MIN_SQUASHED_SHARE} is reached. Upward movement cuts the pupil
+     * off at the white's top edge, leaving at least half of it.
      *
      * @param pose pose on the villager rig; not validated
      */
@@ -75,17 +75,18 @@ final class PupilContainment {
         pose.set(translation, X, translationX);
 
         float height = VillagerEye.PUPIL_REST_SIZE * pose.get(scale, Y);
-        // Allowing half the pupil beneath the upper eyelid requires clamping its center rather than its top edge
-        float translationY = Math.max(pose.get(translation, Y), WHITE_TOP_Y - VillagerEye.PUPIL_REST_Y);
-        float bottomY = VillagerEye.PUPIL_REST_Y + translationY + height / 2.0F;
-        if (bottomY > WHITE_BOTTOM_Y) {
-            // Keep the bottom edge fixed so a downward push compresses the pupil and reveals more white above
-            float topY = Math.min(bottomY - height, WHITE_BOTTOM_Y - MIN_SQUASHED_SHARE * height);
-            float squashedHeight = WHITE_BOTTOM_Y - topY;
-            translationY = WHITE_BOTTOM_Y - squashedHeight / 2.0F - VillagerEye.PUPIL_REST_Y;
-            pose.set(scale, Y, squashedHeight / VillagerEye.PUPIL_REST_SIZE);
+        float centerY = VillagerEye.PUPIL_REST_Y + pose.get(translation, Y);
+        float topY = centerY - height / 2.0F;
+        float bottomY = centerY + height / 2.0F;
+        if (topY >= WHITE_TOP_Y && bottomY <= WHITE_BOTTOM_Y) {
+            return;
         }
-        pose.set(translation, Y, translationY);
+        // A downward push moves only the top edge, so the pupil compresses and reveals more white above. An upward push
+        // moves only the bottom edge, so the pupil looks cut off, since a whole one would show above a closed eyelid
+        topY = Math.max(Math.min(topY, WHITE_BOTTOM_Y - MIN_SQUASHED_SHARE * height), WHITE_TOP_Y);
+        bottomY = Math.min(Math.max(bottomY, WHITE_TOP_Y + height / 2.0F), WHITE_BOTTOM_Y);
+        pose.set(translation, Y, (topY + bottomY) / 2.0F - VillagerEye.PUPIL_REST_Y);
+        pose.set(scale, Y, (bottomY - topY) / VillagerEye.PUPIL_REST_SIZE);
     }
 
 }

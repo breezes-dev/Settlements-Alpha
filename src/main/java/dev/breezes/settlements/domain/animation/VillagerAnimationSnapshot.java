@@ -13,7 +13,7 @@ import javax.annotation.Nonnull;
 public final class VillagerAnimationSnapshot {
 
     /**
-     * The resolved villager pose, rest-relative per channel kind.
+     * The resolved villager pose.
      */
     private final AnimationPose pose = new AnimationPose(VillagerAnimationRig.RIG);
 

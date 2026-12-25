@@ -1,7 +1,7 @@
 package dev.breezes.settlements.domain.animation;
 
 import dev.breezes.settlements.shared.util.ResourceLocationUtil;
-import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -35,9 +35,11 @@ class AmbientBlinkTest {
         KeyframeAnimation clip = KeyframeAnimation.fromTracks()
                 .id(ResourceLocationUtil.mod("animation/test/still_blink"))
                 .durationTicks(4)
-                .track(AnimationTrack.<Vec3>builder()
-                        .target(AnimationTargets.EYELID_LEFT_TRANSLATION)
-                        .keyframes(List.of(new Keyframe<>(0, Vec3.ZERO, Easing.LINEAR)))
+                .track(AnimationTrack.<Vector3f>builder()
+                        .target(AnimationTargets.EYELID_LEFT_SCALE)
+                        .keyframes(List.of(
+                                new Keyframe<>(0, new Vector3f(VillagerEye.EYELID_OPEN_SCALE), Easing.LINEAR)
+                        ))
                         .build())
                 .build();
         BakedAnimation baked = BakedAnimation.bake(clip, VillagerAnimationRig.RIG);

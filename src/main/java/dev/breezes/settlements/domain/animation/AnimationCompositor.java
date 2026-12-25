@@ -40,11 +40,10 @@ public final class AnimationCompositor {
         AnimationRig rig = pose.getRig();
         float[] values = pose.values();
         for (int channel = 0; channel < rig.getChannelCount(); channel++) {
-            AnimationChannelKind kind = rig.kind(channel);
             int base = channel * AnimationPose.COMPONENTS;
             for (int axis = 0; axis < AnimationPose.COMPONENTS; axis++) {
                 float lower = values[base + axis];
-                values[base + axis] = lower + slotWeight * delta(contribution, channel, base + axis, kind, lower);
+                values[base + axis] = lower + slotWeight * delta(contribution, channel, axis, lower);
             }
         }
 
@@ -91,7 +90,6 @@ public final class AnimationCompositor {
         AnimationRig rig = pose.getRig();
         float[] values = pose.values();
         for (int channel = 0; channel < rig.getChannelCount(); channel++) {
-            AnimationChannelKind kind = rig.kind(channel);
             int base = channel * AnimationPose.COMPONENTS;
             for (int axis = 0; axis < AnimationPose.COMPONENTS; axis++) {
                 // Resolve against the same input; applying them in sequence would give later alternatives priority
@@ -99,7 +97,7 @@ public final class AnimationCompositor {
                 float blendedDelta = 0.0F;
                 for (int alternative = 0; alternative < alternativeCount; alternative++) {
                     blendedDelta += shares[alternative]
-                            * delta(alternatives[alternative], channel, base + axis, kind, lower);
+                            * delta(alternatives[alternative], channel, axis, lower);
                 }
                 values[base + axis] = lower + slotWeight * blendedDelta;
             }
@@ -121,21 +119,22 @@ public final class AnimationCompositor {
      */
     private static float delta(@Nonnull AnimationContribution contribution,
                                int channel,
-                               int component,
-                               @Nonnull AnimationChannelKind kind,
+                               int axis,
                                float lower) {
+        AnimationRig rig = contribution.getRig();
+        int component = channel * AnimationPose.COMPONENTS + axis;
         boolean keyed = contribution.keyedFlags()[channel];
         float coverage = contribution.coverages()[channel];
         if (coverage > 0.0F) {
             // Missing keys must not release ownership, or a crossfade to rest would expose the lower pose
-            float target = keyed ? contribution.values().values()[component] : kind.getRest();
+            float target = keyed ? contribution.values().values()[component] : rig.rest(channel, axis);
             return coverage * (target - lower);
         }
         if (!keyed) {
             return 0.0F;
         }
         float value = contribution.values().values()[component];
-        return kind == AnimationChannelKind.SCALE
+        return rig.kind(channel) == AnimationChannelKind.SCALE
                 ? lower * (value - 1.0F)
                 : value;
     }

@@ -8,7 +8,7 @@ import java.util.Objects;
 /**
  * Mutable values for every channel of one rig.
  * Axis indexes 0, 1, and 2 address X, Y, and Z.
- * Values use the rest-relative convention of each channel's {@link AnimationChannelKind}.
+ * Values follow the convention of each channel's {@link AnimationChannelKind}.
  */
 public final class AnimationPose {
 
@@ -47,13 +47,7 @@ public final class AnimationPose {
     }
 
     public void resetToRest() {
-        for (int channel = 0; channel < this.rig.getChannelCount(); channel++) {
-            float rest = this.rig.kind(channel).getRest();
-            int base = channel * COMPONENTS;
-            this.values[base] = rest;
-            this.values[base + 1] = rest;
-            this.values[base + 2] = rest;
-        }
+        this.rig.copyRestInto(this.values);
     }
 
     /**

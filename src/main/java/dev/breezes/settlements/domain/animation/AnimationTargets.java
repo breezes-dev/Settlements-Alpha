@@ -114,10 +114,12 @@ public final class AnimationTargets {
     public static final AnimationTarget<Vector3f> MOUTH_SCALE =
             AnimationTarget.scale("model_part:mouth.scale", MOUTH_BONE);
 
-    public static final AnimationTarget<Vec3> EYELID_LEFT_TRANSLATION =
-            AnimationTarget.translation("model_part:eyelid_left.translation", EYELID_LEFT_BONE);
-    public static final AnimationTarget<Vec3> EYELID_RIGHT_TRANSLATION =
-            AnimationTarget.translation("model_part:eyelid_right.translation", EYELID_RIGHT_BONE);
+    // An eyelid hangs from the top edge of its eye's white. It rests folded to no height, so an open eye shows no lid,
+    // and its full height covers the white
+    public static final AnimationTarget<Vector3f> EYELID_LEFT_SCALE =
+            AnimationTarget.scale("model_part:eyelid_left.scale", EYELID_LEFT_BONE, VillagerEye.EYELID_OPEN_SCALE);
+    public static final AnimationTarget<Vector3f> EYELID_RIGHT_SCALE =
+            AnimationTarget.scale("model_part:eyelid_right.scale", EYELID_RIGHT_BONE, VillagerEye.EYELID_OPEN_SCALE);
 
     public static final AnimationTarget<Vec3> EYEBALL_LEFT_TRANSLATION =
             AnimationTarget.translation("model_part:eyeball_left.translation", EYEBALL_LEFT_BONE);

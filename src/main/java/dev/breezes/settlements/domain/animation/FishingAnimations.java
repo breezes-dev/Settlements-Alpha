@@ -363,7 +363,7 @@ public final class FishingAnimations {
                 .blendOutTicks(BLEND_OUT_TICKS)
                 .owns(VillagerAnimationRig.HEAD_ROTATION)
                 .owns(VillagerAnimationRig.LEG_ROTATION)
-                // The lids hold the eyes wide, which an owning blink would otherwise close fully
+                // The clip holds the eyes wide, and a blink would close them
                 .suppresses(SuppressibleComponent.BLINK)
                 .arms(ArmConfiguration.BOTH_CROSSED)
                 .track(AnimationTrack.<Vector3f>builder()
@@ -512,12 +512,6 @@ public final class FishingAnimations {
                         ))
                         .build())
                 // Braced, strained face held for the whole fight
-                .track(AnimationTrack.<Vec3>builder()
-                        .target(AnimationTargets.EYELID_LEFT_TRANSLATION)
-                        .keyframes(List.of(
-                                new Keyframe<>(0, new Vec3(0.0, -1.0, 0.0), Easing.LINEAR)
-                        ))
-                        .build())
                 .track(AnimationTrack.<Vector3f>builder()
                         .target(AnimationTargets.EYEBALL_LEFT_SCALE)
                         .keyframes(List.of(
@@ -536,12 +530,6 @@ public final class FishingAnimations {
                         .target(AnimationTargets.PUPIL_LEFT_SCALE)
                         .keyframes(List.of(
                                 new Keyframe<>(0, new Vector3f(1.0f, 0.7f, 1.0f), Easing.CUBIC)
-                        ))
-                        .build())
-                .track(AnimationTrack.<Vec3>builder()
-                        .target(AnimationTargets.EYELID_RIGHT_TRANSLATION)
-                        .keyframes(List.of(
-                                new Keyframe<>(0, new Vec3(0.0, -1.0, 0.0), Easing.LINEAR)
                         ))
                         .build())
                 .track(AnimationTrack.<Vector3f>builder()
@@ -579,7 +567,7 @@ public final class FishingAnimations {
                 .blendOutTicks(BLEND_OUT_TICKS)
                 .owns(VillagerAnimationRig.HEAD_ROTATION)
                 .owns(VillagerAnimationRig.LEG_ROTATION)
-                // The lids hold the eyes wide, which an owning blink would otherwise close fully
+                // The clip holds the eyes wide, and a blink would close them
                 .suppresses(SuppressibleComponent.BLINK)
                 .arms(ArmConfiguration.BOTH_CROSSED)
                 .track(AnimationTrack.<Vector3f>builder()
@@ -659,13 +647,6 @@ public final class FishingAnimations {
                                 new Keyframe<>(3, Vec3.ZERO, Easing.CUBIC)
                         ))
                         .build())
-                .track(AnimationTrack.<Vec3>builder()
-                        .target(AnimationTargets.EYELID_LEFT_TRANSLATION)
-                        .keyframes(List.of(
-                                new Keyframe<>(0, new Vec3(0.0, -1.0, 0.0), Easing.CUBIC),
-                                new Keyframe<>(3, Vec3.ZERO, Easing.CUBIC)
-                        ))
-                        .build())
                 .track(AnimationTrack.<Vector3f>builder()
                         .target(AnimationTargets.EYEBALL_LEFT_SCALE)
                         .keyframes(List.of(
@@ -685,13 +666,6 @@ public final class FishingAnimations {
                         .keyframes(List.of(
                                 new Keyframe<>(0, new Vector3f(1.0f, 0.7f, 1.0f), Easing.CUBIC),
                                 new Keyframe<>(3, new Vector3f(1.0f, 1.0f, 1.0f), Easing.CUBIC)
-                        ))
-                        .build())
-                .track(AnimationTrack.<Vec3>builder()
-                        .target(AnimationTargets.EYELID_RIGHT_TRANSLATION)
-                        .keyframes(List.of(
-                                new Keyframe<>(0, new Vec3(0.0, -1.0, 0.0), Easing.CUBIC),
-                                new Keyframe<>(3, Vec3.ZERO, Easing.CUBIC)
                         ))
                         .build())
                 .track(AnimationTrack.<Vector3f>builder()

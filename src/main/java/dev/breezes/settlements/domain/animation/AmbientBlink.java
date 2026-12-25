@@ -73,12 +73,11 @@ final class AmbientBlink {
         this.closedEyelids = new AnimationContribution(VillagerAnimationRig.RIG);
         for (int member = 0; member < eyelids.size(); member++) {
             int channel = eyelids.channelAt(member);
-            float rest = VillagerAnimationRig.RIG.kind(channel).getRest();
             int offset = member * AnimationPose.COMPONENTS;
             this.closedEyelids.key(channel,
-                    rest + this.closedOffsets[offset],
-                    rest + this.closedOffsets[offset + 1],
-                    rest + this.closedOffsets[offset + 2]);
+                    VillagerAnimationRig.RIG.rest(channel, 0) + this.closedOffsets[offset],
+                    VillagerAnimationRig.RIG.rest(channel, 1) + this.closedOffsets[offset + 1],
+                    VillagerAnimationRig.RIG.rest(channel, 2) + this.closedOffsets[offset + 2]);
         }
         this.closedEyelids.own(eyelids, 1.0F);
     }
@@ -106,8 +105,8 @@ final class AmbientBlink {
         float projection = 0.0F;
         for (int member = 0; member < eyelids.size(); member++) {
             int channel = eyelids.channelAt(member);
-            float rest = VillagerAnimationRig.RIG.kind(channel).getRest();
             for (int axis = 0; axis < AnimationPose.COMPONENTS; axis++) {
+                float rest = VillagerAnimationRig.RIG.rest(channel, axis);
                 float sampledOffset = this.blinkSample.get(channel, axis) - rest;
                 projection += sampledOffset * this.closedOffsets[member * AnimationPose.COMPONENTS + axis];
             }
@@ -120,8 +119,8 @@ final class AmbientBlink {
         float squaredLength = 0.0F;
         for (int member = 0; member < eyelids.size(); member++) {
             int channel = eyelids.channelAt(member);
-            float rest = VillagerAnimationRig.RIG.kind(channel).getRest();
             for (int axis = 0; axis < AnimationPose.COMPONENTS; axis++) {
+                float rest = VillagerAnimationRig.RIG.rest(channel, axis);
                 float offset = this.blinkSample.get(channel, axis) - rest;
                 squaredLength += offset * offset;
             }
@@ -133,8 +132,8 @@ final class AmbientBlink {
         AnimationMask eyelids = VillagerAnimationRig.EYELIDS;
         for (int member = 0; member < eyelids.size(); member++) {
             int channel = eyelids.channelAt(member);
-            float rest = VillagerAnimationRig.RIG.kind(channel).getRest();
             for (int axis = 0; axis < AnimationPose.COMPONENTS; axis++) {
+                float rest = VillagerAnimationRig.RIG.rest(channel, axis);
                 offsets[member * AnimationPose.COMPONENTS + axis] = this.blinkSample.get(channel, axis) - rest;
             }
         }

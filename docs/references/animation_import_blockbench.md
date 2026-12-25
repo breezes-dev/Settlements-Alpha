@@ -25,12 +25,12 @@ Clips are authoring data and are never sampled as written. Each is baked for the
 clip that keys a channel its rig lacks, keys one channel twice, or owns a mask the rig cannot resolve, so a malformed
 clip fails when its rig's clips are baked rather than drawing wrong.
 
-### Values are relative to rest
+### Values are relative to the baked model
 
-Every keyed value is relative to the bone's rest transform, which the model's baked layer defines. A rotation or a
-translation is a delta that adds onto the rest pose, and a scale is a factor that multiplies the rest scale. A clip
-therefore keys only motion away from rest: the neutral rotation and translation are zero, the neutral scale is one, and
-a channel left unkeyed stays where the slots below put it.
+Every keyed value is relative to the bone's transform in the model's baked layer. A rotation or a translation is a delta
+that adds onto it, and a scale is a factor that multiplies it. A clip therefore keys only motion away from the baked
+model: the neutral rotation and translation are zero, the neutral scale is one, and a channel left unkeyed stays where
+the slots below put it.
 
 ### Rotations add as Euler angles
 
@@ -87,7 +87,7 @@ Y-negation worked example — vanilla `posVec(0, -4.5, 2.5)` becomes `new Vec3(0
 ### Scale is verbatim, despite what `scaleVec` returns
 
 Vanilla `scaleVec(x, y, z)` returns `(x-1, y-1, z-1)` — an *offset* from unit scale, which vanilla then adds onto a base
-of `1`. Our scale channels are factors from a `(1, 1, 1)` rest, multiplied onto the bone's rest scale. The two systems
+of `1`. Our scale channels are factors multiplied onto the bone's baked scale, neutral at `(1, 1, 1)`. The two systems
 meet at the same final size only if you transcribe **the literal from the export**: `scaleVec(1, 1.5, 1)` →
 `new Vector3f(1.0F, 1.5F, 1.0F)`. Subtracting 1 yourself would land the part at half size instead of one-and-a-half.
 
@@ -157,9 +157,8 @@ its own value.
 [SuppressibleComponent](../../src/main/java/dev/breezes/settlements/domain/animation/SuppressibleComponent.java) says
 what each covers. Declare one when the clip's own pose must hold against it:
 
-- `BLINK` when the clip holds the eyelids, since the blink owns them and would close eyes the clip holds wide. Every
-  production clip that keys the eyelids declares it, except the blink itself and the gaits, whose raised lids are meant
-  to blink shut.
+- `BLINK` when the clip holds the eyes wide as its expression, as a wave or a fight with a fish does. A gait's stretched
+  eyes stay free to blink.
 - `BREATH` when the clip's body bob replaces breathing rather than stacking on it, as every gait does.
 - `GAZE` and `BROW` when the eyes and brow are the clip's own expression, as ponder's upward glance and raised brow are.
   Without `GAZE`, a clip's pupil keys add onto the gaze, which moves both pupils the same way toward the villager's
@@ -226,6 +225,11 @@ coverage of the channels it names in place of the full coverage.
     those keys unless the clip suppresses `GAZE`, and the containment bounds the sum: a pupil keyed against the outer
     edge stays there whenever the look points past it, and one carried past the inner or bottom edge squashes against
     it.
+11. **The eyelids open and close by height.** The Blockbench model slides an eyelid down over its eye with a `POSITION`
+    channel, while ours unrolls one from the top of the white by its scale. Drop a channel that only raises an eyelid
+    out of a widened eye's way, because an open lid has no height here. Turn one that closes an eyelid into a scale
+    between [VillagerEye](../../src/main/java/dev/breezes/settlements/domain/animation/VillagerEye.java)'s open and
+    closed eyelid scales, and own `VillagerAnimationRig.EYELIDS`.
 
 Gaits are ordinary clips. The Locomotion slot phases a gait by limb swing, one vanilla limb cycle to one authored cycle,
 so the cadence survives speed changes; author one full stride across the clip's duration.

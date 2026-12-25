@@ -26,6 +26,9 @@ public final class AnimationRig {
     private final AnimationChannelKind[] kinds;
     private final boolean[] slotChannels;
 
+    // Every channel's rest value, laid out like a pose's values
+    private final float[] rest;
+
     /**
      * The mask of all channels whose bone is a model part.
      */
@@ -40,12 +43,16 @@ public final class AnimationRig {
         Map<AnimationTarget<?>, Integer> indexByChannel = HashMap.newHashMap(channelCount);
         AnimationChannelKind[] kinds = new AnimationChannelKind[channelCount];
         boolean[] slotChannels = new boolean[channelCount];
+        float[] rest = new float[channelCount * AnimationPose.COMPONENTS];
         BitSet poseChannels = new BitSet(channelCount);
         for (int index = 0; index < channelCount; index++) {
             AnimationTarget<?> channel = channels.get(index);
             Integer earlierIndex = indexByChannel.putIfAbsent(channel, index);
             Validate.isTrue(earlierIndex == null, "Rig %s lists channel %s more than once", name, channel.getId());
             kinds[index] = channel.getKind();
+            for (int axis = 0; axis < AnimationPose.COMPONENTS; axis++) {
+                rest[index * AnimationPose.COMPONENTS + axis] = channel.getRest().get(axis);
+            }
             slotChannels[index] = channel.getBone() instanceof AnimationBone.Slot;
             if (!slotChannels[index]) {
                 poseChannels.set(index);
@@ -57,6 +64,7 @@ public final class AnimationRig {
         this.indexByChannel = Map.copyOf(indexByChannel);
         this.kinds = kinds;
         this.slotChannels = slotChannels;
+        this.rest = rest;
         // The mask factory receives this rig before its constructor returns, so the fields above must already be set
         this.fullBody = AnimationMask.of(this, poseChannels);
     }
@@ -96,6 +104,20 @@ public final class AnimationRig {
 
     public AnimationChannelKind kind(int index) {
         return this.kinds[index];
+    }
+
+    /**
+     * One component, X, Y, or Z by axis 0, 1, or 2, of the rest value of the channel at this index.
+     */
+    float rest(int index, int axis) {
+        return this.rest[index * AnimationPose.COMPONENTS + axis];
+    }
+
+    /**
+     * Copies every channel's rest value into an array laid out like a pose's values.
+     */
+    void copyRestInto(@Nonnull float[] values) {
+        System.arraycopy(this.rest, 0, values, 0, this.rest.length);
     }
 
     /**

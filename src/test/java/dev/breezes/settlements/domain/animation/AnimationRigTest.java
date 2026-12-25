@@ -3,6 +3,7 @@ package dev.breezes.settlements.domain.animation;
 import dev.breezes.settlements.domain.attachment.AttachmentSlot;
 import dev.breezes.settlements.domain.attachment.UmbrellaSlot;
 import dev.breezes.settlements.domain.inventory.EquipmentSlot;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -14,6 +15,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -85,6 +87,29 @@ class AnimationRigTest {
     void resolve_returnsTheMaskItself_whenItIsAlreadyOnTheRig() {
         // Act, Assert
         assertSame(VillagerAnimationRig.HEAD, VILLAGER.resolve(VillagerAnimationRig.HEAD));
+    }
+
+    @Test
+    void poseResetToRest_holdsEachChannelsOwnRest_onEveryAxis() {
+        // Arrange: a rest read by kind alone, or by the wrong axis, would unfold a part that rests folded
+        AnimationTarget<Vector3f> folded = AnimationTarget.scale("test:folded.scale", AnimationBone.part("folded"),
+                new Vector3f(1.0F, 0.0F, 3.0F));
+        AnimationRig rig = AnimationRig.of("rests", List.of(
+                AnimationTargets.HEAD_TRANSLATION,
+                folded,
+                AnimationTargets.MOUTH_SCALE));
+        AnimationPose pose = new AnimationPose(rig);
+        for (int channel = 0; channel < rig.getChannelCount(); channel++) {
+            pose.set(channel, 7.0F, 7.0F, 7.0F);
+        }
+
+        // Act
+        pose.resetToRest();
+
+        // Assert
+        assertHolds(pose, rig.indexOf(AnimationTargets.HEAD_TRANSLATION), 0.0F, 0.0F, 0.0F);
+        assertHolds(pose, rig.indexOf(folded), 1.0F, 0.0F, 3.0F);
+        assertHolds(pose, rig.indexOf(AnimationTargets.MOUTH_SCALE), 1.0F, 1.0F, 1.0F);
     }
 
     @Test
@@ -213,6 +238,12 @@ class AnimationRigTest {
         }
         channels.add(appended);
         return AnimationRig.of("extended", channels);
+    }
+
+    private static void assertHolds(AnimationPose pose, int channel, float x, float y, float z) {
+        assertArrayEquals(new float[]{x, y, z},
+                new float[]{pose.get(channel, 0), pose.get(channel, 1), pose.get(channel, 2)}, 0.0F,
+                pose.getRig().channel(channel).getId());
     }
 
     private static void assertHoldsExactly(AnimationMask mask, Predicate<AnimationTarget<?>> expectedMember) {

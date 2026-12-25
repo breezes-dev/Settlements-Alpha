@@ -43,7 +43,7 @@ class VillagerAnimationPipelineTest {
     private static final int NOSE = RIG.indexOf(AnimationTargets.NOSE_ROTATION);
     private static final int BROW_TRANSLATION = RIG.indexOf(AnimationTargets.MONOBROW_TRANSLATION);
     private static final int BROW_ROTATION = RIG.indexOf(AnimationTargets.MONOBROW_ROTATION);
-    private static final int LEFT_EYELID = RIG.indexOf(AnimationTargets.EYELID_LEFT_TRANSLATION);
+    private static final int LEFT_EYELID = RIG.indexOf(AnimationTargets.EYELID_LEFT_SCALE);
     private static final int LEFT_PUPIL_SCALE = RIG.indexOf(AnimationTargets.PUPIL_LEFT_SCALE);
     private static final int LEFT_UMBRELLA_SLOT = RIG.indexOf(SlotTargets.translation(UmbrellaSlot.UMBRELLA_LEFT));
 
@@ -377,39 +377,9 @@ class VillagerAnimationPipelineTest {
         assertTrue(firstClosingTick < window, "no blink happened");
         int blinkStart = firstClosingTick - 1;
         for (int elapsed = 0; elapsed <= BLINK.getDurationTicks(); elapsed++) {
-            float authored = clipVector(BLINK, AnimationTargets.EYELID_LEFT_TRANSLATION, elapsed).y();
+            float authored = clipVector(BLINK, AnimationTargets.EYELID_LEFT_SCALE, elapsed).y();
             assertEquals(authored, eyelidHeights[blinkStart + elapsed], TOLERANCE, "at blink tick " + elapsed);
         }
-    }
-
-    @Test
-    void blink_closesTheEyesFully_overTheRunsRaisedLids() {
-        // Arrange
-        VillagerAnimationPipeline pipeline = pipeline();
-        VillagerAnimationSnapshot snapshot = new VillagerAnimationSnapshot();
-        float closedHeight = Float.NEGATIVE_INFINITY;
-        for (int elapsed = 0; elapsed <= BLINK.getDurationTicks(); elapsed++) {
-            closedHeight = Math.max(closedHeight,
-                    clipVector(BLINK, AnimationTargets.EYELID_LEFT_TRANSLATION, elapsed).y());
-        }
-        float raisedHeight = clipVector(RUN, AnimationTargets.EYELID_LEFT_TRANSLATION, 0.0F).y();
-        float lowestHeight = Float.POSITIVE_INFINITY;
-        float highestHeight = Float.NEGATIVE_INFINITY;
-
-        // Act
-        for (long tick = 0; tick <= LONGEST_FIRST_BLINK_WAIT + BLINK.getDurationTicks() + 1; tick++) {
-            step(pipeline, lookingAside(LONG_LIVED_AGE_TICKS + tick)
-                    .navigationType(NavigationType.RUN)
-                    .limbSwingAmount(VillagerAnimationPipeline.FULL_WEIGHT_LIMB_SWING_AMOUNT)
-                    .build(), snapshot);
-            float height = snapshot.getPose().get(LEFT_EYELID, Y);
-            lowestHeight = Math.min(lowestHeight, height);
-            highestHeight = Math.max(highestHeight, height);
-        }
-
-        // Assert
-        assertEquals(raisedHeight, lowestHeight, TOLERANCE);
-        assertEquals(closedHeight, highestHeight, TOLERANCE);
     }
 
     @Test
@@ -421,7 +391,7 @@ class VillagerAnimationPipelineTest {
         VillagerAnimationSnapshot controlSnapshot = new VillagerAnimationSnapshot();
         long actionStart = LONG_LIVED_AGE_TICKS;
         boolean controlBlinked = false;
-        boolean fishingFollowedItsClip = true;
+        boolean fishingBlinked = false;
 
         // Act
         for (long age = actionStart; age <= actionStart + 2L * (LONGEST_FIRST_BLINK_WAIT
@@ -437,13 +407,12 @@ class VillagerAnimationPipelineTest {
                 continue;
             }
             controlBlinked |= controlSnapshot.getPose().get(LEFT_EYELID, Y) > TOLERANCE;
-            float authored = clipVector(FIGHT_FISH, AnimationTargets.EYELID_LEFT_TRANSLATION, elapsed).y();
-            fishingFollowedItsClip &= Math.abs(fishingSnapshot.getPose().get(LEFT_EYELID, Y) - authored) <= TOLERANCE;
+            fishingBlinked |= fishingSnapshot.getPose().get(LEFT_EYELID, Y) > TOLERANCE;
         }
 
         // Assert
         assertTrue(controlBlinked, "no blink fell inside the window");
-        assertTrue(fishingFollowedItsClip, "a blink moved the wide-eyed action's lids");
+        assertFalse(fishingBlinked, "a blink closed the wide-eyed action's eyes");
     }
 
     @Test

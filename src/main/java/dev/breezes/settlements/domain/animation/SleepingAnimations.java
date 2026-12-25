@@ -46,16 +46,16 @@ public final class SleepingAnimations {
                         ))
                         .build())
                 // Eyelids are held fully closed for the entire loop.
-                .track(AnimationTrack.<Vec3>builder()
-                        .target(AnimationTargets.EYELID_LEFT_TRANSLATION)
+                .track(AnimationTrack.<Vector3f>builder()
+                        .target(AnimationTargets.EYELID_LEFT_SCALE)
                         .keyframes(List.of(
-                                new Keyframe<>(0, new Vec3(0.0, 1.1, 0.0), Easing.LINEAR)
+                                new Keyframe<>(0, new Vector3f(VillagerEye.EYELID_CLOSED_SCALE), Easing.LINEAR)
                         ))
                         .build())
-                .track(AnimationTrack.<Vec3>builder()
-                        .target(AnimationTargets.EYELID_RIGHT_TRANSLATION)
+                .track(AnimationTrack.<Vector3f>builder()
+                        .target(AnimationTargets.EYELID_RIGHT_SCALE)
                         .keyframes(List.of(
-                                new Keyframe<>(0, new Vec3(0.0, 1.1, 0.0), Easing.LINEAR)
+                                new Keyframe<>(0, new Vector3f(VillagerEye.EYELID_CLOSED_SCALE), Easing.LINEAR)
                         ))
                         .build())
                 // Head dips forward at peak inhale, returns to neutral before the arm breath cycle closes.

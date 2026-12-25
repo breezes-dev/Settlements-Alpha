@@ -3,12 +3,15 @@ package dev.breezes.settlements.domain.animation;
 import dev.breezes.settlements.domain.attachment.LanternSlot;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -86,27 +89,32 @@ class ProductionClipCompositionTest {
     }
 
     @Test
-    void everyClipKeyingTheEyelids_suppressesTheBlink_exceptTheGaitsAndTheBlinkItself() throws Exception {
-        // Arrange: an action holding the lids, which an owning blink would close; a gait's raised lids are meant to
-        // blink shut
-        Set<ResourceLocation> gaits = gaitIds();
+    void everyClipKeyingTheEyelids_ownsThem_exceptTheBlink() throws Exception {
+        // Arrange: lids rest at no height, so a scale keyed without ownership multiplies zero and never closes them.
+        // The ambient blink owns the lids for its own clip.
         ResourceLocation blink = AmbientAnimations.blink().getId();
         int eyelidClips = 0;
 
         for (KeyframeAnimation clip : villagerClips()) {
-            if (gaits.contains(clip.getId()) || clip.getId().equals(blink)
-                    || !keys(clip, VillagerAnimationRig.EYELIDS)) {
+            if (clip.getId().equals(blink) || !keys(clip, VillagerAnimationRig.EYELIDS)) {
                 continue;
             }
             eyelidClips++;
 
-            // Act
-            AnimationContribution contribution = contributionAtStart(clip);
-
-            // Assert
-            assertEquals(1.0F, contribution.suppression(SuppressibleComponent.BLINK), 0.0F, clip.getId().toString());
+            // Act, Assert
+            assertOwnsFully(clip, contributionAtStart(clip), VillagerAnimationRig.EYELIDS);
         }
-        assertTrue(eyelidClips > 0, "Discovery found no action keying the eyelids");
+        assertTrue(eyelidClips > 0, "Discovery found no clip keying the eyelids");
+    }
+
+    @ParameterizedTest
+    @MethodSource("wideEyedActions")
+    void wideEyedAction_suppressesTheBlink(KeyframeAnimation clip) {
+        // Act
+        AnimationContribution contribution = contributionAtStart(clip);
+
+        // Assert: a blink would close eyes the action holds wide
+        assertEquals(1.0F, contribution.suppression(SuppressibleComponent.BLINK), 0.0F);
     }
 
     @Test
@@ -139,6 +147,14 @@ class ProductionClipCompositionTest {
         assertEquals(gaits.size(), gaitsChecked, "Discovery found fewer villager clips than gaits");
         assertFalse(keysTarget(LocomotionAnimations.standingPose(), lanternRotation),
                 "The standing pose must leave the lantern unkeyed so the swing fades with the stride");
+    }
+
+    static Stream<KeyframeAnimation> wideEyedActions() {
+        return Stream.of(
+                FishingAnimations.fightFish(),
+                FishingAnimations.reelIn(),
+                ThrowEggAnimations.throwEgg(),
+                WaveAnimations.wave());
     }
 
     private static boolean keysTarget(KeyframeAnimation clip, AnimationTarget<?> target) {

@@ -20,7 +20,7 @@ class AnimationCompositorTest {
     private static final int HEAD_ROTATION = RIG.indexOf(AnimationTargets.HEAD_ROTATION);
     private static final int BODY_TRANSLATION = RIG.indexOf(AnimationTargets.BODY_TRANSLATION);
     private static final int MOUTH_SCALE = RIG.indexOf(AnimationTargets.MOUTH_SCALE);
-    private static final int LEFT_EYELID = RIG.indexOf(AnimationTargets.EYELID_LEFT_TRANSLATION);
+    private static final int LEFT_EYELID = RIG.indexOf(AnimationTargets.EYELID_LEFT_SCALE);
     private static final int LEFT_PUPIL_SCALE = RIG.indexOf(AnimationTargets.PUPIL_LEFT_SCALE);
     private static final int NOSE_ROTATION = RIG.indexOf(AnimationTargets.NOSE_ROTATION);
     private static final int UMBRELLA_LEFT_TRANSLATION = RIG.indexOf(SlotTargets.translation(UmbrellaSlot.UMBRELLA_LEFT));
@@ -88,9 +88,7 @@ class AnimationCompositorTest {
         // Assert
         AnimationMask mouth = VillagerAnimationRig.MOUTH;
         for (int member = 0; member < mouth.size(); member++) {
-            int channel = mouth.channelAt(member);
-            float rest = RIG.kind(channel).getRest();
-            assertChannel(pose, channel, rest, rest, rest);
+            assertAtRest(pose, mouth.channelAt(member));
         }
     }
 
@@ -156,9 +154,12 @@ class AnimationCompositorTest {
                 head[0] + weight * (0.3F - head[0]),
                 head[1] + weight * (0.6F - head[1]),
                 head[2] + weight * (-0.3F - head[2]));
+        // An owned channel the contribution leaves unkeyed moves toward its own rest, which differs per axis here
         float[] eyelid = components(lower, LEFT_EYELID);
         assertChannel(pose, LEFT_EYELID,
-                eyelid[0] * (1.0F - weight), eyelid[1] * (1.0F - weight), eyelid[2] * (1.0F - weight));
+                eyelid[0] + weight * (RIG.rest(LEFT_EYELID, 0) - eyelid[0]),
+                eyelid[1] + weight * (RIG.rest(LEFT_EYELID, 1) - eyelid[1]),
+                eyelid[2] + weight * (RIG.rest(LEFT_EYELID, 2) - eyelid[2]));
         float[] body = components(lower, BODY_TRANSLATION);
         assertChannel(pose, BODY_TRANSLATION,
                 body[0] + weight * 1.0F, body[1] + weight * -2.0F, body[2] + weight * 0.5F);
@@ -319,13 +320,12 @@ class AnimationCompositorTest {
 
         // Assert
         for (int channel = 0; channel < RIG.getChannelCount(); channel++) {
-            float rest = RIG.kind(channel).getRest();
             if (channel == HEAD_ROTATION) {
                 assertChannel(pose, channel, 0.2F, 0.0F, -0.1F);
             } else if (RIG.isSlotChannel(channel)) {
                 assertChannel(pose, channel, components(lower, channel));
             } else {
-                assertChannel(pose, channel, rest, rest, rest);
+                assertAtRest(pose, channel);
             }
         }
         for (SuppressibleComponent component : SuppressibleComponent.values()) {
@@ -495,9 +495,9 @@ class AnimationCompositorTest {
     private static AnimationPose lowerPose(float spread) {
         AnimationPose pose = new AnimationPose(RIG);
         for (int channel = 0; channel < RIG.getChannelCount(); channel++) {
-            float rest = RIG.kind(channel).getRest();
             for (int axis = 0; axis < AnimationPose.COMPONENTS; axis++) {
-                pose.set(channel, axis, rest + spread * (0.05F * (channel + 1) + 0.01F * (axis + 1)));
+                float offset = 0.05F * (channel + 1) + 0.01F * (axis + 1);
+                pose.set(channel, axis, RIG.rest(channel, axis) + spread * offset);
             }
         }
         return pose;
@@ -514,6 +514,10 @@ class AnimationCompositorTest {
 
     private static float[] components(AnimationPose pose, int channel) {
         return new float[]{pose.get(channel, 0), pose.get(channel, 1), pose.get(channel, 2)};
+    }
+
+    private static void assertAtRest(AnimationPose pose, int channel) {
+        assertChannel(pose, channel, RIG.rest(channel, 0), RIG.rest(channel, 1), RIG.rest(channel, 2));
     }
 
     private static void assertChannel(AnimationPose pose, int channel, float... expected) {
@@ -567,7 +571,7 @@ class AnimationCompositorTest {
             float[] value = this.keyed.get(channel);
             Float channelCoverage = this.coverage.get(channel);
             if (channelCoverage != null) {
-                float target = value != null ? value[axis] : RIG.kind(channel).getRest();
+                float target = value != null ? value[axis] : RIG.rest(channel, axis);
                 return lower + channelCoverage * (target - lower);
             }
             if (value == null) {

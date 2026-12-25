@@ -2,6 +2,8 @@ package dev.breezes.settlements.domain.animation;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * The villager's two eyes and their geometry, in eyeball-local model units, where x runs toward the villager's left and
@@ -39,6 +41,21 @@ public enum VillagerEye {
      * The vertical position of a pupil's center at rest, level with the white's center.
      */
     public static final float PUPIL_REST_Y = 0.0F;
+
+    /**
+     * An open eyelid's scale, folded to no height along the top edge of its white.
+     */
+    public static final Vector3fc EYELID_OPEN_SCALE = new Vector3f(1.0F, 0.0F, 1.0F);
+
+    /**
+     * A closed eyelid's scale, unrolled over the whole white.
+     */
+    public static final Vector3fc EYELID_CLOSED_SCALE = new Vector3f(1.0F, 1.0F, 1.0F);
+
+    /**
+     * How far a closed eyelid reaches past each edge of the white.
+     */
+    public static final float EYELID_OVERLAP = 0.01F;
 
     /**
      * The sign of x that points from this eye's inner edge toward its outer edge.

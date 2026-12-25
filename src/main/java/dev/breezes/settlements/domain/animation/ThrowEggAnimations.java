@@ -26,7 +26,7 @@ public final class ThrowEggAnimations {
                 .blendInTicks(4)
                 .blendOutTicks(4)
                 .owns(VillagerAnimationRig.LEG_ROTATION)
-                // The lids hold the eyes wide, which an owning blink would otherwise close fully
+                // The clip holds the eyes wide, and a blink would close them
                 .suppresses(SuppressibleComponent.BLINK)
                 // arm_straight_left and arm_straight_right are the driven bones, so the straight-arm
                 // geometry must be visible for the windmill to show.
@@ -83,12 +83,6 @@ public final class ThrowEggAnimations {
                                 new Keyframe<>(0, new Vec3(0.0, -1.1, 0.0), Easing.LINEAR)
                         ))
                         .build())
-                .track(AnimationTrack.<Vec3>builder()
-                        .target(AnimationTargets.EYELID_LEFT_TRANSLATION)
-                        .keyframes(List.of(
-                                new Keyframe<>(0, new Vec3(0.0, -1.0, 0.0), Easing.LINEAR)
-                        ))
-                        .build())
                 .track(AnimationTrack.<Vector3f>builder()
                         .target(AnimationTargets.EYEBALL_LEFT_SCALE)
                         .keyframes(List.of(
@@ -105,12 +99,6 @@ public final class ThrowEggAnimations {
                         .target(AnimationTargets.PUPIL_LEFT_SCALE)
                         .keyframes(List.of(
                                 new Keyframe<>(0, new Vector3f(1.0f, 0.5f, 1.0f), Easing.LINEAR)
-                        ))
-                        .build())
-                .track(AnimationTrack.<Vec3>builder()
-                        .target(AnimationTargets.EYELID_RIGHT_TRANSLATION)
-                        .keyframes(List.of(
-                                new Keyframe<>(0, new Vec3(0.0, -1.0, 0.0), Easing.LINEAR)
                         ))
                         .build())
                 .track(AnimationTrack.<Vector3f>builder()

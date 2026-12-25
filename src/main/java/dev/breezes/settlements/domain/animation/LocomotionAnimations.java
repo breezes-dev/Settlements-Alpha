@@ -156,8 +156,6 @@ public final class LocomotionAnimations {
                         r(0, -20, 0, 0), r(4, -10, 0, 0), r(8, -20, 0, 0), r(12, -10, 0, 0), r(16, -20, 0, 0))),
                 translations(AnimationTargets.MONOBROW_TRANSLATION, Easing.LINEAR, keys(
                         p(0, 0, -1.0, 0), p(4, 0, -0.7, 0), p(8, 0, -1.0, 0), p(12, 0, -0.7, 0), p(16, 0, -1.0, 0))),
-                translations(AnimationTargets.EYELID_LEFT_TRANSLATION, Easing.LINEAR, keys(
-                        p(0, 0, -1.0, 0))),
                 translations(AnimationTargets.EYEBALL_LEFT_TRANSLATION, Easing.LINEAR, keys(
                         p(0, 0, -0.4, 0))),
                 scales(AnimationTargets.EYEBALL_LEFT_SCALE, Easing.LINEAR, keys(
@@ -166,8 +164,6 @@ public final class LocomotionAnimations {
                         p(0, 0.1, 0, 0))),
                 scales(AnimationTargets.PUPIL_LEFT_SCALE, Easing.LINEAR, keys(
                         s(0, 1.0F, 0.7F, 1.0F))),
-                translations(AnimationTargets.EYELID_RIGHT_TRANSLATION, Easing.LINEAR, keys(
-                        p(0, 0, -1.0, 0))),
                 translations(AnimationTargets.EYEBALL_RIGHT_TRANSLATION, Easing.LINEAR, keys(
                         p(0, 0, -0.4, 0))),
                 scales(AnimationTargets.EYEBALL_RIGHT_SCALE, Easing.LINEAR, keys(
@@ -203,8 +199,6 @@ public final class LocomotionAnimations {
                         p(1, 0, 0, 0), p(3, 0, -1.0, 0), p(4, 0, -1.0, 0), p(5, 0, 0, 0), p(6, 0, 0, 0), p(8, 0, -1.0, 0), p(9, 0, -1.0, 0), p(10, 0, 0, 0))),
                 translations(AnimationTargets.MONOBROW_TRANSLATION, Easing.CUBIC, keys(
                         p(0, 0, -1.5, 0), p(3, 0, -1.0, 0), p(5, 0, -1.5, 0), p(8, 0, -1.0, 0), p(10, 0, -1.5, 0))),
-                translations(AnimationTargets.EYELID_LEFT_TRANSLATION, Easing.LINEAR, keys(
-                        p(0, 0, -1.0, 0))),
                 translations(AnimationTargets.EYEBALL_LEFT_TRANSLATION, Easing.LINEAR, keys(
                         p(0, 0, -0.4, 0))),
                 scales(AnimationTargets.EYEBALL_LEFT_SCALE, Easing.LINEAR, keys(
@@ -213,8 +207,6 @@ public final class LocomotionAnimations {
                         p(0, 0.1, 0, 0))),
                 scales(AnimationTargets.PUPIL_LEFT_SCALE, Easing.LINEAR, keys(
                         s(0, 1.0F, 0.7F, 1.0F))),
-                translations(AnimationTargets.EYELID_RIGHT_TRANSLATION, Easing.LINEAR, keys(
-                        p(0, 0, -1.0, 0))),
                 translations(AnimationTargets.EYEBALL_RIGHT_TRANSLATION, Easing.LINEAR, keys(
                         p(0, 0, -0.4, 0))),
                 scales(AnimationTargets.EYEBALL_RIGHT_SCALE, Easing.LINEAR, keys(
@@ -252,8 +244,6 @@ public final class LocomotionAnimations {
                         p(1, 0, 0, 0), p(3, 0, -1.0, 0), p(4, 0, -1.0, 0), p(5, 0, 0, 0), p(6, 0, 0, 0), p(8, 0, -1.0, 0), p(9, 0, -1.0, 0), p(10, 0, 0, 0))),
                 translations(AnimationTargets.MONOBROW_TRANSLATION, Easing.CUBIC, keys(
                         p(0, 0, -1.5, 0), p(3, 0, -1.0, 0), p(5, 0, -1.5, 0), p(8, 0, -1.0, 0), p(10, 0, -1.5, 0))),
-                translations(AnimationTargets.EYELID_LEFT_TRANSLATION, Easing.LINEAR, keys(
-                        p(0, 0, -1.0, 0))),
                 scales(AnimationTargets.EYEBALL_LEFT_SCALE, Easing.LINEAR, keys(
                         s(0, 1.0F, 2.5F, 1.0F))),
                 translations(AnimationTargets.PUPIL_LEFT_TRANSLATION, Easing.LINEAR, keys(
@@ -261,8 +251,6 @@ public final class LocomotionAnimations {
                 // Return to the opening scale before the loop seam to keep dilation continuous.
                 scales(AnimationTargets.PUPIL_LEFT_SCALE, Easing.LINEAR, keys(
                         s(0, 1.0F, 0.3F, 1.0F), s(1, 1.0F, 0.4F, 1.0F), s(10, 1.0F, 0.3F, 1.0F))),
-                translations(AnimationTargets.EYELID_RIGHT_TRANSLATION, Easing.LINEAR, keys(
-                        p(0, 0, -1.0, 0))),
                 scales(AnimationTargets.EYEBALL_RIGHT_SCALE, Easing.LINEAR, keys(
                         s(0, 1.0F, 2.5F, 1.0F))),
                 translations(AnimationTargets.PUPIL_RIGHT_TRANSLATION, Easing.LINEAR, keys(

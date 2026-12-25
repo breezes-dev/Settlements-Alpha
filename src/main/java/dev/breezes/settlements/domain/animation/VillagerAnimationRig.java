@@ -71,8 +71,8 @@ public final class VillagerAnimationRig {
             AnimationTargets.ROOT_TRANSLATION));
 
     public static final AnimationMask EYELIDS = RIG.maskOf(List.of(
-            AnimationTargets.EYELID_LEFT_TRANSLATION,
-            AnimationTargets.EYELID_RIGHT_TRANSLATION));
+            AnimationTargets.EYELID_LEFT_SCALE,
+            AnimationTargets.EYELID_RIGHT_SCALE));
 
     /**
      * Channels for both eyeballs and pupils.
@@ -140,8 +140,8 @@ public final class VillagerAnimationRig {
                 AnimationTargets.LEG_RIGHT_TRANSLATION,
                 AnimationTargets.MONOBROW_ROTATION,
                 AnimationTargets.MONOBROW_TRANSLATION,
-                AnimationTargets.EYELID_LEFT_TRANSLATION,
-                AnimationTargets.EYELID_RIGHT_TRANSLATION,
+                AnimationTargets.EYELID_LEFT_SCALE,
+                AnimationTargets.EYELID_RIGHT_SCALE,
                 AnimationTargets.EYEBALL_LEFT_TRANSLATION,
                 AnimationTargets.EYEBALL_LEFT_SCALE,
                 AnimationTargets.EYEBALL_RIGHT_TRANSLATION,

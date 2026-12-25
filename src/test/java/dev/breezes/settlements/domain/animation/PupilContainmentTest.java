@@ -163,7 +163,26 @@ class PupilContainmentTest {
     }
 
     @Test
-    void pupilPushedUp_slidesUnderTheEyelid_byHalfItsHeightAtMost() {
+    void pupilPushedUp_isCutOffAtTheWhitesTopEdge_whileItsBottomEdgeFollowsThePush() {
+        // Arrange: a squashed pupil pushed past the white's top by a quarter of its height
+        float height = VillagerEye.PUPIL_REST_SIZE * SQUASHED_SCALE;
+        float pushedBottomY = -VillagerEye.WHITE_HALF_HEIGHT + 0.75F * height;
+        AnimationPose pose = new AnimationPose(RIG);
+        pose.set(LEFT_SCALE, Y, SQUASHED_SCALE);
+        pose.set(LEFT_TRANSLATION, Y, pushedBottomY - height / 2.0F - VillagerEye.PUPIL_REST_Y);
+
+        // Act
+        PupilContainment.apply(pose);
+
+        // Assert: a whole pupil would rise past the white and show above a closed eyelid, and one squashed about its
+        // center would lift its bottom edge off the push
+        PupilEdges edges = PupilEdges.of(pose, VillagerEye.LEFT);
+        assertEquals(-VillagerEye.WHITE_HALF_HEIGHT, edges.topY(), TOLERANCE);
+        assertEquals(pushedBottomY, edges.bottomY(), TOLERANCE);
+    }
+
+    @Test
+    void pupilPushedFarUp_keepsHalfItsHeightInView() {
         // Arrange: one pupil at its full height and one squashed by an expression
         AnimationPose pose = new AnimationPose(RIG);
         pose.set(LEFT_TRANSLATION, Y, -FAR_PUSH);
@@ -173,13 +192,13 @@ class PupilContainmentTest {
         // Act
         PupilContainment.apply(pose);
 
-        // Assert: half of each pupil, whatever its height, rises past the white's top edge, and nothing squashes it
-        for (VillagerEye eye : VillagerEye.values()) {
-            PupilEdges edges = PupilEdges.of(pose, eye);
-            assertEquals(-VillagerEye.WHITE_HALF_HEIGHT, edges.centerY(), TOLERANCE, eye.name());
-        }
-        assertEquals(1.0F, pose.get(LEFT_SCALE, Y), 0.0F);
-        assertEquals(SQUASHED_SCALE, pose.get(RIGHT_SCALE, Y), 0.0F);
+        // Assert: an unbounded cut would leave a villager looking up without pupils
+        PupilEdges left = PupilEdges.of(pose, VillagerEye.LEFT);
+        PupilEdges right = PupilEdges.of(pose, VillagerEye.RIGHT);
+        assertEquals(-VillagerEye.WHITE_HALF_HEIGHT, left.topY(), TOLERANCE);
+        assertEquals(VillagerEye.PUPIL_REST_SIZE / 2.0F, left.height(), TOLERANCE);
+        assertEquals(-VillagerEye.WHITE_HALF_HEIGHT, right.topY(), TOLERANCE);
+        assertEquals(VillagerEye.PUPIL_REST_SIZE * SQUASHED_SCALE / 2.0F, right.height(), TOLERANCE);
     }
 
     @Test

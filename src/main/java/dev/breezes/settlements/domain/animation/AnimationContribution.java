@@ -59,7 +59,7 @@ public final class AnimationContribution {
     }
 
     /**
-     * Keys the channel at this index with a rest-relative value.
+     * Keys the channel at this index with a value in the convention of its {@link AnimationChannelKind}.
      */
     public void key(int channelIndex, float x, float y, float z) {
         this.values.set(channelIndex, x, y, z);

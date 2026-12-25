@@ -128,12 +128,12 @@ public class SettlementsVillagerModel
         this.monobrow = this.head.getChild("monobrow");
         this.eyes = this.head.getChild("eyes");
         this.eye_left = this.eyes.getChild("eye_left");
-        this.eyelid_left = this.eye_left.getChild("eyelid_left");
         this.eyeball_left = this.eye_left.getChild("eyeball_left");
+        this.eyelid_left = this.eyeball_left.getChild("eyelid_left");
         this.pupil_left = this.eyeball_left.getChild("pupil_left");
         this.eye_right = this.eyes.getChild("eye_right");
-        this.eyelid_right = this.eye_right.getChild("eyelid_right");
         this.eyeball_right = this.eye_right.getChild("eyeball_right");
+        this.eyelid_right = this.eyeball_right.getChild("eyelid_right");
         this.pupil_right = this.eyeball_right.getChild("pupil_right");
         this.nose = this.head.getChild("nose");
         this.mouth = this.head.getChild("mouth");
@@ -193,20 +193,22 @@ public class SettlementsVillagerModel
 
         PartDefinition eye_left = eyes.addOrReplaceChild("eye_left", CubeListBuilder.create(), PartPose.offset(0.0F, 0.0F, 0.0F));
 
-        PartDefinition eyelid_left = eye_left.addOrReplaceChild("eyelid_left", CubeListBuilder.create().texOffs(24, 4).addBox(-1.0F, -0.5F, -0.0625F, 2.0F, 1.0F, 1.0F, new CubeDeformation(0.01F)), PartPose.offset(0.0F, -1.0F, 0.0F));
-
         PartDefinition eyeball_left = eye_left.addOrReplaceChild("eyeball_left", eyeballBox(),
                 PartPose.offset(0.0F, 0.0F, 0.0F));
+
+        PartDefinition eyelid_left = eyeball_left.addOrReplaceChild("eyelid_left", eyelidBox(),
+                PartPose.offset(0.0F, -VillagerEye.WHITE_HALF_HEIGHT, 0.0F));
 
         PartDefinition pupil_left = eyeball_left.addOrReplaceChild("pupil_left", pupilBox(),
                 PartPose.offset(VillagerEye.LEFT.pupilRestX(), VillagerEye.PUPIL_REST_Y, 0.0F));
 
         PartDefinition eye_right = eyes.addOrReplaceChild("eye_right", CubeListBuilder.create(), PartPose.offset(-4.0F, 0.0F, 0.0F));
 
-        PartDefinition eyelid_right = eye_right.addOrReplaceChild("eyelid_right", CubeListBuilder.create().texOffs(24, 4).addBox(-1.0F, -0.5F, -0.0625F, 2.0F, 1.0F, 1.0F, new CubeDeformation(0.01F)), PartPose.offset(0.0F, -1.0F, 0.0F));
-
         PartDefinition eyeball_right = eye_right.addOrReplaceChild("eyeball_right", eyeballBox(),
                 PartPose.offset(0.0F, 0.0F, 0.0F));
+
+        PartDefinition eyelid_right = eyeball_right.addOrReplaceChild("eyelid_right", eyelidBox(),
+                PartPose.offset(0.0F, -VillagerEye.WHITE_HALF_HEIGHT, 0.0F));
 
         PartDefinition pupil_right = eyeball_right.addOrReplaceChild("pupil_right", pupilBox(),
                 PartPose.offset(VillagerEye.RIGHT.pupilRestX(), VillagerEye.PUPIL_REST_Y, 0.0F));
@@ -266,6 +268,16 @@ public class SettlementsVillagerModel
         return LayerDefinition.create(meshdefinition, 64, 64);
     }
 
+    private static CubeListBuilder eyelidBox() {
+        // The box hangs from the part's origin, the white's top edge, so scaling the part's height unrolls the lid.
+        // Its front stands well clear of the pupil's, because the depth buffer separates surfaces less finely the
+        // farther away they are, and a thinner gap would let the eye show through its closed lid on nearer villagers
+        return CubeListBuilder.create().texOffs(24, 4).addBox(
+                -VillagerEye.WHITE_HALF_WIDTH, 0.0F, -0.0725F,
+                2.0F * VillagerEye.WHITE_HALF_WIDTH, 2.0F * VillagerEye.WHITE_HALF_HEIGHT, 1.0F,
+                new CubeDeformation(VillagerEye.EYELID_OVERLAP, VillagerEye.EYELID_OVERLAP, 0.0F));
+    }
+
     private static CubeListBuilder eyeballBox() {
         return CubeListBuilder.create().texOffs(24, 6).addBox(
                 -VillagerEye.WHITE_HALF_WIDTH, -VillagerEye.WHITE_HALF_HEIGHT, -0.0125F,
@@ -307,6 +319,7 @@ public class SettlementsVillagerModel
                 limbSwingAmount, netHeadYaw, headPitch);
         this.rigBinding.resetToRest();
         this.rigBinding.apply(snapshot.getPose());
+        this.hideFoldedEyelids();
         this.showArmGeometry(snapshot.getArmConfiguration());
         this.composeDrawnHead();
     }
@@ -360,6 +373,12 @@ public class SettlementsVillagerModel
                     this.arms_straight, this.arm_straight_left, this.arm_straight_left_socket};
             case FEET_CENTER_SOCKET -> new ModelPart[]{this.root, this.villager, this.legs, this.feet_center_socket};
         };
+    }
+
+    private void hideFoldedEyelids() {
+        // A part without height still draws its top and bottom faces, with normals its zero scale made invalid
+        this.eyelid_left.visible = this.eyelid_left.yScale > 0.0F;
+        this.eyelid_right.visible = this.eyelid_right.yScale > 0.0F;
     }
 
     private void showArmGeometry(@Nonnull ArmConfiguration armConfiguration) {

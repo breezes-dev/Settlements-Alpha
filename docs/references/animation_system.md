@@ -61,8 +61,8 @@ asks the animation anything else, so the head the pipeline resolves is the head 
 
 A channel is one rotation, translation, or scale of one bone, declared as an
 [AnimationTarget](../../src/main/java/dev/breezes/settlements/domain/animation/AnimationTarget.java) that names its
-bone and its kind. A rig is an immutable, ordered set of channels for one model, and gives each channel a dense index.
-Three models animate through this system, each on its own rig: the villager
+bone, its kind, and its rest value. A rig is an immutable, ordered set of channels for one model, and gives each channel
+a dense index. Three models animate through this system, each on its own rig: the villager
 ([VillagerAnimationRig](../../src/main/java/dev/breezes/settlements/domain/animation/VillagerAnimationRig.java)), the
 umbrella prop
 ([UmbrellaAnimationTargets](../../src/main/java/dev/breezes/settlements/domain/animation/UmbrellaAnimationTargets.java)),
@@ -70,9 +70,11 @@ and the ballista
 ([BallistaAnimationTargets](../../src/main/java/dev/breezes/settlements/domain/animation/BallistaAnimationTargets.java)).
 
 A pose ([AnimationPose](../../src/main/java/dev/breezes/settlements/domain/animation/AnimationPose.java)) is one value
-per channel, held densely in rig order, and every value is relative to rest: rotation and translation are deltas that
-add onto the bone's rest transform, and scale is a factor that multiplies its rest scale. Rest is zero for rotation and
-translation and one for scale, so a pose reset to rest draws the model exactly as it was baked.
+per channel, held densely in rig order, and every value is relative to the baked model: rotation and translation are
+deltas that add onto the bone's baked transform, and scale is a factor that multiplies its baked scale. A channel rests
+at the value a pose holds where nothing animates it. That is zero for rotation and translation and one for scale, which
+draw the bone exactly as it was baked, unless a scale channel declares its own. The eyelids do: they rest at no height,
+so a pose at rest has open eyes.
 
 Each model draws a pose through
 [ModelPartRigBinding](../../src/main/java/dev/breezes/settlements/infrastructure/rendering/animation/ModelPartRigBinding.java),
@@ -200,8 +202,9 @@ one replacing it.
   clamped on its own.
 - Locomotion owns `LEG_ROTATION` and suppresses breathing by the locomotion weight, so a half gait half-suppresses it.
 - Ambient applies above every authored slot, so breathing shows over an action's torso and a blink closes the eyes over
-  any authored lid pose. The blink owns the eyelids for that reason; an action that holds the eyes wide suppresses the
-  blink instead.
+  any authored lid pose. An action that holds the eyes wide suppresses the blink instead.
+- Any contribution that moves the eyelids owns them, as the blink and sleep do. A scale keyed without ownership
+  multiplies the pose below it, and the lids' rest height is zero.
 - Sleep owns the whole body and suppresses every component. Carry sits above it, so a villager going to bed in the rain
   lowers its umbrella with its arm, while its lantern hides immediately and its carry pose fades to rest.
 
@@ -400,10 +403,10 @@ downward components, so it stays defined where the heading does not. Gaze reads 
 ### The eye rig
 
 [VillagerEye](../../src/main/java/dev/breezes/settlements/domain/animation/VillagerEye.java) is the one authority for
-the eye's geometry: the white's extents, the pupil's rest size, and each pupil's rest position.
+the eye's geometry: the white's extents, the pupil's rest size and position, and an eyelid's open and closed scales.
 [SettlementsVillagerModel](../../src/main/java/dev/breezes/settlements/infrastructure/minecraft/entities/villager/model/SettlementsVillagerModel.java)
-builds the eyeball and pupil boxes and the pupils' rest offsets from it, and the pupil containment bounds the pupils by
-it, so the drawn eye and its bounds cannot drift apart.
+builds the eyelid, eyeball, and pupil boxes and their rest offsets from it, the blink and sleep clips close the lids by
+it, and the pupil containment bounds the pupils by it, so the drawn eye, its lids, and its bounds cannot drift apart.
 
 - **The rest size is in the box, not the part's scale.** The pupil's box is shrunk from its texture square through the
   cube's deformation, which keeps its UVs. A pose reset returns every part's scale to one, so a rest size carried as
@@ -413,6 +416,14 @@ it, so the drawn eye and its bounds cannot drift apart.
   middle of the face, and the two eyes mirror each other. A clip keys only its departure from that rest. A shared
   offset carried by clips instead must be re-keyed by every alternative of a crossfade, and an additive clip over one
   that carries it doubles it.
+- **A lid unrolls from the top of the white.** The lid is a box of the white's own size hinged on the white's top edge,
+  and its height alone opens and closes it. An open lid has no height and is not drawn, so a raised brow uncovers only
+  skin.
+- **A lid rides its eyeball.** The lid is a child of the eyeball, as the pupil is, so a closed lid covers the white
+  whether a clip stretches, squints, or moves the eye. The pupil containment keeps the pupils inside the white, and so
+  behind the lid.
+- **A lid stands well clear of the pupil.** With a thinner gap a closed lid still covers the eye up close, but the eye
+  shows through it from far away, where depth precision can no longer separate the two.
 
 The **pupil containment**
 ([PupilContainment](../../src/main/java/dev/breezes/settlements/domain/animation/PupilContainment.java)) keeps each
@@ -421,9 +432,10 @@ squashes meets each bound with its own edge. The white's outer edge is a plain s
 middle of the face, and its bottom edge are hard bounds that squash: a push past either squashes the pupil against
 that edge while its far edge follows the push, down to one minimum share of its width or height, rather than moving
 it through. A pupil carried inward thus narrows against the middle of the face, and one carried down shows more white
-above. Upward the pupil may slide under the eyelid, which sits in front of it, by up to half its height. The bounds
-are in eyeball-local units, because the pupil is a child of its eyeball, so an eyeball's own scale and translation
-move the white and the pupil together.
+above. A push past the white's top edge cuts the pupil off there instead, down to half its height, while its bottom edge
+follows the push. The pupil is one flat color, so it looks as if it slid under the skin above the eye, and nothing of it
+is left to show above a closed lid. The bounds are in eyeball-local units, because the pupil is a child of its eyeball,
+so an eyeball's own scale and translation move the white and the pupil together.
 [PupilContainmentTest](../../src/test/java/dev/breezes/settlements/domain/animation/PupilContainmentTest.java) sweeps
 every production clip's pupils, composed with rest, against the bounds, and an authored pupil outside them is retuned
 rather than preserved.
@@ -531,9 +543,8 @@ clip's curve. The ambient brow plays the ambient library's brow motions, raises 
 per-villager windows, each at a random strength between a floor and its authored extent, and adds them onto the brow at
 `BROW`'s remaining weight. Since a motion only adds, its strength scales its weight, so a clip authors the largest
 motion it may play, and an authored raise stays within the procedural raise limit, which it shares with the brow
-reaction. Each motion keys only brow channels and
-declares no ownership or suppression, which the ambient brow checks when it is built, so it can only ever add to the
-brow.
+reaction. Each motion keys only brow channels and declares no ownership or suppression, which the ambient brow checks
+when it is built, so it can only ever add to the brow.
 
 ### Randomness and schedules
 
@@ -695,7 +706,7 @@ copy the hierarchy into this document.
 Clips are authored as tracks with
 [TrackAnimationBuilder](../../src/main/java/dev/breezes/settlements/domain/animation/TrackAnimationBuilder.java), in
 factory classes grouped by feature. [Animation Import](animation_import_blockbench.md) is the authoring guide: the
-rest-relative conventions, the declarations a clip makes, and how a clip reaches playback.
+value conventions, the declarations a clip makes, and how a clip reaches playback.
 [ClientAnimationModule](../../src/main/java/dev/breezes/settlements/di/modules/client/ClientAnimationModule.java) is the
 authoritative registration map for villager clips. Do not add a documentation inventory of registered clips; search the
 registration map.
@@ -722,7 +733,7 @@ registration map.
 
 ### Add an animation channel
 
-1. Define the target, with its bone and kind,
+1. Define the target, with its bone, its kind, and any rest scale of its own,
    in [AnimationTargets](../../src/main/java/dev/breezes/settlements/domain/animation/AnimationTargets.java)
    or [SlotTargets](../../src/main/java/dev/breezes/settlements/domain/animation/SlotTargets.java), or beside the
    umbrella's or the ballista's rig.
@@ -829,8 +840,10 @@ changing the system, cover the smallest relevant boundary:
   direction, its rise and return across frame rates, its suppression without pausing, the procedural raise limit over
   a neutral and an authored raise, the brow bounds, and the nitwit scale;
 - the pupils' mirrored rest by their eyes' inner edges, and the pupil containment per eye: the outer edge's stop, the
-  inner and bottom edges' squashes and their minimum, the resolved size, the slide under the lid, and the bounds
+  inner and bottom edges' squashes and their minimum, the resolved size, the cut at the top edge, and the bounds
   holding under sleep;
+- a closed lid covering the whole eye at every head pitch, in every gait, and through sleep, and an open eye showing no
+  lid;
 - gaze: each source's direction with both pupils moving alike, the head's facing from any bone on the chain and
   through straight down, the eyes leading a turn and recentering, a turn below the head under a fixed look, a head
   hold carrying the residual alone, the upside-down mirror, its weight and suppression, the containment bounding it
@@ -864,9 +877,10 @@ Run the full suite before handoff:
 Visual verification is still required for authored motion, socket placement, clipping, Euler rotation behavior,
 head-worn items, the outline pass, and transitions involving geometry visibility. Check the head trail, the nose lag,
 and the brow reaction on sharp turns, on riding and upside-down villagers, and on waking; the brow under each gait and
-under actions that hold the head; a group of villagers for brows that move together; the pupils at rest, under the
-wide-eyed gaits, through an idle animation's blend, and under work expressions; and the gaze leading sharp turns and
-recentering, carrying the look under actions that hold the head, and on upside-down villagers.
+under actions that hold the head; a group of villagers for brows that move together; closed eyelids up close, and the
+lids and pupils from far away for depth flicker; the pupils at rest, under the wide-eyed gaits, through an idle
+animation's blend, and under work expressions; and the gaze leading sharp turns and recentering, carrying the look under
+actions that hold the head, and on upside-down villagers.
 
 Check a street of villagers at nightfall and dawn for staggered lantern gestures and pops at their peaks, rain for the
 umbrella swap and return, and daytime rain ending for a return that stays hidden. Exercise work motions, shown hand
@@ -881,8 +895,8 @@ These are design boundaries, not current-work inventories:
 
 - Rotations use Euler vectors. Introduce quaternion targets and spherical interpolation before authoring rotations that
   wrap past 180 degrees or expose gimbal behavior.
-- Every channel value is relative to rest, and a model writes no animated value outside its pose. A value written onto
-  a part outside the pose is invisible to every stage that reads the resolved pose.
+- Every channel value is relative to the baked model, and a model writes no animated value outside its pose. A value
+  written onto a part outside the pose is invisible to every stage that reads the resolved pose.
 - Steady-state villager updates, evaluations, and advances allocate nothing, and neither do ballista samples. No test
   measures allocation, so review holds this. The attachment providers' per-render results are outside the guarantee.
 - Ownership, suppression, and arm claims are declared per clip, never inferred from keyed channels.

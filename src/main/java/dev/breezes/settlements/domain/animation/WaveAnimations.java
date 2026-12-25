@@ -24,7 +24,7 @@ public final class WaveAnimations {
                 .blendOutTicks(4)
                 .owns(VillagerAnimationRig.HEAD_ROTATION)
                 .owns(VillagerAnimationRig.LEG_ROTATION)
-                // The lids hold the eyes wide, which an owning blink would otherwise close fully
+                // The clip holds the eyes wide, and a blink would close them
                 .suppresses(SuppressibleComponent.BLINK)
                 .arms(ArmConfiguration.LEFT_CROSSED_RIGHT_STRAIGHT)
                 .track(AnimationTrack.<Vector3f>builder()
@@ -115,14 +115,6 @@ public final class WaveAnimations {
                                 new Keyframe<>(20, new Vec3(0.0, -0.3, 0.0), Easing.CUBIC),
                                 new Keyframe<>(30, Vec3.ZERO, Easing.CUBIC)))
                         .build())
-                .track(AnimationTrack.<Vec3>builder()
-                        .target(AnimationTargets.EYELID_LEFT_TRANSLATION)
-                        .keyframes(List.of(
-                                new Keyframe<>(0, Vec3.ZERO, Easing.LINEAR),
-                                new Keyframe<>(6, new Vec3(0.0, -0.4, 0.0), Easing.LINEAR),
-                                new Keyframe<>(20, new Vec3(0.0, -0.4, 0.0), Easing.LINEAR),
-                                new Keyframe<>(28, Vec3.ZERO, Easing.LINEAR)))
-                        .build())
                 .track(AnimationTrack.<Vector3f>builder()
                         .target(AnimationTargets.EYEBALL_LEFT_SCALE)
                         .keyframes(List.of(
@@ -138,14 +130,6 @@ public final class WaveAnimations {
                                 new Keyframe<>(6, new Vector3f(1.0f, 0.7f, 1.0f), Easing.CUBIC),
                                 new Keyframe<>(20, new Vector3f(1.0f, 0.7f, 1.0f), Easing.CUBIC),
                                 new Keyframe<>(27, new Vector3f(1.0f, 1.0f, 1.0f), Easing.CUBIC)))
-                        .build())
-                .track(AnimationTrack.<Vec3>builder()
-                        .target(AnimationTargets.EYELID_RIGHT_TRANSLATION)
-                        .keyframes(List.of(
-                                new Keyframe<>(0, Vec3.ZERO, Easing.LINEAR),
-                                new Keyframe<>(6, new Vec3(0.0, -0.4, 0.0), Easing.LINEAR),
-                                new Keyframe<>(20, new Vec3(0.0, -0.4, 0.0), Easing.LINEAR),
-                                new Keyframe<>(28, Vec3.ZERO, Easing.LINEAR)))
                         .build())
                 .track(AnimationTrack.<Vector3f>builder()
                         .target(AnimationTargets.EYEBALL_RIGHT_SCALE)

@@ -158,26 +158,28 @@ public final class AmbientAnimations {
      * Single-shot eyelid blink that closes both eyelids before returning to neutral.
      */
     public static KeyframeAnimation blink() {
+        Vector3f open = new Vector3f(VillagerEye.EYELID_OPEN_SCALE);
+        Vector3f closed = new Vector3f(VillagerEye.EYELID_CLOSED_SCALE);
         return KeyframeAnimation.fromTracks()
                 .id(ResourceLocationUtil.mod("animation/ambient/blink"))
                 .durationTicks(BLINK_DURATION_TICKS)
                 .loopMode(LoopMode.ONCE)
-                .track(AnimationTrack.<Vec3>builder()
-                        .target(AnimationTargets.EYELID_LEFT_TRANSLATION)
+                .track(AnimationTrack.<Vector3f>builder()
+                        .target(AnimationTargets.EYELID_LEFT_SCALE)
                         .keyframes(List.of(
-                                new Keyframe<>(0, Vec3.ZERO, Easing.LINEAR),
-                                new Keyframe<>(2, new Vec3(0.0, 1.1, 0.0), Easing.LINEAR),
-                                new Keyframe<>(4, new Vec3(0.0, 1.1, 0.0), Easing.LINEAR),
-                                new Keyframe<>(6, Vec3.ZERO, Easing.LINEAR)
+                                new Keyframe<>(0, open, Easing.LINEAR),
+                                new Keyframe<>(2, closed, Easing.LINEAR),
+                                new Keyframe<>(4, closed, Easing.LINEAR),
+                                new Keyframe<>(6, open, Easing.LINEAR)
                         ))
                         .build())
-                .track(AnimationTrack.<Vec3>builder()
-                        .target(AnimationTargets.EYELID_RIGHT_TRANSLATION)
+                .track(AnimationTrack.<Vector3f>builder()
+                        .target(AnimationTargets.EYELID_RIGHT_SCALE)
                         .keyframes(List.of(
-                                new Keyframe<>(0, Vec3.ZERO, Easing.LINEAR),
-                                new Keyframe<>(2, new Vec3(0.0, 1.1, 0.0), Easing.LINEAR),
-                                new Keyframe<>(4, new Vec3(0.0, 1.1, 0.0), Easing.LINEAR),
-                                new Keyframe<>(6, Vec3.ZERO, Easing.LINEAR)
+                                new Keyframe<>(0, open, Easing.LINEAR),
+                                new Keyframe<>(2, closed, Easing.LINEAR),
+                                new Keyframe<>(4, closed, Easing.LINEAR),
+                                new Keyframe<>(6, open, Easing.LINEAR)
                         ))
                         .build())
                 .build();
